@@ -1,0 +1,55 @@
+{
+  "page": "/opportunity/invalid-pool",
+  "title": "无效商机池",
+  "updatedAt": "2026-07-21",
+  "annotations": [
+    {
+      "id": "annot-invalid-pool-filter-main",
+      "type": "selector",
+      "selector": ".annot-invalid-pool-filter-main",
+      "position": { "x": 0, "y": 0 },
+      "title": "筛选区字段说明",
+      "content": "支持按以下条件筛选无效商机，条件间为\"与\"关系，点击搜索触发查询：\n\n| 筛选字段 | 类型 | 说明 |\n|---------|------|------|\n| 招标单位 | 文本输入 | 支持模糊搜索 |\n| 无效原因 | 下拉选择 | 重复商机/非目标行业/预算不符/信息不全/已结束 |\n| 标记时间 | 日期范围 | 选择开始和结束日期 |",
+      "category": "filter",
+      "source": "3.4.2 无效商机池 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-invalid-pool-field-list",
+      "type": "selector",
+      "selector": ".annot-invalid-pool-field-list",
+      "position": { "x": 0, "y": 0 },
+      "title": "列表字段说明",
+      "content": "展示所有被标记为无效的商机。\n\n| 列名 | 字段类型 | 说明 |\n|-----|---------|------|\n| 商机名称 | 文本 | 点击可查看详情 |\n| 招标单位 | 文本 | 招标发布单位 |\n| 无效原因 | 标签 | 标记无效时填写的原因 |\n| 原因说明 | 文本 | 补充说明，无值显示\"-\" |\n| 来源平台 | 文本 | 无值显示\"-\" |\n| 标记时间 | 日期 | 标记为无效的时间 |\n\n分页默认每页20条，列表为空时显示\"暂无无效商机数据\"。",
+      "category": "field",
+      "source": "3.4.2 无效商机池 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-invalid-pool-field-actions",
+      "type": "selector",
+      "selector": ".annot-invalid-pool-field-actions",
+      "position": { "x": 0, "y": 0 },
+      "title": "操作列说明",
+      "content": "每行提供操作：\n\n| 操作 | 说明 |\n|-----|------|\n| 详情 | 查看该无效商机的详细信息 |\n| 重新标记有效 | 将商机重新标记为有效，转入公海池参与分配 |\n| 操作日志 | 查看该商机的历史操作记录 |",
+      "category": "field",
+      "source": "3.4.2 无效商机池 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-invalid-pool-action-remark-valid",
+      "type": "selector",
+      "selector": ".annot-invalid-pool-action-remark-valid",
+      "position": { "x": 0, "y": 0 },
+      "title": "重新标记有效功能",
+      "content": "招投标人员发现误判或商机重新具备价值时，点击\"重新标记有效\"，弹出确认\"确认将该商机重新标记为有效并转入公海池吗？\"\n\n标记成功后：提示\"已重新标记为有效\"，商机从无效商机池移除，进入公海池，状态更新为\"待跟进\"，按公海池分配规则参与分配。",
+      "category": "action",
+      "source": "3.4.2 无效商机池 - 重新标记有效功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    }
+  ]
+}

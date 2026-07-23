@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="CRM平台主业务流程图" id="crm-main-flow">
+    <mxGraphModel dx="1400" dy="1700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="1750">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- 标题 -->
+        <mxCell id="title" value="CRM平台主业务流程" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#1f497d;" vertex="1" parent="1">
+          <mxGeometry x="450" y="15" width="320" height="40" as="geometry"/>
+        </mxCell>
+        <!-- 开始 -->
+        <mxCell id="start" value="开始" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="520" y="70" width="120" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 商机收集三入口 - 横向拉开距离避免连线重叠 -->
+        <mxCell id="c1" value="爬虫自动抓取" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="160" y="170" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2" value="手动录入" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="170" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3" value="合同到期&#10;自动生成" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="840" y="165" width="160" height="55" as="geometry"/>
+        </mxCell>
+        <!-- 审核 -->
+        <mxCell id="audit" value="招投标人员&#10;有效性审核" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="80" y="255" width="160" height="90" as="geometry"/>
+        </mxCell>
+        <!-- 无效商机池 -->
+        <mxCell id="invalid" value="无效商机池&#10;（支持重新标记有效）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="30" y="395" width="200" height="60" as="geometry"/>
+        </mxCell>
+        <!-- 商机公海池 - 移动位置避开c2的垂直连线 -->
+        <mxCell id="pool" value="商机进入公海池" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="270" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 分配 -->
+        <mxCell id="assign" value="商机分配（自动 / 手动）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="488" y="360" width="184" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 跟进 -->
+        <mxCell id="follow" value="商机跟进&#10;待跟进 → 跟进中 → 谈判中" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="473" y="450" width="214" height="58" as="geometry"/>
+        </mxCell>
+        <!-- 成本测算 -->
+        <mxCell id="cost" value="成本测算审批" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="545" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 转招投标 -->
+        <mxCell id="transfer" value="转招投标" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="635" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 招投标阶段 -->
+        <mxCell id="bid" value="招标文件收集 → OCR识别 → 标书制作 → 投标" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="430" y="720" width="300" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 判断是否中标 -->
+        <mxCell id="judge" value="是否中标?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="515" y="805" width="130" height="90" as="geometry"/>
+        </mxCell>
+        <!-- 复盘分析 -->
+        <mxCell id="review" value="复盘分析" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="860" y="820" width="140" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 流程结束 -->
+        <mxCell id="endfail" value="流程结束" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="875" y="920" width="110" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 合同起拟 -->
+        <mxCell id="draft" value="合同起拟" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="935" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 法务审核 - 左移并下移，避免被箭头遮挡 -->
+        <mxCell id="legal" value="法务审核（可选）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="200" y="1025" width="160" height="45" as="geometry"/>
+        </mxCell>
+        <!-- 审批流转 -->
+        <mxCell id="approve" value="审批流转" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="1015" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 合同生效 -->
+        <mxCell id="effect" value="合同生效" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="1095" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 履约监控 -->
+        <mxCell id="monitor" value="合同履约监控 → 到期时间监控" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="462" y="1175" width="236" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 到期预警 -->
+        <mxCell id="alert" value="到期预警" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="1260" width="160" height="50" as="geometry"/>
+        </mxCell>
+        <!-- 自动生成续约商机 -->
+        <mxCell id="renew" value="自动生成续约商机" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="1345" width="160" height="50" as="geometry"/>
+        </mxCell>
+
+        <!-- ========== 连线 ========== -->
+        <!-- 开始 → 三入口 -->
+        <mxCell id="e1" edge="1" parent="1" source="start" target="c1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="start" target="c2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="start" target="c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 爬虫抓取 → 审核 -->
+        <mxCell id="e4" edge="1" parent="1" source="c1" target="audit" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 审核 → 有效 → 公海池 (使用出口/入口控制避免穿框) -->
+        <mxCell id="e4b" value="有效" edge="1" parent="1" source="audit" target="pool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="160" y="295"/><mxPoint x="580" y="295"/></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 审核 → 无效 -->
+        <mxCell id="e4c" value="无效" edge="1" parent="1" source="audit" target="invalid" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 无效 → 重新标记有效 → 公海池 (走左侧通道不穿过中间) -->
+        <mxCell id="e4d" value="重新标记有效" edge="1" parent="1" source="invalid" target="pool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;dashed=1;fontSize=11;strokeColor=#9673a6;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="330" y="425"/><mxPoint x="330" y="295"/><mxPoint x="420" y="295"/></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 手动录入 → 公海池 (直接向下) -->
+        <mxCell id="e5" edge="1" parent="1" source="c2" target="pool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 合同到期生成 → 公海池 (向左下方走，不穿过手动录入) -->
+        <mxCell id="e6" edge="1" parent="1" source="c3" target="pool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="920" y="225"/><mxPoint x="660" y="225"/><mxPoint x="660" y="265"/></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 公海池 → 分配 → 跟进 → 成本 → 转招投标 -->
+        <mxCell id="e7" edge="1" parent="1" source="pool" target="assign" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="assign" target="follow" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="follow" target="cost" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="cost" target="transfer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="transfer" target="bid" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 招投标 → 是否中标 -->
+        <mxCell id="e12" edge="1" parent="1" source="bid" target="judge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 未中标分支 -->
+        <mxCell id="e13" value="未中标" edge="1" parent="1" source="judge" target="review" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="review" target="endfail" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 中标 → 合同起拟 -->
+        <mxCell id="e15" value="中标" edge="1" parent="1" source="judge" target="draft" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 合同起拟 → 法务审核(可选) - 从左侧出去再回来，不走正下方 -->
+        <mxCell id="e16" value="可选" edge="1" parent="1" source="draft" target="legal" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;dashed=1;fontSize=11;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="350" y="985"/><mxPoint x="350" y="1047"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <!-- 法务审核 → 审批流转 -->
+        <mxCell id="e17" edge="1" parent="1" source="legal" target="approve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;dashed=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="380" y="1047"/><mxPoint x="380" y="1035"/><mxPoint x="500" y="1035"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <!-- 合同起拟 → 审批流转 (主路径，直接向下) -->
+        <mxCell id="e18" edge="1" parent="1" source="draft" target="approve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 审批流转 → 生效 → 监控 → 预警 → 续约商机 -->
+        <mxCell id="e19" edge="1" parent="1" source="approve" target="effect" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e20" edge="1" parent="1" source="effect" target="monitor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e21" edge="1" parent="1" source="monitor" target="alert" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e22" edge="1" parent="1" source="alert" target="renew" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- 闭环：续约商机回到公海池 - 改用左侧返回路径，不穿过右侧元素 -->
+        <mxCell id="e23" value="闭环：续约商机回到公海池" edge="1" parent="1" source="renew" target="pool" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;dashed=1;strokeColor=#9673a6;strokeWidth=2;fontSize=11;fontColor=#9673a6;curved=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="220" y="1370"/><mxPoint x="220" y="295"/><mxPoint x="340" y="295"/></Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

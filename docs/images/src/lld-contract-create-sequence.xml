@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="合同起拟时序图" id="contract-create-seq">
+    <mxGraphModel dx="1300" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1350" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="h1" value="用户" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="30" width="90" height="40" as="geometry"/></mxCell>
+        <mxCell id="h2" value="ContractController" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="200" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <mxCell id="h3" value="ContractService" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="430" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <mxCell id="h4" value="OcrService / 数据库" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="660" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" value="" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="85" y="70" as="sourcePoint"/><mxPoint x="85" y="860" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" value="" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="280" y="70" as="sourcePoint"/><mxPoint x="280" y="860" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" value="" style="endArrow=none;dashed=1;strokeColor=#82b366;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="510" y="70" as="sourcePoint"/><mxPoint x="510" y="860" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" value="" style="endArrow=none;dashed=1;strokeColor=#d6b656;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="740" y="70" as="sourcePoint"/><mxPoint x="740" y="860" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- alt框 -->
+        <mxCell id="altbox" value="alt  起拟方式" style="swimlane;startSize=24;fillColor=#f5f5f5;strokeColor=#666;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="55" y="95" width="830" height="430" as="geometry"/></mxCell>
+        <!-- 方式1：手动填写 -->
+        <mxCell id="alt_a" value="[方式一：无合同起拟，手动填写]" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="28" width="822" height="20" as="geometry"/></mxCell>
+        <mxCell id="ma1" value="POST /contracts（合同名称、编号、客户、类型、金额、日期...）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="64" as="sourcePoint"/><mxPoint x="225" y="64" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="ma2" value="ContractService.create(dto) → INSERT contracts（status=草稿）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="455" y="94" as="sourcePoint"/><mxPoint x="685" y="94" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 分隔 -->
+        <mxCell id="div1" value="" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="118" as="sourcePoint"/><mxPoint x="826" y="118" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 方式2：OCR识别 -->
+        <mxCell id="alt_b" value="[方式二：上传合同OCR识别]" style="text;fontStyle=2;fontSize=10;fillColor=#d5e8d4;strokeColor=#82b366;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="120" width="822" height="20" as="geometry"/></mxCell>
+        <mxCell id="mb1" value="POST /contracts/ocr-draft（上传PDF/Word）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="156" as="sourcePoint"/><mxPoint x="225" y="156" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb2" value="OcrService.recognizeContract()→识别关键信息" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="455" y="186" as="sourcePoint"/><mxPoint x="685" y="186" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb3" value="返回识别结果（confidence高→绿标，低→黄标）" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="685" y="216" as="sourcePoint"/><mxPoint x="30" y="216" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb4" value="用户复核修改→POST /contracts（status=草稿）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="248" as="sourcePoint"/><mxPoint x="225" y="248" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 分隔 -->
+        <mxCell id="div2" value="" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="272" as="sourcePoint"/><mxPoint x="826" y="272" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 方式3：批量导入 -->
+        <mxCell id="alt_c" value="[方式三：批量导入Excel]" style="text;fontStyle=2;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="274" width="822" height="20" as="geometry"/></mxCell>
+        <mxCell id="mc1" value="GET /contracts/template（下载Excel模板）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="308" as="sourcePoint"/><mxPoint x="225" y="308" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mc2" value="POST /contracts/batch-import（上传填好的Excel）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="338" as="sourcePoint"/><mxPoint x="225" y="338" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mc3" value="逐行校验→校验通过批量INSERT（校验失败生成明细）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="455" y="368" as="sourcePoint"/><mxPoint x="685" y="368" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mc4" value="返回导入结果（总数、成功数、失败数、失败明细）" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="685" y="400" as="sourcePoint"/><mxPoint x="30" y="400" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="final" value="{ code:0, data: { contractId, status: '草稿' } }" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="740" y="558" as="sourcePoint"/><mxPoint x="85" y="558" as="targetPoint"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

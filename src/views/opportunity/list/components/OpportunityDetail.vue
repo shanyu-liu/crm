@@ -1,0 +1,423 @@
+<!-- 商机详情抽屉：基本信息、成本测算、跟进记录时间轴，含添加跟进与发起成本测算 -->
+<template>
+  <ElDrawer v-model="visible" title="商机详情" size="900px">
+    <div v-loading="loading" class="detail-wrap">
+      <template v-if="detail">
+        <!-- 基本信息 -->
+        <ElCard shadow="never" class="info-card annot-oppo-list-field-basic-info">
+          <template #header>
+            <div class="card-header-flex">
+              <span class="card-title">基本信息</span>
+              <!-- 只读态显示操作日志/编辑，编辑态显示保存/取消 -->
+              <div v-if="!editMode">
+                <ElButton link type="primary" @click="openHistory('opportunity')"
+                  >操作日志</ElButton
+                >
+                <ElButton link type="primary" @click="editMode = true">编辑</ElButton>
+              </div>
+              <div v-else>
+                <ElButton link @click="editMode = false">取消</ElButton>
+                <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave"
+                  >保存</ElButton
+                >
+              </div>
+            </div>
+          </template>
+          <!-- 编辑态：复用统一编辑表单 -->
+          <OpportunityInfoEdit
+            v-if="editMode"
+            ref="editRef"
+            :edit-data="detail"
+            @success="handleSaved"
+          />
+          <ElDescriptions v-else :column="2" border>
+            <ElDescriptionsItem label="商机名称">{{ detail.name }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="客户名称">{{ detail.customerName }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="预算(万元)">{{
+              detail.budget?.toLocaleString() ?? '-'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="预计签约时间">{{
+              detail.expectedCloseDate
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="项目性质">{{
+              projectTypeMap[detail.projectType]
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="项目周期">{{
+              detail.projectCycle ? detail.projectCycle + ' 个月' : '-'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="项目类型" :span="2">{{
+              mapMultiLabels(BUSINESS_TYPE_OPTIONS, detail.businessTypes)
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="商机来源">{{
+              sourceMap[detail.source] || '-'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="负责人">{{
+              detail.ownerName || '公海池'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="创建人">{{ detail.creatorName || '-' }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="商机状态">
+              <ElTag :type="stageTagMap[detail.stage]?.tagType" size="small" disable-transitions>
+                {{ stageTagMap[detail.stage]?.label }}
+              </ElTag>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem label="下次跟进">
+              <span :class="{ 'overdue-text': isOverdue(detail.nextFollowTime) }">
+                {{ detail.nextFollowTime || '-' }}
+              </span>
+            </ElDescriptionsItem>
+            <ElDescriptionsItem
+              label="人员配置"
+              :span="2"
+              class="annot-oppo-list-field-requirement"
+              >{{ detail.staffRequirement || '-' }}</ElDescriptionsItem
+            >
+            <ElDescriptionsItem label="商机描述" :span="2">{{
+              detail.description || '-'
+            }}</ElDescriptionsItem>
+            <!-- 支撑型专属字段：项目类型含支撑型时展示 -->
+            <template v-if="detail.businessTypes?.includes(1)">
+              <ElDescriptionsItem label="人力资源服务类型" :span="2">{{
+                mapMultiLabels(LABOR_SERVICE_OPTIONS, detail.supportFields?.laborServiceTypes)
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="服务岗位类型" :span="2">{{
+                mapMultiLabels(SERVICE_POST_OPTIONS, detail.supportFields?.servicePostTypes)
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="需求人员总规模">{{
+                detail.supportFields?.staffScale ?? '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="人员到岗周期">{{
+                detail.supportFields?.arrivalPeriod || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="服务合同周期">{{
+                detail.supportFields?.serviceContractPeriod || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="要求驻点服务人数">{{
+                detail.supportFields?.stationedStaffCount || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="社保公积金缴纳要求" :span="2">{{
+                detail.supportFields?.socialSecurityReq || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="薪酬福利标准" :span="2">{{
+                detail.supportFields?.salaryStandard || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="人员管理要求" :span="2">{{
+                detail.supportFields?.staffMgmtReq || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="项目服务地点" :span="2">{{
+                formatLocations(detail.supportFields?.serviceLocations)
+              }}</ElDescriptionsItem>
+            </template>
+            <!-- 紧密型专属字段：项目类型含紧密型时展示 -->
+            <template v-if="detail.businessTypes?.includes(2)">
+              <ElDescriptionsItem label="工程分包类型" :span="2">{{
+                mapMultiLabels(SUBCONTRACT_OPTIONS, detail.compactFields?.subcontractTypes)
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="项目地点" :span="2">{{
+                formatLocations(detail.compactFields?.projectLocations)
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="项目总工期">{{
+                detail.compactFields?.totalDuration || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="经济责任承担">{{
+                economicRespMap[detail.compactFields?.economicResponsibility ?? 0] || '-'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="工程质量验收标准" :span="2">{{
+                detail.compactFields?.qualityStandard || '-'
+              }}</ElDescriptionsItem>
+            </template>
+          </ElDescriptions>
+        </ElCard>
+
+        <!-- 成本测算：文件版本历史，支持在线预览、下载、上传新版本 -->
+        <ElCard shadow="never" class="info-card annot-oppo-list-field-cost-estimation">
+          <template #header>
+            <div class="card-header-flex">
+              <span class="card-title">成本测算</span>
+              <div>
+                <ElButton link type="primary" @click="openHistory('opportunityCost')"
+                  >操作日志</ElButton
+                >
+                <ElButton v-if="canEstimate" link type="primary" @click="costVisible = true">
+                  {{ detail.costEstimations.length ? '重新测算' : '发起测算' }}
+                </ElButton>
+              </div>
+            </div>
+          </template>
+          <ElTable
+            v-if="detail.costEstimations.length"
+            :data="detail.costEstimations"
+            border
+            size="small"
+            empty-text="暂无成本测算"
+          >
+            <ElTableColumn label="版本" width="70" align="center">
+              <template #default="{ row }">V{{ row.version }}</template>
+            </ElTableColumn>
+            <ElTableColumn prop="fileName" label="文件名" min-width="200" show-overflow-tooltip />
+            <ElTableColumn label="大小" width="90" align="right">
+              <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+            </ElTableColumn>
+            <ElTableColumn prop="uploader" label="上传人" width="100" />
+            <ElTableColumn prop="uploadTime" label="上传时间" width="160" align="center" />
+            <ElTableColumn label="操作" width="120" align="center" fixed="right">
+              <template #default="{ row }">
+                <ElButton
+                  v-if="isPreviewable(row.fileName)"
+                  link
+                  type="primary"
+                  @click="handlePreview(row.fileName)"
+                  >预览</ElButton
+                >
+                <ElButton link type="primary" @click="downloadFile(row.fileName)">下载</ElButton>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+          <ElEmpty v-else description="暂无成本测算" :image-size="60" />
+        </ElCard>
+
+        <!-- 跟进记录时间轴 -->
+        <ElCard shadow="never" class="info-card">
+          <template #header>
+            <div class="card-header-flex">
+              <span class="card-title">跟进记录</span>
+              <div>
+                <ElButton link type="primary" @click="openHistory('opportunityFollow')"
+                  >操作日志</ElButton
+                >
+                <ElButton link type="primary" :icon="Plus" @click="followVisible = true"
+                  >添加跟进记录</ElButton
+                >
+              </div>
+            </div>
+          </template>
+          <ElTimeline v-if="followList.length" class="annot-oppo-list-field-follow-timeline">
+            <ElTimelineItem
+              v-for="item in followList"
+              :key="item.id"
+              :timestamp="item.createTime"
+              placement="top"
+            >
+              <div class="follow-item">
+                <span class="follow-type">{{ item.followType }}</span>
+                <ElTag size="small" disable-transitions>{{ stageTagMap[item.stage]?.label }}</ElTag>
+              </div>
+              <p class="follow-content">{{ item.content }}</p>
+              <p v-if="item.nextPlan" class="follow-plan">下次计划：{{ item.nextPlan }}</p>
+              <p v-if="item.nextFollowTime" class="follow-plan"
+                >下次跟进：{{ item.nextFollowTime }}</p
+              >
+              <p class="follow-operator">操作人：{{ item.operator }}</p>
+            </ElTimelineItem>
+          </ElTimeline>
+          <ElEmpty v-else description="暂无跟进记录" :image-size="60" />
+        </ElCard>
+      </template>
+    </div>
+
+    <!-- 添加跟进记录弹窗 -->
+    <FollowForm
+      v-model:open="followVisible"
+      :opportunity-id="opportunityId"
+      @success="handleUpdated"
+    />
+    <!-- 成本测算弹窗 -->
+    <CostEstimationForm
+      v-model:open="costVisible"
+      :opportunity-id="opportunityId"
+      :has-estimation="!!detail?.costEstimations.length"
+      @success="handleUpdated"
+    />
+    <!-- 成本测算文件预览弹窗 -->
+    <FilePreviewDialog v-model="previewVisible" :file-name="previewFile" />
+    <!-- 操作日志抽屉（基本信息/成本测算/跟进记录共用，按 historyType 切换实体类型） -->
+    <OperationHistoryDrawer
+      v-model:open="historyVisible"
+      :entity-type="historyType"
+      :entity-id="opportunityId"
+    />
+  </ElDrawer>
+</template>
+
+<script setup lang="ts">
+  import { ref, computed, watch } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import { Plus } from '@element-plus/icons-vue'
+  import {
+    getOpportunityDetail,
+    getFollowList,
+    projectTypeMap,
+    sourceMap,
+    stageTagMap,
+    mapMultiLabels,
+    BUSINESS_TYPE_OPTIONS,
+    LABOR_SERVICE_OPTIONS,
+    SERVICE_POST_OPTIONS,
+    SUBCONTRACT_OPTIONS,
+    type Opportunity,
+    type FollowRecord
+  } from '@/api/opportunity'
+  import FollowForm from './FollowForm.vue'
+  import CostEstimationForm from './CostEstimationForm.vue'
+  import OpportunityInfoEdit from './OpportunityInfoEdit.vue'
+  import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
+  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { downloadFile, isPreviewable } from '@/utils/fileAsset'
+
+  defineOptions({ name: 'OpportunityDetail' })
+
+  const props = defineProps<{ open: boolean; opportunityId: number | null }>()
+  const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
+
+  const visible = ref(false)
+  const loading = ref(false)
+  const detail = ref<Opportunity | null>(null)
+  const followList = ref<FollowRecord[]>([])
+  const followVisible = ref(false)
+  const costVisible = ref(false)
+  const editMode = ref(false)
+  const editRef = ref<InstanceType<typeof OpportunityInfoEdit>>()
+  // 操作日志抽屉可见性 + 当前查看的实体类型（基本信息/成本测算/跟进记录共用一个抽屉）
+  const historyVisible = ref(false)
+  const historyType = ref('opportunity')
+
+  /** 打开操作日志抽屉，按来源卡片切换实体类型 */
+  function openHistory(type: string) {
+    historyType.value = type
+    historyVisible.value = true
+  }
+
+  // 成本测算文件预览
+  const previewVisible = ref(false)
+  const previewFile = ref<string | undefined>(undefined)
+
+  /** 打开文件预览弹窗 */
+  function handlePreview(fileName?: string) {
+    previewFile.value = fileName
+    previewVisible.value = true
+  }
+
+  /** 文件大小格式化（KB → KB/MB） */
+  function formatSize(kb: number) {
+    if (!kb) return '-'
+    return kb >= 1024 ? (kb / 1024).toFixed(1) + 'MB' : kb + 'KB'
+  }
+
+  /** 判断下次跟进时间是否逾期 */
+  function isOverdue(time: string | null) {
+    return !!time && new Date(time).getTime() < Date.now()
+  }
+
+  // 经济责任承担枚举映射：1甲方 2我方
+  const economicRespMap: Record<number, string> = { 1: '甲方', 2: '我方' }
+
+  /** 省市级联多选值 [['广东省','广州市'], ...] 转可读文本 */
+  function formatLocations(locations?: string[][]) {
+    if (!locations || !locations.length) return '-'
+    return locations.map((path) => path.join('/')).join('、')
+  }
+
+  // 活跃跟进阶段(待跟进/跟进中/谈判中)可发起或重新测算；终止/转招投标/无效态不可
+  const canEstimate = computed(() => !!detail.value && [1, 2, 3].includes(detail.value.stage))
+
+  watch(
+    () => props.open,
+    (val) => {
+      visible.value = val
+      if (val && props.opportunityId) {
+        editMode.value = false
+        loadDetail()
+      }
+    }
+  )
+  watch(visible, (val) => emit('update:open', val))
+
+  async function loadDetail() {
+    if (!props.opportunityId) return
+    loading.value = true
+    try {
+      const [detailRes, followRes] = await Promise.all([
+        getOpportunityDetail(props.opportunityId),
+        getFollowList(props.opportunityId)
+      ])
+      detail.value = detailRes.data
+      followList.value = followRes.data || []
+    } catch (error: any) {
+      ElMessage.error(error.message || '获取商机详情失败')
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** 跟进/成本测算提交后刷新详情与父列表 */
+  function handleUpdated() {
+    loadDetail()
+    emit('refresh')
+  }
+
+  /** 点击保存：触发子表单提交 */
+  async function handleSave() {
+    await editRef.value?.submit()
+  }
+
+  /** 基本信息编辑保存成功：回到只读态、重新加载详情、通知父级刷新 */
+  function handleSaved() {
+    editMode.value = false
+    loadDetail()
+    emit('refresh')
+  }
+</script>
+
+<style lang="scss" scoped>
+  .detail-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    .info-card {
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 12px;
+      background: var(--el-fill-color-lighter);
+
+      .card-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+      }
+
+      .card-header-flex {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .follow-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        .follow-type {
+          font-weight: 600;
+          color: var(--el-text-color-primary);
+        }
+      }
+
+      .follow-content {
+        margin: 6px 0;
+        color: var(--el-text-color-regular);
+        line-height: 1.6;
+      }
+
+      .follow-plan,
+      .follow-operator {
+        margin: 2px 0;
+        font-size: 12px;
+        color: var(--el-text-color-secondary);
+      }
+    }
+
+    .overdue-text {
+      color: var(--el-color-danger);
+    }
+  }
+</style>

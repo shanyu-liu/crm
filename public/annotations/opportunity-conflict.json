@@ -1,0 +1,79 @@
+{
+  "page": "/opportunity/conflict",
+  "title": "认领冲突处理",
+  "updatedAt": "2026-07-21",
+  "annotations": [
+    {
+      "id": "annot-oppo-conflict-field-list",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-field-list",
+      "position": { "x": 0, "y": 0 },
+      "title": "冲突列表字段说明",
+      "content": "集中展示经跟进确认为重复的商机冲突，供市场经理及以上角色裁定合并。\n\n| 列名 | 字段类型 | 说明 |\n|-----|---------|------|\n| 主商机 | 文本 | 冲突裁决后保留的商机 |\n| 涉及商机 | 文本 | 本次冲突涉及的全部重复商机 |\n| 涉及负责人 | 文本 | 各重复商机当前负责人汇总 |\n| 冲突时间 | 日期时间 | 冲突记录生成的时间 |\n\n列表为空时显示\"暂无待处理冲突\"，获取失败时提示\"获取冲突列表失败\"。",
+      "category": "field",
+      "source": "3.4.2 认领冲突处理 - 冲突列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-oppo-conflict-action-add",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-action-add",
+      "position": { "x": 0, "y": 0 },
+      "title": "添加冲突商机按钮",
+      "content": "跟进中发现多条商机实为同一商机时，由市场经理及以上角色手动登记冲突。点击\"添加冲突商机\"，打开添加冲突商机弹窗。",
+      "category": "action",
+      "source": "3.4.2 认领冲突处理 - 添加冲突商机功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-oppo-conflict-field-add-form",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-field-add-form",
+      "position": { "x": 0, "y": 0 },
+      "title": "添加冲突商机弹窗表单字段",
+      "content": "| 字段名称 | 类型 | 必填 | 说明 |\n|---------|------|------|------|\n| 重复商机 | 可搜索多选 | 是 | 选择两条及以上疑似重复的商机 |\n| 主商机 | 可搜索下拉 | 是 | 从已选重复商机中指定保留的主商机 |\n\n校验规则：所选重复商机少于两条提示\"冲突商机至少需要 2 条\"；未指定主商机提示\"请指定主商机\"；主商机不在已选范围提示\"主商机必须在所选冲突商机中\"；含已失效商机提示\"所选商机中包含已失效商机，无法加入冲突\"；商机已在其他未裁决冲突提示\"所选商机已存在待处理冲突，请先处理原冲突\"。\n\n提交成功：提示\"冲突商机已添加\"，列表刷新。",
+      "category": "field",
+      "source": "3.4.2 认领冲突处理 - 添加冲突商机功能",
+      "container": "modal",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-oppo-conflict-action-resolve",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-action-resolve",
+      "position": { "x": 0, "y": 0 },
+      "title": "裁决按钮",
+      "content": "点击\"裁决\"，打开裁决弹窗，展示本次冲突涉及的全部商机及各自当前负责人（主商机标识为保留、其余标识为作废，均只读），选择合并后的唯一对接人。",
+      "category": "action",
+      "source": "3.4.2 认领冲突处理 - 裁决功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-oppo-conflict-field-resolve-form",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-field-resolve-form",
+      "position": { "x": 0, "y": 0 },
+      "title": "裁决弹窗表单字段",
+      "content": "| 字段名称 | 类型 | 必填 | 说明 |\n|---------|------|------|------|\n| 涉及商机 | 只读列表 | - | 展示全部重复商机及当前负责人，标识保留与作废 |\n| 主商机 | 只读文本 | - | 仅展示裁决后保留的商机 |\n| 唯一对接人 | 可搜索下拉 | 是 | 指定主商机合并后的唯一对接人 |\n\n提交成功：提示\"冲突已裁决\"，其余重复商机的跟进记录归集至主商机，其余重复商机标记为无效（原因为\"重复商机\"）并转入无效商机池，主商机负责人更新为唯一对接人，冲突从列表移除。\n\n校验：未选唯一对接人提示\"请选择唯一对接人\"；冲突已裁决提示\"该冲突已裁决，请勿重复处理\"。",
+      "category": "field",
+      "source": "3.4.2 认领冲突处理 - 裁决功能",
+      "container": "modal",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-oppo-conflict-action-history",
+      "type": "selector",
+      "selector": ".annot-oppo-conflict-action-history",
+      "position": { "x": 0, "y": 0 },
+      "title": "操作日志按钮",
+      "content": "点击\"操作日志\"，查看该冲突记录从添加到裁决过程中的历史操作记录。",
+      "category": "action",
+      "source": "3.4.2 认领冲突处理 - 冲突列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    }
+  ]
+}

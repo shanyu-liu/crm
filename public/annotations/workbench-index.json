@@ -1,0 +1,163 @@
+{
+  "page": "/workbench/index",
+  "title": "工作台",
+  "updatedAt": "2026-07-21",
+  "annotations": [
+    {
+      "id": "annot-workbench-index-custom-page-main",
+      "type": "selector",
+      "selector": ".annot-workbench-index-custom-page-main",
+      "position": { "x": 0, "y": 0 },
+      "title": "工作台整体说明",
+      "content": "工作台是用户登录后的默认工作视图，以可自由编排的挂件组合呈现待办、日程、数据概览与快捷操作。用户可自主添加、移除、移动、缩放挂件并保存个性化布局，也可一键恢复系统默认布局。\n\n分为浏览态（展示已保存布局，各挂件实时加载数据）和编辑态（可增删移动缩放挂件，保存后才生效）两种模式。",
+      "category": "custom",
+      "source": "3.4.1 工作台 - 功能概述",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-action-enter-edit",
+      "type": "selector",
+      "selector": ".annot-workbench-index-action-enter-edit",
+      "position": { "x": 0, "y": 0 },
+      "title": "编辑布局入口",
+      "content": "浏览态下点击\"编辑布局\"进入编辑态，进入后可对挂件进行添加、移除、移动和缩放。编排结果需保存后才生效。",
+      "category": "action",
+      "source": "3.4.1 工作台 - 挂件编排功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-action-add-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-action-add-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "添加挂件操作",
+      "content": "编辑态下点击\"添加挂件\"，从尚未启用的挂件中选择加入工作台。已启用的挂件不重复出现在可添加列表中。同一类型挂件最多启用一个。",
+      "category": "action",
+      "source": "3.4.1 工作台 - 挂件编排功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-action-save-layout",
+      "type": "selector",
+      "selector": ".annot-workbench-index-action-save-layout",
+      "position": { "x": 0, "y": 0 },
+      "title": "保存布局操作",
+      "content": "点击\"保存布局\"，将当前编排保存为个人正式布局并退出编辑态，提示\"布局已保存\"。每个用户的正式布局单独保存，下次进入自动加载本人已保存的布局。",
+      "category": "action",
+      "source": "3.4.1 工作台 - 挂件编排功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-action-cancel-edit",
+      "type": "selector",
+      "selector": ".annot-workbench-index-action-cancel-edit",
+      "position": { "x": 0, "y": 0 },
+      "title": "取消编辑操作",
+      "content": "点击\"取消\"，放弃本次编排，恢复到进入编辑态前的布局。编辑态的草稿在保存前不影响正式布局，取消则丢弃草稿。",
+      "category": "action",
+      "source": "3.4.1 工作台 - 挂件编排功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-action-reset-layout",
+      "type": "selector",
+      "selector": ".annot-workbench-index-action-reset-layout",
+      "position": { "x": 0, "y": 0 },
+      "title": "重置默认布局操作",
+      "content": "点击\"重置默认\"，弹出确认\"确定恢复为系统默认布局吗？当前编排将被覆盖。\"确认后恢复为系统默认布局，提示\"已恢复默认布局，保存后生效\"，需再次保存才正式生效。",
+      "category": "action",
+      "source": "3.4.1 工作台 - 挂件编排功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-widget-picker-list",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-widget-picker-list",
+      "position": { "x": 0, "y": 0 },
+      "title": "可选挂件清单",
+      "content": "添加挂件抽屉按分组列出当前未启用的挂件，点击加入画布。系统提供：待办收件箱、数据概览、日历、快捷入口、系统公告、最近访问。同一类型挂件最多启用一个，已启用的不出现在此列表。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "drawer",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-todo-inbox-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-todo-inbox-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "待办收件箱挂件说明",
+      "content": "展示当前用户待处理的待办，支持按业务域和智能视图筛选，可对每条待办执行完成、忽略、跳转处理。数据来源于系统待办提醒中状态为待处理的记录。\n\n无符合条件待办时显示\"当前没有符合条件的待办\"；加载失败时提示\"待办加载失败，请稍后重试\"。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-stats-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-stats-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "数据概览挂件说明",
+      "content": "展示四项指标，点击可跳转对应页面：\n\n| 指标 | 统计口径 |\n|-----|---------|\n| 我的商机 | 当前用户负责的商机数量 |\n| 进行中招投标 | 尚未产生投标结果的招投标项目数量 |\n| 本月合同 | 签订日期在当前自然月的合同数量 |\n| 待办总数 | 当前用户待处理的待办数量 |\n\n指标加载中或失败时以占位符\"—\"显示，各指标互不影响。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-calendar-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-calendar-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "日历挂件说明",
+      "content": "按月展示待办与日程打点，选中某日可查看当日安排。数据来源于待办提醒（只读）和个人日程。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-quick-actions-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-quick-actions-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "快捷入口挂件说明",
+      "content": "提供商机管理、招投标、合同管理、客户档案、标书材料、拜访记录的快捷跳转，跳转至对应业务模块页面。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-announcement-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-announcement-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "系统公告挂件说明",
+      "content": "展示系统公告列表，包括标题、摘要和发布时间。无数据时显示\"暂无公告\"。公告状态变更（发布或撤回）时实时同步。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-workbench-index-field-recent-visit-widget",
+      "type": "selector",
+      "selector": ".annot-workbench-index-field-recent-visit-widget",
+      "position": { "x": 0, "y": 0 },
+      "title": "最近访问挂件说明",
+      "content": "展示最近打开的页面，点击可快速回跳，最多展示8条。数据来源于当前会话已打开的页面记录。无记录时显示\"暂无最近访问\"。",
+      "category": "field",
+      "source": "3.4.1 工作台 - 挂件仪表盘",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    }
+  ]
+}

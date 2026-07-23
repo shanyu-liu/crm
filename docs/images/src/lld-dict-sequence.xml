@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="字典变更即时生效时序图" id="dict-change-realtime-seq">
+    <mxGraphModel dx="1300" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1300" pageHeight="820" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <!-- 生命线头部 -->
+        <mxCell id="h1" value="管理员" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="30" y="30" width="90" height="40" as="geometry"/></mxCell>
+        <mxCell id="h2" value="DictController" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="180" y="30" width="130" height="40" as="geometry"/></mxCell>
+        <mxCell id="h3" value="DictService" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="370" y="30" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="h4" value="DictRepository" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="550" y="30" width="130" height="40" as="geometry"/></mxCell>
+        <mxCell id="h5" value="DictCacheService" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="740" y="30" width="140" height="40" as="geometry"/></mxCell>
+        <mxCell id="h6" value="Redis缓存" style="rounded=1;whiteSpace=wrap;fillColor=#f8cecc;strokeColor=#b85450;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="940" y="30" width="110" height="40" as="geometry"/></mxCell>
+        <mxCell id="h7" value="前端" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="1110" y="30" width="90" height="40" as="geometry"/></mxCell>
+        <!-- 生命线虚线 -->
+        <mxCell id="l1" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="75" y="70" as="sourcePoint"/><mxPoint x="75" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="70" as="sourcePoint"/><mxPoint x="245" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;strokeColor=#82b366;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="430" y="70" as="sourcePoint"/><mxPoint x="430" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" style="endArrow=none;dashed=1;strokeColor=#d6b656;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="615" y="70" as="sourcePoint"/><mxPoint x="615" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l5" style="endArrow=none;dashed=1;strokeColor=#9673a6;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="70" as="sourcePoint"/><mxPoint x="810" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l6" style="endArrow=none;dashed=1;strokeColor=#b85450;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="995" y="70" as="sourcePoint"/><mxPoint x="995" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l7" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1155" y="70" as="sourcePoint"/><mxPoint x="1155" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 阶段标题：字典项变更 -->
+        <mxCell id="t1" value="阶段1：管理员保存字典项变更（增/改/停用）" style="text;fontStyle=1;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;align=center;verticalAlign=middle;" vertex="1" parent="1"><mxGeometry x="30" y="88" width="1170" height="24" as="geometry"/></mxCell>
+        <mxCell id="m1" value="保存字典项变更（增/改/停用）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="75" y="130" as="sourcePoint"/><mxPoint x="245" y="130" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m2" value="updateItem() / updateStatus()" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="160" as="sourcePoint"/><mxPoint x="430" y="160" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m3" value="业务校验：编码唯一性、checkItemReferenced()" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="430" y="185" as="sourcePoint"/><mxPoint x="430" y="205" as="targetPoint"/><Array as="points"><mxPoint x="520" y="185"/><mxPoint x="520" y="205"/></Array></mxGeometry></mxCell>
+        <mxCell id="m4" value="save(dictItem)（保存字典项变更）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="430" y="235" as="sourcePoint"/><mxPoint x="615" y="235" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m5" value="写库成功" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="615" y="265" as="sourcePoint"/><mxPoint x="430" y="265" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m6" value="invalidate(dictCode)（主动清除缓存）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="430" y="295" as="sourcePoint"/><mxPoint x="810" y="295" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m7" value="DEL dict:{dictCode}（删除缓存）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="325" as="sourcePoint"/><mxPoint x="995" y="325" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m8" value="返回成功" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="430" y="360" as="sourcePoint"/><mxPoint x="245" y="360" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m9" value="变更保存成功" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="390" as="sourcePoint"/><mxPoint x="75" y="390" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 阶段标题：缓存穿透重建 -->
+        <mxCell id="t2" value="阶段2：下次拉取 — 缓存穿透重建（Cache-Aside 模式）" style="text;fontStyle=1;fontSize=11;fillColor=#e1d5e7;strokeColor=#9673a6;html=1;align=center;verticalAlign=middle;" vertex="1" parent="1"><mxGeometry x="30" y="430" width="1170" height="24" as="geometry"/></mxCell>
+        <mxCell id="m10" value="getItems(dictCode)（拉取字典项）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1155" y="475" as="sourcePoint"/><mxPoint x="245" y="475" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m11" value="getItems(dictCode)" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="505" as="sourcePoint"/><mxPoint x="810" y="505" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m12" value="GET dict:{dictCode}（查询缓存）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="535" as="sourcePoint"/><mxPoint x="995" y="535" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m12r" value="缓存未命中（Cache Miss）" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="995" y="565" as="sourcePoint"/><mxPoint x="810" y="565" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m13" value="findItemsByDictCode()（穿透读DB）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="595" as="sourcePoint"/><mxPoint x="615" y="595" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m14" value="返回最新启用字典项列表" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="615" y="625" as="sourcePoint"/><mxPoint x="810" y="625" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m15" value="SET dict:{dictCode} EX 3600（重建缓存）" style="html=1;endArrow=block;endFill=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="655" as="sourcePoint"/><mxPoint x="995" y="655" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m16" value="返回最新字典项" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="685" as="sourcePoint"/><mxPoint x="245" y="685" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m17" value="返回最新字典项（变更即时生效）" style="html=1;endArrow=open;endFill=0;dashed=1;fontSize=10;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="715" as="sourcePoint"/><mxPoint x="1155" y="715" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 补充说明 note -->
+        <mxCell id="note1" value="已被引用的停用项：历史数据保留原枚举文本，新表单不再展示该选项。" style="text;strokeColor=#b85450;fillColor=#f8cecc;align=left;verticalAlign=middle;spacingLeft=6;fontSize=10;html=1;" vertex="1" parent="1"><mxGeometry x="30" y="740" width="480" height="30" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,103 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mxfile host="draw.io">
+  <diagram name="合同管理操作流程图" id="contract-flow">
+    <mxGraphModel dx="1000" dy="1500" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1040" pageHeight="1560">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="合同管理操作流程" style="text;html=1;align=center;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#1f497d;" vertex="1" parent="1">
+          <mxGeometry x="360" y="12" width="300" height="38" as="geometry" />
+        </mxCell>
+
+        <mxCell id="start" value="开始" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="450" y="62" width="120" height="46" as="geometry" />
+        </mxCell>
+
+        <mxCell id="way" value="选择起拟方式" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="445" y="145" width="130" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="way1" value="无合同起拟&#10;直接填写合同信息" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="90" y="152" width="185" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="way2" value="有合同起拟&#10;上传文件 / OCR识别" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="418" y="285" width="185" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="way3" value="批量起拟&#10;下载模板 / 批量导入" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="760" y="152" width="185" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="confirm" value="合同信息确认&#10;交付信息按业务类别填写" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="410" y="390" width="200" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="need_legal" value="是否需要&#10;法务审核?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="440" y="485" width="140" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="legal" value="法务审核" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="175" y="500" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="legal_opinion" value="法务意见" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="182" y="605" width="130" height="82" as="geometry" />
+        </mxCell>
+
+        <mxCell id="flow_approve" value="提交审批流转&#10;部门经理→[法务]→总经理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="410" y="620" width="200" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="approve_result" value="审批结果" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="442" y="720" width="135" height="82" as="geometry" />
+        </mxCell>
+
+        <mxCell id="effect" value="合同生效" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="428" y="855" width="162" height="46" as="geometry" />
+        </mxCell>
+
+        <mxCell id="archive" value="档案归档&#10;上传纸质合同扫描件" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="700" y="848" width="190" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="monitor" value="履约监控&#10;系统自动跟踪到期时间" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="410" y="950" width="198" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="near_expire" value="临近到期?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="440" y="1045" width="138" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="alert" value="触发到期预警&#10;通知负责人" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="410" y="1170" width="195" height="54" as="geometry" />
+        </mxCell>
+
+        <mxCell id="renew" value="自动生成续约商机&#10;进入公海池" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="408" y="1275" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c1" edge="1" parent="1" source="start" target="way" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c2" value="无合同" edge="1" parent="1" source="way" target="way1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0;exitY=0.5;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c3" value="有合同" edge="1" parent="1" source="way" target="way2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c4" value="批量" edge="1" parent="1" source="way" target="way3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c5" edge="1" parent="1" source="way1" target="confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="182" y="470" /><mxPoint x="390" y="470" /></Array></mxGeometry></mxCell>
+        <mxCell id="c6" edge="1" parent="1" source="way2" target="confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c7" edge="1" parent="1" source="way3" target="confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=1;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="852" y="470" /><mxPoint x="630" y="470" /></Array></mxGeometry></mxCell>
+        <mxCell id="c8" edge="1" parent="1" source="confirm" target="need_legal" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c9" value="是" edge="1" parent="1" source="need_legal" target="legal" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0;exitY=0.5;entryX=1;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c10" edge="1" parent="1" source="legal" target="legal_opinion" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c11" value="退回修改" edge="1" parent="1" source="legal_opinion" target="confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0.5;exitY=0;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="247" y="417" /><mxPoint x="390" y="417" /></Array></mxGeometry></mxCell>
+        <mxCell id="c12" value="通过" edge="1" parent="1" source="legal_opinion" target="flow_approve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c13" value="否" edge="1" parent="1" source="need_legal" target="flow_approve" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c14" edge="1" parent="1" source="flow_approve" target="approve_result" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c15" value="驳回" edge="1" parent="1" source="approve_result" target="confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=1;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="680" y="761" /><mxPoint x="680" y="417" /></Array></mxGeometry></mxCell>
+        <mxCell id="c16" value="通过" edge="1" parent="1" source="approve_result" target="effect" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c17" value="归档" edge="1" parent="1" source="effect" target="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c18" edge="1" parent="1" source="effect" target="monitor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c19" edge="1" parent="1" source="monitor" target="near_expire" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c20" value="否" edge="1" parent="1" source="near_expire" target="monitor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=1;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="660" y="1085" /><mxPoint x="660" y="977" /></Array></mxGeometry></mxCell>
+        <mxCell id="c21" value="是" edge="1" parent="1" source="near_expire" target="alert" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="c22" edge="1" parent="1" source="alert" target="renew" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

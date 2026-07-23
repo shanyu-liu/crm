@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="合同管理类图" id="contract-class-diagram">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="980" height="440" as="geometry"/>
+        </mxCell>
+        <mxCell id="ctrl"
+          value="&lt;b&gt;ContractController&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:10px;color:#555&quot;&gt;&lt;&lt;控制器&gt;&gt;&lt;/font&gt;&lt;hr size=&quot;1&quot;/&gt;+ list()&lt;br/&gt;+ add()&lt;br/&gt;+ ocrDraft()&lt;br/&gt;+ batchImport()&lt;br/&gt;+ update()&lt;br/&gt;+ delete()&lt;br/&gt;+ detail()&lt;br/&gt;+ submit()&lt;br/&gt;+ approve()&lt;br/&gt;+ approvalList()&lt;br/&gt;+ renew()&lt;br/&gt;+ extend()&lt;br/&gt;+ archive()&lt;br/&gt;+ confirmArchive()&lt;br/&gt;+ batchOcr()&lt;br/&gt;+ getFrameworkChildren()"
+          style="text;strokeColor=#6c8ebf;fillColor=#dae8fc;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Courier New;fontSize=12;html=1;whiteSpace=wrap;"
+          vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="260" height="340" as="geometry"/>
+        </mxCell>
+        <mxCell id="svc"
+          value="&lt;b&gt;ContractService&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:10px;color:#555&quot;&gt;&lt;&lt;服务&gt;&gt;&lt;/font&gt;&lt;hr size=&quot;1&quot;/&gt;+ create()&lt;br/&gt;+ submit()&lt;br/&gt;+ approve()&lt;br/&gt;+ renew()&lt;br/&gt;+ extend()&lt;br/&gt;+ archive()&lt;br/&gt;+ confirmArchive()&lt;br/&gt;+ batchOcrRecognize()&lt;br/&gt;+ checkExpiring()&lt;br/&gt;+ getFrameworkSummary()"
+          style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Courier New;fontSize=12;html=1;whiteSpace=wrap;"
+          vertex="1" parent="1">
+          <mxGeometry x="380" y="40" width="240" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="ocr"
+          value="&lt;b&gt;OcrService&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:10px;color:#555&quot;&gt;&lt;&lt;外部服务&gt;&gt;&lt;/font&gt;&lt;hr size=&quot;1&quot;/&gt;+ recognizeContract()&lt;br/&gt;+ batchRecognizeContractNo()"
+          style="text;strokeColor=#9673a6;fillColor=#e1d5e7;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Courier New;fontSize=12;html=1;whiteSpace=wrap;"
+          vertex="1" parent="1">
+          <mxGeometry x="700" y="40" width="220" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="dep1" value="&lt;&lt;uses&gt;&gt;"
+          style="dashed=1;endArrow=open;endSize=8;fontSize=11;fontStyle=2;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+          edge="1" source="ctrl" target="svc" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="dep2" value="&lt;&lt;uses&gt;&gt;"
+          style="dashed=1;endArrow=open;endSize=8;fontSize=11;fontStyle=2;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+          edge="1" source="svc" target="ocr" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

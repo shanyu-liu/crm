@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="商机管理类图" id="opportunity-class">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="2" value="&lt;b&gt;OpportunityController&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;控制器&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ list()&lt;br/&gt;+ detail()&lt;br/&gt;+ add()&lt;br/&gt;+ update()&lt;br/&gt;+ delete()&lt;br/&gt;+ addFollow()&lt;br/&gt;+ submitCostEstimation()&lt;br/&gt;+ convertToBidding()" style="text;strokeColor=#6c8ebf;fillColor=#dae8fc;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="240" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="3" value="&lt;b&gt;OpportunityService&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;服务&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ createOpportunity()&lt;br/&gt;+ updateOpportunity()&lt;br/&gt;+ deleteOpportunity()&lt;br/&gt;+ addFollowRecord()&lt;br/&gt;+ submitCostEstimation()&lt;br/&gt;+ convertToBidding()&lt;br/&gt;+ checkOverdue()&lt;br/&gt;+ recycleToSea()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="360" y="40" width="230" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="4" value="&lt;b&gt;OpportunityCrawlerController&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;控制器&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ list()&lt;br/&gt;+ markValid()&lt;br/&gt;+ markInvalid()&lt;br/&gt;+ batchAudit()" style="text;strokeColor=#6c8ebf;fillColor=#dae8fc;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="340" width="240" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="5" value="&lt;b&gt;OpportunityCrawlerService&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;服务&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ markValid()&lt;br/&gt;+ markInvalid()&lt;br/&gt;+ batchAudit()&lt;br/&gt;+ remarkValid()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="360" y="340" width="230" height="150" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="&lt;b&gt;OpportunitySeaPoolController&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;控制器&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ list()&lt;br/&gt;+ claim()" style="text;strokeColor=#6c8ebf;fillColor=#dae8fc;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="560" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="7" value="&lt;b&gt;OpportunityAssignService&lt;/b&gt;&lt;br/&gt;&lt;font color='#555' size='1'&gt;&lt;&lt;服务&gt;&gt;&lt;/font&gt;&lt;hr/&gt;+ autoAssign()&lt;br/&gt;+ manualAssign()&lt;br/&gt;+ resolveConflict()&lt;br/&gt;+ roundRobinAssign()&lt;br/&gt;+ regionBasedAssign()&lt;br/&gt;+ loadBalanceAssign()&lt;br/&gt;+ customerAffinityAssign()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="360" y="540" width="230" height="200" as="geometry"/>
+        </mxCell>
+        <mxCell id="8" value="&lt;&lt;uses&gt;&gt;" style="dashed=1;endArrow=open;endSize=8;fontSize=10;fontStyle=2;html=1;" edge="1" source="2" target="3" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="9" value="&lt;&lt;uses&gt;&gt;" style="dashed=1;endArrow=open;endSize=8;fontSize=10;fontStyle=2;html=1;" edge="1" source="4" target="5" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="10" value="&lt;&lt;uses&gt;&gt;" style="dashed=1;endArrow=open;endSize=8;fontSize=10;fontStyle=2;html=1;" edge="1" source="6" target="7" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="11" value="触发分配" style="dashed=1;endArrow=open;endSize=8;fontSize=10;html=1;" edge="1" source="5" target="7" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="12" value="触发分配" style="dashed=1;endArrow=open;endSize=8;fontSize=10;html=1;" edge="1" source="3" target="7" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

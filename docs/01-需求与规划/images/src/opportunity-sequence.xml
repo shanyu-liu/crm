@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="商机管理时序图" id="opportunity-seq">
+    <mxGraphModel dx="1100" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="760">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="商机管理时序图" style="text;html=1;align=center;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#1f497d;" vertex="1" parent="1">
+          <mxGeometry x="425" y="15" width="300" height="40" as="geometry"/>
+        </mxCell>
+        <!-- 参与者头部 -->
+        <mxCell id="a1" value="市场专员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a2" value="系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="290" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a3" value="公海池" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="520" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a4" value="审批引擎" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="750" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a5" value="市场经理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="980" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="110" as="sourcePoint"/><mxPoint x="120" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="110" as="sourcePoint"/><mxPoint x="350" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="580" y="110" as="sourcePoint"/><mxPoint x="580" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="110" as="sourcePoint"/><mxPoint x="810" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l5" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1040" y="110" as="sourcePoint"/><mxPoint x="1040" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 消息 -->
+        <mxCell id="m1" value="录入商机信息" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="150" as="sourcePoint"/><mxPoint x="350" y="150" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m2" value="商机入池" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="200" as="sourcePoint"/><mxPoint x="580" y="200" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m3" value="分配商机" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1040" y="255" as="sourcePoint"/><mxPoint x="350" y="255" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m4" value="通知商机分配" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="305" as="sourcePoint"/><mxPoint x="120" y="305" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m5" value="添加跟进记录 / 更新阶段" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="355" as="sourcePoint"/><mxPoint x="350" y="355" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m6" value="保存成功" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="405" as="sourcePoint"/><mxPoint x="120" y="405" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m7" value="发起成本测算" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="455" as="sourcePoint"/><mxPoint x="350" y="455" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m8" value="提交审批" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="505" as="sourcePoint"/><mxPoint x="810" y="505" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m9" value="审批通过" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="810" y="555" as="sourcePoint"/><mxPoint x="350" y="555" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m10" value="通知审批结果" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="605" as="sourcePoint"/><mxPoint x="120" y="605" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m11" value="点击转招投标" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="655" as="sourcePoint"/><mxPoint x="350" y="655" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m12" value="创建招投标项目，跳转详情" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="350" y="700" as="sourcePoint"/><mxPoint x="120" y="700" as="targetPoint"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

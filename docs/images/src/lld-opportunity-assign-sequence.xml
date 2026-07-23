@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="商机智能分配时序图" id="opp-assign-seq">
+    <mxGraphModel dx="1300" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1350" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="h1" value="触发事件" style="rounded=1;whiteSpace=wrap;fillColor=#f5f5f5;strokeColor=#666;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="30" width="100" height="40" as="geometry"/></mxCell>
+        <mxCell id="h2" value="OpportunityAssignService" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="210" y="30" width="190" height="40" as="geometry"/></mxCell>
+        <mxCell id="h3" value="数据库(Repository)" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="470" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <mxCell id="h4" value="通知服务" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="700" y="30" width="120" height="40" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" value="" style="endArrow=none;dashed=1;strokeColor=#666;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="90" y="70" as="sourcePoint"/><mxPoint x="90" y="850" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" value="" style="endArrow=none;dashed=1;strokeColor=#82b366;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="70" as="sourcePoint"/><mxPoint x="305" y="850" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" value="" style="endArrow=none;dashed=1;strokeColor=#d6b656;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="550" y="70" as="sourcePoint"/><mxPoint x="550" y="850" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" value="" style="endArrow=none;dashed=1;strokeColor=#9673a6;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="760" y="70" as="sourcePoint"/><mxPoint x="760" y="850" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 触发 -->
+        <mxCell id="m1" value="商机进入公海池，触发分配事件" style="endArrow=block;endFill=1;fontSize=11;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="90" y="120" as="sourcePoint"/><mxPoint x="305" y="120" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m2" value="autoAssign(opportunityId)" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="148" as="sourcePoint"/><mxPoint x="305" y="142" as="targetPoint"/><Array as="points"><mxPoint x="365" y="148"/><mxPoint x="365" y="142"/></Array></mxGeometry></mxCell>
+        <mxCell id="m3" value="读取 opportunity_assign_config（当前启用规则）" style="endArrow=block;endFill=1;fontSize=11;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="178" as="sourcePoint"/><mxPoint x="550" y="178" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m4" value="返回分配规则配置" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="550" y="208" as="sourcePoint"/><mxPoint x="305" y="208" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- alt 框 -->
+        <mxCell id="altbox" value="alt  规则类型" style="swimlane;startSize=24;fillColor=#f5f5f5;strokeColor=#666;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="60" y="232" width="720" height="360" as="geometry"/></mxCell>
+        <mxCell id="alt_a" value="[轮流分配]：按顺序选择人员（上次A→本次B）" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="28" width="712" height="20" as="geometry"/></mxCell>
+        <mxCell id="m5a" value="roundRobinAssign()→查当前轮次人员" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="60" as="sourcePoint"/><mxPoint x="490" y="60" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="div1" value="" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="85" as="sourcePoint"/><mxPoint x="716" y="85" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="alt_b" value="[按地域]：匹配人员负责区域" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="88" width="712" height="20" as="geometry"/></mxCell>
+        <mxCell id="m5b" value="regionBasedAssign()→按商机地域匹配人员区域" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="120" as="sourcePoint"/><mxPoint x="490" y="120" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="div2" value="" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="145" as="sourcePoint"/><mxPoint x="716" y="145" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="alt_c" value="[按负载均衡]：统计各人员商机数，选最少的" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="148" width="712" height="20" as="geometry"/></mxCell>
+        <mxCell id="m5c" value="loadBalanceAssign()→查各人员当前商机数" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="180" as="sourcePoint"/><mxPoint x="490" y="180" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="div3" value="" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="205" as="sourcePoint"/><mxPoint x="716" y="205" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="alt_d" value="[按客户归属]：查客户负责人，有则分配给该人" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="208" width="712" height="20" as="geometry"/></mxCell>
+        <mxCell id="m5d" value="customerAffinityAssign()→查客户 owner_id" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="245" y="240" as="sourcePoint"/><mxPoint x="490" y="240" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m5dr" value="返回目标人员 ID" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="490" y="270" as="sourcePoint"/><mxPoint x="245" y="270" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 更新分配 -->
+        <mxCell id="m6" value="UPDATE opportunities SET owner_id=目标人员 WHERE id=?" style="endArrow=block;endFill=1;fontSize=11;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="618" as="sourcePoint"/><mxPoint x="550" y="618" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m7" value="更新成功" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="550" y="648" as="sourcePoint"/><mxPoint x="305" y="648" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m8" value="发送分配通知给目标人员" style="endArrow=block;endFill=1;fontSize=11;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="680" as="sourcePoint"/><mxPoint x="760" y="680" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m9" value="分配完成" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="305" y="714" as="sourcePoint"/><mxPoint x="90" y="714" as="targetPoint"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

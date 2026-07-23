@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="用印费用审批时序图" id="bidding-cost-seq">
+    <mxGraphModel dx="1300" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1350" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="h1" value="申请人" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="30" width="90" height="40" as="geometry"/></mxCell>
+        <mxCell id="h2" value="BiddingCostController" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="200" y="30" width="180" height="40" as="geometry"/></mxCell>
+        <mxCell id="h3" value="BiddingCostService" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="450" y="30" width="170" height="40" as="geometry"/></mxCell>
+        <mxCell id="h4" value="审批人/数据库" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="690" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" value="" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="85" y="70" as="sourcePoint"/><mxPoint x="85" y="820" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" value="" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="290" y="70" as="sourcePoint"/><mxPoint x="290" y="820" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" value="" style="endArrow=none;dashed=1;strokeColor=#82b366;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="70" as="sourcePoint"/><mxPoint x="535" y="820" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" value="" style="endArrow=none;dashed=1;strokeColor=#d6b656;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="770" y="70" as="sourcePoint"/><mxPoint x="770" y="820" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 提交申请 -->
+        <mxCell id="m1" value="POST /biddings/{id}/costs（费用类型、金额、收款方、成本结转）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="85" y="120" as="sourcePoint"/><mxPoint x="290" y="120" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m2" value="applyFee(dto)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="290" y="150" as="sourcePoint"/><mxPoint x="535" y="150" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m3" value="INSERT bidding_costs（approval_status=审批中）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="180" as="sourcePoint"/><mxPoint x="770" y="180" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m4" value="创建审批流程，通知部门经理" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="210" as="sourcePoint"/><mxPoint x="770" y="210" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 审批流转 -->
+        <mxCell id="title1" value="审批流转：部门经理 → 财务 → 总经理" style="text;fontStyle=1;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;html=1;align=center;" vertex="1" parent="1"><mxGeometry x="55" y="238" width="840" height="24" as="geometry"/></mxCell>
+        <mxCell id="m5" value="部门经理审批通过→processApproval(level=1)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="770" y="282" as="sourcePoint"/><mxPoint x="535" y="282" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m6" value="通知财务审批" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="312" as="sourcePoint"/><mxPoint x="770" y="312" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m7" value="财务审批通过→processApproval(level=2)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="770" y="342" as="sourcePoint"/><mxPoint x="535" y="342" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m8" value="通知总经理审批" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="372" as="sourcePoint"/><mxPoint x="770" y="372" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m9" value="总经理审批通过→processApproval(level=3)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="770" y="402" as="sourcePoint"/><mxPoint x="535" y="402" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m10" value="UPDATE approval_status=已通过" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="432" as="sourcePoint"/><mxPoint x="770" y="432" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 支付与结转 -->
+        <mxCell id="title2" value="财务支付与成本结转" style="text;fontStyle=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;html=1;align=center;" vertex="1" parent="1"><mxGeometry x="55" y="462" width="840" height="24" as="geometry"/></mxCell>
+        <mxCell id="m11" value="财务支付确认→UPDATE payment_status=已支付" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="770" y="508" as="sourcePoint"/><mxPoint x="535" y="508" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m12" value="carryOver()：按 carry_over 字段自动结转成本科目" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="538" as="sourcePoint"/><mxPoint x="535" y="532" as="targetPoint"/><Array as="points"><mxPoint x="600" y="538"/><mxPoint x="600" y="532"/></Array></mxGeometry></mxCell>
+        <mxCell id="m13" value="通知申请人：审批完成/支付完成" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="535" y="570" as="sourcePoint"/><mxPoint x="85" y="570" as="targetPoint"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

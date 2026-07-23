@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="爬虫服务时序图" id="crawler-seq">
+    <mxGraphModel dx="1100" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="630">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="爬虫服务时序图" style="text;html=1;align=center;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#1f497d;" vertex="1" parent="1">
+          <mxGeometry x="425" y="15" width="300" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="a1" value="定时触发器" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a2" value="爬虫服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="310" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a3" value="目标平台" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="560" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a4" value="数据清洗" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="810" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="a5" value="商机审核" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="1010" y="70" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="l1" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="110" as="sourcePoint"/><mxPoint x="120" y="590" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="370" y="110" as="sourcePoint"/><mxPoint x="370" y="590" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="620" y="110" as="sourcePoint"/><mxPoint x="620" y="590" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="870" y="110" as="sourcePoint"/><mxPoint x="870" y="590" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l5" style="endArrow=none;dashed=1;html=1;strokeColor=#999999;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1070" y="110" as="sourcePoint"/><mxPoint x="1070" y="590" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m1" value="触发抓取任务" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="120" y="150" as="sourcePoint"/><mxPoint x="370" y="150" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m2" value="模拟登录" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="370" y="200" as="sourcePoint"/><mxPoint x="620" y="200" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m3" value="登录成功" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="620" y="245" as="sourcePoint"/><mxPoint x="370" y="245" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m4" value="请求列表页(关键词检索)" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="370" y="295" as="sourcePoint"/><mxPoint x="620" y="295" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m5" value="返回商机列表HTML" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="620" y="340" as="sourcePoint"/><mxPoint x="370" y="340" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m6" value="发送原始数据(字段映射/去重/客户匹配)" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="370" y="390" as="sourcePoint"/><mxPoint x="870" y="390" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m7" value="返回清洗后商机数据" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="870" y="440" as="sourcePoint"/><mxPoint x="370" y="440" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m8" value="入库(待审核状态)" style="html=1;endArrow=classic;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="370" y="490" as="sourcePoint"/><mxPoint x="1070" y="490" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m9" value="通知待审核" style="html=1;endArrow=open;dashed=1;fontSize=11;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1070" y="540" as="sourcePoint"/><mxPoint x="120" y="540" as="targetPoint"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

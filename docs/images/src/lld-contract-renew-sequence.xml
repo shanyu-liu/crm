@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="合同续签与顺延时序图" id="contract-renew-seq">
+    <mxGraphModel dx="1300" dy="850" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1350" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="h1" value="用户" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="40" y="30" width="90" height="40" as="geometry"/></mxCell>
+        <mxCell id="h2" value="ContractController" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="200" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <mxCell id="h3" value="ContractService" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="440" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <mxCell id="h4" value="数据库(Repository)" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;fontSize=11;html=1;" vertex="1" parent="1"><mxGeometry x="680" y="30" width="160" height="40" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="85" y="70" as="sourcePoint"/><mxPoint x="85" y="800" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;strokeColor=#6c8ebf;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="280" y="70" as="sourcePoint"/><mxPoint x="280" y="800" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;strokeColor=#82b366;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="520" y="70" as="sourcePoint"/><mxPoint x="520" y="800" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l4" style="endArrow=none;dashed=1;strokeColor=#d6b656;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="760" y="70" as="sourcePoint"/><mxPoint x="760" y="800" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- alt框 -->
+        <mxCell id="altbox" value="alt  续签方式" style="swimlane;startSize=24;fillColor=#f5f5f5;strokeColor=#666;fontStyle=1;fontSize=12;html=1;" vertex="1" parent="1"><mxGeometry x="55" y="95" width="820" height="430" as="geometry"/></mxCell>
+        <!-- 分支A：有合同续签 -->
+        <mxCell id="alt_a" value="[有合同续签]：签订新合同" style="text;fontStyle=2;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="28" width="812" height="20" as="geometry"/></mxCell>
+        <mxCell id="ma1" value="POST /contracts/{id}/renew（续签金额、新到期日、附件）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="64" as="sourcePoint"/><mxPoint x="225" y="64" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="ma2" value="ContractService.renew(id, dto)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="225" y="92" as="sourcePoint"/><mxPoint x="465" y="92" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="ma3" value="INSERT contracts（新合同，parent_contract_id=原合同ID，relation_type=子合同）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="122" as="sourcePoint"/><mxPoint x="705" y="122" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="ma4" value="新合同提交审批流程（审批通过→新合同status=已生效）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="152" as="sourcePoint"/><mxPoint x="705" y="152" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="ma5" value="返回新合同ID" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="705" y="182" as="sourcePoint"/><mxPoint x="30" y="182" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 分隔 -->
+        <mxCell id="div1" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="206" as="sourcePoint"/><mxPoint x="816" y="206" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 分支B：无合同顺延 -->
+        <mxCell id="alt_b" value="[无合同顺延]：直接更新原合同到期日" style="text;fontStyle=2;fontSize=10;fillColor=#d5e8d4;strokeColor=#82b366;html=1;" vertex="1" parent="altbox"><mxGeometry x="4" y="208" width="812" height="20" as="geometry"/></mxCell>
+        <mxCell id="mb1" value="PUT /contracts/{id}/extend（顺延至日期、原因）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="30" y="244" as="sourcePoint"/><mxPoint x="225" y="244" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb2" value="ContractService.extend(id, endDate, reason)" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="225" y="274" as="sourcePoint"/><mxPoint x="465" y="274" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb3" value="UPDATE contracts SET end_date=新日期（不新建记录）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="304" as="sourcePoint"/><mxPoint x="705" y="304" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb4" value="INSERT 操作日志（操作人、顺延前后日期、原因）" style="endArrow=block;endFill=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="465" y="334" as="sourcePoint"/><mxPoint x="705" y="334" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb5" value="返回操作成功" style="endArrow=open;endFill=0;dashed=1;fontSize=10;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="705" y="364" as="sourcePoint"/><mxPoint x="30" y="364" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 段隔 -->
+        <mxCell id="div2" style="endArrow=none;dashed=1;strokeColor=#aaa;html=1;" edge="1" parent="altbox"><mxGeometry relative="1" as="geometry"><mxPoint x="4" y="390" as="sourcePoint"/><mxPoint x="816" y="390" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="mb6" value="{ code:0, message: 操作成功 }" style="text;fontStyle=2;fontSize=10;html=1;" vertex="1" parent="altbox"><mxGeometry x="200" y="400" width="350" height="20" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

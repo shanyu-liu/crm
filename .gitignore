@@ -1,0 +1,38 @@
+# 依赖
+node_modules
+.pnp
+.pnp.js
+
+# 构建产物
+dist
+dist-ssr
+*.local
+
+# 日志
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# 本地环境覆盖（含密钥的本地配置应放这里，不入库）
+.env.local
+.env.*.local
+
+# 编辑器 / 系统
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+Thumbs.db
+
+# 测试与缓存
+coverage
+.cache
+.temp
+.eslintcache
+*.tsbuildinfo

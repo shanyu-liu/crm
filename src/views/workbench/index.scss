@@ -1,0 +1,69 @@
+// 工作台仪表盘：工具栏 + 网格画布样式
+.workbench-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+
+  // 顶部工具栏
+  .dashboard-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+
+    .toolbar-title {
+      display: flex;
+      gap: 12px;
+      align-items: baseline;
+
+      h2 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+      }
+
+      .edit-hint {
+        font-size: 12px;
+        color: var(--el-color-primary);
+      }
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+
+      .el-button .el-icon {
+        margin-right: 4px;
+      }
+    }
+  }
+
+  // 画布区：占满剩余高度，纵向可滚动
+  .dashboard-canvas {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+
+    :deep(.el-empty) {
+      height: 100%;
+    }
+  }
+}
+
+// grid-layout-plus 视觉微调：拖拽占位配色贴合主题
+:deep(.vgl-item.vgl-item--placeholder) {
+  background: var(--el-color-primary-light-5);
+  border-radius: 12px;
+  opacity: 0.4;
+}
+
+// 每个挂件项撑满网格单元
+:deep(.vgl-item > .widget-shell) {
+  width: 100%;
+  height: 100%;
+}

@@ -1,0 +1,344 @@
+<!-- 投标复盘表单弹窗：复盘信息 + 改进措施子表（动态增删行） -->
+<template>
+  <ElDialog
+    v-model="visible"
+    :title="isEdit ? '编辑投标复盘' : '新建投标复盘'"
+    width="820px"
+    top="6vh"
+    @closed="handleClosed"
+  >
+    <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
+      <ElRow :gutter="16">
+        <ElCol :span="12">
+          <ElFormItem label="关联投标项目" prop="biddingId">
+            <ElSelect
+              v-model="form.biddingId"
+              placeholder="请选择项目"
+              filterable
+              :disabled="lockBidding"
+              style="width: 100%"
+              @change="onBiddingChange"
+            >
+              <ElOption v-for="b in biddingOptions" :key="b.id" :label="b.name" :value="b.id" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="复盘类型" prop="reviewType">
+            <ElSelect v-model="form.reviewType" placeholder="请选择类型" style="width: 100%">
+              <ElOption v-for="t in REVIEW_TYPES" :key="t" :label="t" :value="t" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="复盘项目名称" prop="name">
+            <ElInput v-model="form.name" maxlength="100" placeholder="请输入复盘项目名称" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="复盘负责人" prop="owner">
+            <ElInput v-model="form.owner" maxlength="50" placeholder="请输入复盘负责人" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="复盘计划完成">
+            <ElDatePicker
+              v-model="form.planEndDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="复盘状态" prop="status">
+            <ElSelect v-model="form.status" placeholder="请选择状态" style="width: 100%">
+              <ElOption v-for="s in REVIEW_STATUS" :key="s" :label="s" :value="s" />
+            </ElSelect>
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="评审人">
+            <ElInput v-model="form.reviewer" maxlength="50" placeholder="请输入评审人" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="评审意见">
+            <ElInput
+              v-model="form.reviewComment"
+              type="textarea"
+              :rows="2"
+              maxlength="1000"
+              placeholder="评审人对本次复盘的评审意见"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="核心原因">
+            <ElInput
+              v-model="form.coreReason"
+              type="textarea"
+              :rows="2"
+              maxlength="1000"
+              placeholder="中标/未中标核心原因"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="优势分析">
+            <ElInput
+              v-model="form.advantage"
+              type="textarea"
+              :rows="2"
+              maxlength="1000"
+              placeholder="本次投标优势分析"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="24">
+          <ElFormItem label="问题与不足">
+            <ElInput
+              v-model="form.weakness"
+              type="textarea"
+              :rows="2"
+              maxlength="1000"
+              placeholder="本次投标问题与不足"
+            />
+          </ElFormItem>
+        </ElCol>
+      </ElRow>
+
+      <!-- 改进措施子表 -->
+      <div class="sub-header">
+        <span>改进措施与行动计划</span>
+        <ElButton type="primary" link :icon="Plus" @click="addImprovement">添加措施</ElButton>
+      </div>
+      <ElTable
+        :data="form.improvements"
+        size="small"
+        border
+        empty-text="暂无改进措施，点击上方添加"
+      >
+        <ElTableColumn label="序号" type="index" width="60" align="center" />
+        <ElTableColumn label="改进措施">
+          <template #default="{ row }">
+            <ElInput v-model="row.action" placeholder="改进措施内容" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="责任人" width="140">
+          <template #default="{ row }">
+            <ElInput v-model="row.owner" placeholder="责任人" />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="计划完成" width="150">
+          <template #default="{ row }">
+            <ElDatePicker
+              v-model="row.deadline"
+              type="date"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+            />
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="完成状态" width="120">
+          <template #default="{ row }">
+            <ElSelect v-model="row.status" placeholder="状态" style="width: 100%">
+              <ElOption v-for="s in IMPROVEMENT_STATUS" :key="s" :label="s" :value="s" />
+            </ElSelect>
+          </template>
+        </ElTableColumn>
+        <ElTableColumn label="操作" width="70" align="center">
+          <template #default="{ $index }">
+            <ElButton link type="danger" @click="removeImprovement($index)">删除</ElButton>
+          </template>
+        </ElTableColumn>
+      </ElTable>
+
+      <ElFormItem label="经验沉淀" class="exp-item">
+        <ElInput
+          v-model="form.experience"
+          type="textarea"
+          :rows="2"
+          maxlength="1000"
+          placeholder="经验沉淀与知识库录入"
+        />
+      </ElFormItem>
+    </ElForm>
+    <template #footer>
+      <ElButton @click="visible = false">取消</ElButton>
+      <ElButton type="primary" :loading="submitting" @click="handleSubmit">保存</ElButton>
+    </template>
+  </ElDialog>
+</template>
+
+<script setup lang="ts">
+  import { ref, reactive, computed, watch } from 'vue'
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { Plus } from '@element-plus/icons-vue'
+  import {
+    addReview,
+    updateReview,
+    type BiddingReview,
+    type ImprovementItem
+  } from '@/api/biddingReview'
+  import { getBiddingList, type Bidding } from '@/api/bidding'
+
+  defineOptions({ name: 'ReviewForm' })
+
+  const props = defineProps<{
+    open: boolean
+    editData: BiddingReview | null
+    presetBidding?: { id: number; name: string } | null
+  }>()
+  const emit = defineEmits<{ 'update:open': [value: boolean]; success: [] }>()
+
+  const REVIEW_TYPES = ['中标复盘', '未中标复盘']
+  const REVIEW_STATUS = ['待复盘', '复盘中', '已完成']
+  const IMPROVEMENT_STATUS = ['未开始', '进行中', '已完成']
+
+  const visible = ref(false)
+  const submitting = ref(false)
+  const formRef = ref<FormInstance>()
+  const biddingOptions = ref<Bidding[]>([])
+  const isEdit = computed(() => !!props.editData)
+  // 由项目详情发起新建时锁定关联项目，不可更改
+  const lockBidding = computed(() => !isEdit.value && !!props.presetBidding)
+
+  const initialForm = () => ({
+    id: undefined as number | undefined,
+    biddingId: undefined as number | undefined,
+    biddingName: '',
+    name: '',
+    reviewType: '',
+    owner: '',
+    planEndDate: '',
+    status: '待复盘',
+    reviewer: '',
+    reviewComment: '',
+    coreReason: '',
+    advantage: '',
+    weakness: '',
+    experience: '',
+    improvements: [] as ImprovementItem[]
+  })
+  const form = reactive(initialForm())
+
+  const rules: FormRules = {
+    biddingId: [{ required: true, message: '请选择关联投标项目', trigger: 'change' }],
+    reviewType: [{ required: true, message: '请选择复盘类型', trigger: 'change' }],
+    name: [{ required: true, message: '请输入复盘项目名称', trigger: 'blur' }],
+    owner: [{ required: true, message: '请输入复盘负责人', trigger: 'blur' }],
+    status: [{ required: true, message: '请选择复盘状态', trigger: 'change' }]
+  }
+
+  function addImprovement() {
+    form.improvements.push({ action: '', owner: '', deadline: '', status: '未开始' })
+  }
+  function removeImprovement(index: number) {
+    form.improvements.splice(index, 1)
+  }
+
+  async function loadBiddingOptions() {
+    try {
+      const { data } = await getBiddingList({ page: 1, pageSize: 200 })
+      biddingOptions.value = data?.list || []
+      // 兜底：预设项目不在列表内时补入，保证锁定项正确显示名称
+      if (
+        props.presetBidding &&
+        !biddingOptions.value.some((b) => b.id === props.presetBidding!.id)
+      ) {
+        biddingOptions.value.unshift({
+          id: props.presetBidding.id,
+          name: props.presetBidding.name
+        } as Bidding)
+      }
+    } catch {
+      biddingOptions.value = props.presetBidding
+        ? [{ id: props.presetBidding.id, name: props.presetBidding.name } as Bidding]
+        : []
+    }
+  }
+
+  function onBiddingChange(id: number) {
+    const target = biddingOptions.value.find((b) => b.id === id)
+    form.biddingName = target?.name || ''
+  }
+
+  watch(
+    () => props.open,
+    (val) => {
+      visible.value = val
+      if (val) {
+        loadBiddingOptions()
+        if (props.editData) {
+          Object.assign(form, {
+            id: props.editData.id,
+            biddingId: props.editData.biddingId,
+            biddingName: props.editData.biddingName,
+            name: props.editData.name,
+            reviewType: props.editData.reviewType,
+            owner: props.editData.owner,
+            planEndDate: props.editData.planEndDate || '',
+            status: props.editData.status,
+            reviewer: props.editData.reviewer || '',
+            reviewComment: props.editData.reviewComment || '',
+            coreReason: props.editData.coreReason,
+            advantage: props.editData.advantage,
+            weakness: props.editData.weakness,
+            experience: props.editData.experience,
+            improvements: props.editData.improvements.map((i) => ({
+              ...i,
+              status: i.status || '未开始'
+            }))
+          })
+        } else if (props.presetBidding) {
+          // 由项目详情发起：预填并锁定关联项目
+          form.biddingId = props.presetBidding.id
+          form.biddingName = props.presetBidding.name
+        }
+      }
+    }
+  )
+  watch(visible, (val) => emit('update:open', val))
+
+  async function handleSubmit() {
+    try {
+      await formRef.value?.validate()
+      submitting.value = true
+      const payload = { ...form }
+      if (isEdit.value) {
+        await updateReview({ ...payload, id: form.id! })
+        ElMessage.success('复盘记录已更新')
+      } else {
+        await addReview(payload)
+        ElMessage.success('复盘记录已创建')
+      }
+      visible.value = false
+      emit('success')
+    } catch (error: any) {
+      if (error !== false && error?.message) ElMessage.error(error.message)
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  function handleClosed() {
+    formRef.value?.resetFields()
+    Object.assign(form, initialForm())
+  }
+</script>
+
+<style lang="scss" scoped>
+  .sub-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 4px 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+  .exp-item {
+    margin-top: 16px;
+  }
+</style>

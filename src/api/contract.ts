@@ -1,0 +1,218 @@
+import request from '@/utils/http'
+
+/** 合同数据结构 */
+export interface Contract {
+  id: number
+  code: string
+  name: string
+  customerId: number | null
+  customerName: string
+  contractType: number
+  contractRelation: string
+  parentId: number | null
+  amount: number
+  signDate: string
+  effectiveDate: string
+  expiryDate: string
+  status: string
+  archiveStatus: string
+  ownerId: number
+  ownerName: string
+  paymentAccount: string
+  subject: string
+  terms: string
+  legalReview: boolean
+  /** 合同新续：新签 | 续签 */
+  renewFlag?: string
+  /** 预估毛利（万元） */
+  grossProfit?: number
+  /** 续签方式：无 | 一次性合同 | 自动顺延一次 */
+  renewMode?: string
+  /** 关联招投标项目 ID */
+  biddingId?: number | null
+  /** 是否原件归档：是 | 否 */
+  archiveOriginal?: string
+  /** 交付业务类别：支撑型/自营型 | 紧密型 */
+  deliveryCategory?: string
+  /** 交付信息（字段随交付业务类别不同，详见交付信息 schema） */
+  deliveryInfo?: Record<string, unknown>
+  createTime: string
+  updateTime: string
+}
+
+/** 收款计划 */
+export interface Payment {
+  id: number
+  contractId: number
+  planAmount: number
+  planDate: string
+  actualAmount: number | null
+  actualDate: string | null
+  status: string
+  remark: string
+}
+
+/** 发票记录 */
+export interface Invoice {
+  id: number
+  contractId: number
+  invoiceNo: string
+  amount: number
+  invoiceDate: string
+  taxRate: number
+  status: string
+  remark: string
+}
+
+/** 合同全景-关联合同精简信息 */
+export interface PanoramaRelatedContract {
+  id: number
+  code: string
+  name: string
+  contractRelation: string
+  amount: number
+  status: string
+}
+
+/** 合同全景-经营数据统计（单位：万元/份） */
+export interface PanoramaStats {
+  /** 关联合同数量（含主合同自身） */
+  contractCount: number
+  /** 签约总额 */
+  totalAmount: number
+  /** 预估毛利合计 */
+  totalGrossProfit: number
+  /** 已开票金额（仅统计已开票状态） */
+  invoicedAmount: number
+  /** 待开票金额 */
+  pendingInvoiceAmount: number
+  /** 已收款金额 */
+  receivedAmount: number
+  /** 待收款金额（待收款+已逾期） */
+  pendingReceiveAmount: number
+}
+
+/** 合同全景-交付项目情况 */
+export interface PanoramaDelivery {
+  deliveryCategory: string
+  businessType: string
+  residentService: string
+  settleCycle: string
+  mgmtFeeStandard: string
+  grossProfit: number
+}
+
+/** 合同全景聚合数据 */
+export interface ContractPanorama {
+  /** 当前点击查看的合同（随节点切换） */
+  currentContract: Contract
+  /** 关联组根合同（主合同） */
+  rootContract: Contract
+  /** 经营数据统计（关联组合计口径） */
+  stats: PanoramaStats
+  /** 交付项目情况（当前合同自身） */
+  delivery: PanoramaDelivery
+  /** 关联合同清单（含主合同自身） */
+  relatedContracts: PanoramaRelatedContract[]
+  /** 开票明细 */
+  invoices: Invoice[]
+}
+
+type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; total: number } }
+
+/**
+ * 获取合同列表（分页）
+ * GET /admin/crm/contract/list
+ */
+export function getContractList(params?: {
+  code?: string
+  name?: string
+  customerName?: string
+  contractType?: number
+  status?: string
+  archiveStatus?: string
+  page?: number
+  pageSize?: number
+}) {
+  return request.get<PageData<Contract>>({ url: '/admin/crm/contract/list', params })
+}
+
+/**
+ * 获取合同详情
+ * GET /admin/crm/contract/detail/:id
+ */
+export function getContractDetail(id: number) {
+  return request.get<Contract>({ url: `/admin/crm/contract/detail/${id}` })
+}
+
+/**
+ * 新增合同
+ * POST /admin/crm/contract/add
+ */
+export function addContract(data: Partial<Contract>) {
+  return request.post({ url: '/admin/crm/contract/add', data })
+}
+
+/**
+ * 更新合同
+ * PUT /admin/crm/contract/update
+ */
+export function updateContract(data: Partial<Contract> & { id: number }) {
+  return request.put({ url: '/admin/crm/contract/update', data })
+}
+
+/**
+ * 删除合同
+ * DELETE /admin/crm/contract/delete/:id
+ */
+export function deleteContract(id: number) {
+  return request.del({ url: `/admin/crm/contract/delete/${id}` })
+}
+
+/**
+ * 获取收款计划列表
+ * GET /admin/crm/contract/payment/list/:id
+ */
+export function getPaymentList(contractId: number) {
+  return request.get<Payment[]>({ url: `/admin/crm/contract/payment/list/${contractId}` })
+}
+
+/**
+ * 新增收款计划
+ * POST /admin/crm/contract/payment/add
+ */
+export function addPayment(data: Partial<Payment> & { contractId: number }) {
+  return request.post({ url: '/admin/crm/contract/payment/add', data })
+}
+
+/**
+ * 确认收款
+ * POST /admin/crm/contract/payment/confirm/:id
+ */
+export function confirmPayment(id: number, data: { actualAmount: number; actualDate: string }) {
+  return request.post({ url: `/admin/crm/contract/payment/confirm/${id}`, data })
+}
+
+/**
+ * 获取发票记录列表
+ * GET /admin/crm/contract/invoice/list/:id
+ */
+export function getInvoiceList(contractId: number) {
+  return request.get<Invoice[]>({ url: `/admin/crm/contract/invoice/list/${contractId}` })
+}
+
+/**
+ * 新增发票记录
+ * POST /admin/crm/contract/invoice/add
+ */
+export function addInvoice(data: Partial<Invoice> & { contractId: number }) {
+  return request.post({ url: '/admin/crm/contract/invoice/add', data })
+}
+
+/**
+ * 获取合同全景聚合数据（关联合同 + 交付项目 + 收款/开票统计）
+ * GET /admin/crm/contract/panorama/:id
+ */
+export function getContractPanorama(id: number) {
+  return request.get<ContractPanorama>({ url: `/admin/crm/contract/panorama/${id}` })
+}

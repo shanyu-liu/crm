@@ -1,0 +1,79 @@
+{
+  "page": "/opportunity/crawler-audit",
+  "title": "爬虫商机审核",
+  "updatedAt": "2026-07-21",
+  "annotations": [
+    {
+      "id": "annot-crawler-audit-filter-main",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-filter-main",
+      "position": { "x": 0, "y": 0 },
+      "title": "筛选区字段说明",
+      "content": "| 筛选字段 | 类型 | 说明 |\n|---------|------|------|\n| 招标单位 | 文本输入 | 按爬虫识别的招标发布单位筛选 |\n| 命中关键词 | 文本输入 | 按触发抓取的关键词筛选 |\n| 抓取时间 | 日期范围 | 筛选爬虫抓取该商机的时间 |",
+      "category": "filter",
+      "source": "3.4.2 爬虫商机审核 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-crawler-audit-field-columns",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-field-columns",
+      "position": { "x": 0, "y": 0 },
+      "title": "列表字段说明",
+      "content": "展示爬虫抓取且尚未审核的商机，供招投标人员判断有效性。\n\n| 列名 | 字段类型 | 说明 |\n|-----|---------|------|\n| 商机名称 | 文本 | 点击可查看详情 |\n| 招标单位 | 文本 | 爬虫识别的招标发布单位 |\n| 命中关键词 | 文本 | 触发抓取的关键词，无值显示\"-\" |\n| 预算金额 | 数字 | 单位：万元，无值显示\"-\" |\n| 抓取时间 | 日期 | 爬虫抓取该商机的时间 |\n| 来源平台 | 文本 | 商机抓取自的招投标平台 |\n\n支持勾选多条。分页默认每页20条，列表为空时显示\"暂无待审核商机数据\"。",
+      "category": "field",
+      "source": "3.4.2 爬虫商机审核 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-crawler-audit-action-detail",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-action-detail",
+      "position": { "x": 0, "y": 0 },
+      "title": "详情查看按钮",
+      "content": "点击\"详情\"，查看爬虫商机的招标信息和原始来源。",
+      "category": "action",
+      "source": "3.4.2 爬虫商机审核 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-crawler-audit-action-mark-valid",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-action-mark-valid",
+      "position": { "x": 0, "y": 0 },
+      "title": "标记有效按钮",
+      "content": "招投标人员判断商机有效后，点击\"标记有效\"，弹出确认\"确认该商机有效并转入公海池吗？\"。\n\n标记成功：提示\"已标记为有效\"，商机从待审核列表移除，进入公海池，状态更新为\"待跟进\"，按公海池分配规则参与分配。",
+      "category": "action",
+      "source": "3.4.2 爬虫商机审核 - 标记有效功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-crawler-audit-field-invalid-form",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-field-invalid-form",
+      "position": { "x": 0, "y": 0 },
+      "title": "标记无效弹窗表单字段",
+      "content": "点击\"标记无效\"弹出编辑窗口填写无效原因：\n\n| 字段名称 | 类型 | 长度限制 | 必填 | 说明 |\n|---------|------|---------|------|------|\n| 无效原因 | 下拉选择 | - | 是 | 重复商机/非目标行业/预算不符/信息不全/已结束 |\n| 原因说明 | 文本输入 | 0-500字 | 否 | 补充说明判断依据 |\n\n标记成功：提示\"已标记为无效\"，商机从待审核列表移除，进入无效商机池，状态更新为\"无效\"。",
+      "category": "field",
+      "source": "3.4.2 爬虫商机审核 - 标记无效功能",
+      "container": "modal",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-crawler-audit-action-batch-audit",
+      "type": "selector",
+      "selector": ".annot-crawler-audit-action-batch-audit",
+      "position": { "x": 0, "y": 0 },
+      "title": "批量审核按钮",
+      "content": "支持勾选多条商机，统一批量标记有效或批量标记无效。批量标记无效时需选择统一的无效原因。\n\n操作成功：提示已处理条数，列表刷新。未勾选时按钮禁用。",
+      "category": "action",
+      "source": "3.4.2 爬虫商机审核 - 批量审核功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    }
+  ]
+}

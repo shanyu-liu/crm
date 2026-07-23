@@ -1,0 +1,55 @@
+{
+  "page": "/opportunity/sea-pool",
+  "title": "公海池",
+  "updatedAt": "2026-07-21",
+  "annotations": [
+    {
+      "id": "annot-sea-pool-filter-main",
+      "type": "selector",
+      "selector": ".annot-sea-pool-filter-main",
+      "position": { "x": 0, "y": 0 },
+      "title": "筛选区字段说明",
+      "content": "公海池汇集所有等待认领或分配的无主商机（爬虫审核有效、手动录入未指定负责人、合同到期生成、超时回收）。支持以下条件筛选，点击搜索触发查询：\n\n| 筛选字段 | 类型 | 说明 |\n|---------|------|------|\n| 商机名称 | 文本输入 | 支持模糊搜索 |\n| 商机来源 | 下拉选择 | 爬虫抓取/手动录入/合同到期生成 |",
+      "category": "filter",
+      "source": "3.4.2 公海池 - 筛选功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-sea-pool-field-list",
+      "type": "selector",
+      "selector": ".annot-sea-pool-field-list",
+      "position": { "x": 0, "y": 0 },
+      "title": "列表字段说明",
+      "content": "| 列名 | 字段类型 | 说明 |\n|-----|---------|------|\n| 商机名称 | 文本 | 点击可进入详情 |\n| 客户名称 | 文本 | 无值显示\"-\" |\n| 商机来源 | 文本 | 爬虫抓取/手动录入/合同到期生成 |\n| 预算金额 | 数字 | 单位：万元，无值显示\"-\" |\n| 预计签约时间 | 日期 | 无值显示\"-\" |\n| 进入公海时间 | 日期 | 商机进入公海池的时间 |\n\n列表不展示负责人列（公海商机无负责人）。分页默认每页20条，列表为空时显示\"暂无公海商机数据\"。",
+      "category": "field",
+      "source": "3.4.2 公海池 - 列表功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-sea-pool-action-detail",
+      "type": "selector",
+      "selector": ".annot-sea-pool-action-detail",
+      "position": { "x": 0, "y": 0 },
+      "title": "详情查看按钮",
+      "content": "点击\"详情\"，进入该商机的详情页，查看商机完整信息。",
+      "category": "action",
+      "source": "3.4.2 公海池 - 列表功能（操作列）",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    },
+    {
+      "id": "annot-sea-pool-action-claim",
+      "type": "selector",
+      "selector": ".annot-sea-pool-action-claim",
+      "position": { "x": 0, "y": 0 },
+      "title": "认领按钮",
+      "content": "市场人员点击\"认领\"，弹出确认\"确认认领该商机吗？认领后将进入你的商机列表\"。\n\n认领成功：提示\"认领成功\"，商机从公海池移除，进入当前用户的商机列表，负责人更新为当前用户，状态更新为\"待跟进\"，同时生成首次跟进待办。\n\n商机已被他人认领或已被管理员分配时，提示\"该商机已被认领，请刷新列表\"，认领不生效。",
+      "category": "action",
+      "source": "3.4.2 公海池 - 认领功能",
+      "container": "page",
+      "createdAt": "2026-07-21"
+    }
+  ]
+}
