@@ -30,10 +30,9 @@
   interface BiddingPrefill {
     opportunityId: number
     name?: string
-    customerId?: number | null
-    customerName?: string
     budget?: number | null
-    description?: string
+    /** 从来源商机带出的行业线 */
+    industryLine?: string
   }
 
   const props = defineProps<{ open: boolean; prefill?: BiddingPrefill | null }>()

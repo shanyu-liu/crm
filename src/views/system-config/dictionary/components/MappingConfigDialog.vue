@@ -16,6 +16,7 @@
           <ElSelect
             v-model="form.parentDictCode"
             placeholder="请选择上级字典"
+            filterable
             :disabled="isEditing"
             style="width: 220px"
             @change="handleParentDictChange"
@@ -32,6 +33,7 @@
           <ElSelect
             v-model="form.childDictCode"
             placeholder="请选择下级字典"
+            filterable
             :disabled="isEditing"
             style="width: 220px"
             @change="handleChildDictChange"
@@ -55,43 +57,24 @@
               size="small"
               :icon="Plus"
               :disabled="!canAddRow"
-              @click="addRow"
+              @click="openItemDialog(null)"
             >
               添加映射行
             </ElButton>
             <span v-if="!canAddRow" class="tip-text">请先选择上级字典和下级字典</span>
           </div>
           <ElTable :data="form.mappingItems" border size="small" empty-text="暂无映射明细，请添加">
-            <ElTableColumn label="上级字典项" min-width="200">
-              <template #default="{ row }">
-                <ElSelect
-                  v-model="row.parentItemId"
-                  placeholder="选择上级字典项"
-                  style="width: 100%"
-                >
-                  <ElOption
-                    v-for="p in parentItems"
-                    :key="p.id"
-                    :label="p.itemName"
-                    :value="p.id"
-                  />
-                </ElSelect>
-              </template>
+            <ElTableColumn label="上级字典项" min-width="200" show-overflow-tooltip>
+              <template #default="{ row }">{{ parentItemName(row.parentItemId) }}</template>
             </ElTableColumn>
-            <ElTableColumn label="下级字典项（可多选）" min-width="280">
-              <template #default="{ row }">
-                <ElSelect
-                  v-model="row.childItemIds"
-                  multiple
-                  placeholder="选择下级字典项"
-                  style="width: 100%"
-                >
-                  <ElOption v-for="c in childItems" :key="c.id" :label="c.itemName" :value="c.id" />
-                </ElSelect>
-              </template>
+            <ElTableColumn label="下级字典项（可多选）" min-width="280" show-overflow-tooltip>
+              <template #default="{ row }">{{ childItemNames(row.childItemIds) }}</template>
             </ElTableColumn>
-            <ElTableColumn label="操作" width="70" align="center">
-              <template #default="{ $index }">
+            <ElTableColumn label="操作" width="110" align="center">
+              <template #default="{ row, $index }">
+                <ElButton link type="primary" @click="openItemDialog(row as MappingItem, $index)"
+                  >编辑</ElButton
+                >
                 <ElButton link type="danger" @click="removeRow($index)">删除</ElButton>
               </template>
             </ElTableColumn>
@@ -110,6 +93,15 @@
       <ElButton @click="handleClose(false)">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
+
+    <!-- 映射明细二级弹窗 -->
+    <MappingItemSubDialog
+      v-model="itemDialogVisible"
+      :item="editingItem"
+      :parent-items="parentItems"
+      :child-items="childItems"
+      @save="saveItem"
+    />
   </ElDialog>
 </template>
 
@@ -124,6 +116,7 @@
     type DictMapping,
     type DictOption
   } from '@/api/dictionary'
+  import MappingItemSubDialog, { type MappingItem } from './MappingItemSubDialog.vue'
 
   const props = defineProps<{
     open: boolean
@@ -150,7 +143,7 @@
     parentDictCode: '',
     childDictCode: '',
     status: 1,
-    mappingItems: [] as { parentItemId: number | null; childItemIds: number[] }[]
+    mappingItems: [] as MappingItem[]
   })
   const form = reactive(initialForm())
 
@@ -198,12 +191,39 @@
     form.mappingItems.forEach((r) => (r.childItemIds = []))
   }
 
-  function addRow() {
-    form.mappingItems.push({ parentItemId: null, childItemIds: [] })
+  // 映射明细子表：二级弹窗新增/编辑
+  const itemDialogVisible = ref(false)
+  const editingItem = ref<MappingItem | null>(null)
+  const editingItemIndex = ref(-1)
+  /** 打开映射明细弹窗：row 为空表示新增，否则编辑对应行 */
+  function openItemDialog(row: MappingItem | null, index = -1) {
+    editingItem.value = row ? { parentItemId: row.parentItemId, childItemIds: [...row.childItemIds] } : null
+    editingItemIndex.value = index
+    itemDialogVisible.value = true
   }
-
+  /** 二级弹窗保存回调：按索引替换或追加到映射子表 */
+  function saveItem(data: MappingItem) {
+    if (editingItemIndex.value >= 0) {
+      form.mappingItems.splice(editingItemIndex.value, 1, data)
+    } else {
+      form.mappingItems.push(data)
+    }
+  }
   function removeRow(index: number) {
     form.mappingItems.splice(index, 1)
+  }
+
+  /** 上级字典项 id → 名称 */
+  function parentItemName(id: number | null) {
+    return parentItems.value.find((p) => p.id === id)?.itemName || '-'
+  }
+  /** 下级字典项 id 数组 → 名称串 */
+  function childItemNames(ids: number[]) {
+    if (!ids?.length) return '-'
+    return ids
+      .map((id) => childItems.value.find((c) => c.id === id)?.itemName)
+      .filter(Boolean)
+      .join('、')
   }
 
   // 打开时回填

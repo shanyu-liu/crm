@@ -1,43 +1,62 @@
 <!-- 商机基本信息只读展示：待分配详情、公海池详情共用，保证字段与样式一致 -->
 <template>
-  <ElDescriptions :column="2" border>
-    <ElDescriptionsItem label="商机名称">{{ detail.name }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="客户名称">{{ detail.customerName || '-' }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="预算(万元)">
-      {{ detail.budget != null ? detail.budget.toLocaleString() : '-' }}
-    </ElDescriptionsItem>
-    <ElDescriptionsItem label="预计签约时间">{{
-      detail.expectedCloseDate || '-'
-    }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="项目性质">{{
-      projectTypeMap[detail.projectType] || '-'
-    }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="项目周期">{{
-      detail.projectCycle ? detail.projectCycle + ' 个月' : '-'
-    }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="项目类型" :span="2">{{
-      mapMultiLabels(BUSINESS_TYPE_OPTIONS, detail.businessTypes)
-    }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="商机来源">{{ sourceMap[detail.source] || '-' }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="负责人">{{ detail.ownerName || '公海池' }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="创建人">{{ detail.creatorName || '-' }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="商机状态">
-      <ElTag :type="stageTagMap[detail.stage]?.tagType" size="small" disable-transitions>
-        {{ stageTagMap[detail.stage]?.label }}
+  <DynamicDetail
+    menu="opportunity"
+    sub-page="opportunity_detail"
+    sub-module="basic_info"
+    :entity="detail || {}"
+    :column="2"
+    :value-maps="detailValueMaps"
+  >
+    <!-- 派生/格式化/不规则渲染字段(顺序由编排决定，插槽仅提供渲染) -->
+    <template #detail:customerId="{ entity }">{{ entity.customerName || '-' }}</template>
+    <template #detail:budget="{ entity }">{{
+      entity.budget != null ? entity.budget.toLocaleString() : '-'
+    }}</template>
+    <template #detail:businessTypes="{ entity }">{{
+      mapMultiLabels(BUSINESS_TYPE_OPTIONS, entity.businessTypes)
+    }}</template>
+    <template #detail:deptId="{ entity }">{{ entity.deptName || '-' }}</template>
+    <template #detail:relatedTenderUrl>
+      <ElLink
+        v-if="safeTenderUrl"
+        :href="safeTenderUrl"
+        type="primary"
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ detail.relatedTenderUrl }}</ElLink
+      >
+      <span v-else>{{ detail.relatedTenderUrl || '-' }}</span>
+    </template>
+    <template #detail:leadLevel="{ entity }">
+      <ElTag
+        v-if="entity.leadLevel && leadLevelTagMap[entity.leadLevel]"
+        :type="leadLevelTagMap[entity.leadLevel].tagType"
+        size="small"
+        disable-transitions
+      >
+        {{ leadLevelTagMap[entity.leadLevel].label }}
       </ElTag>
-    </ElDescriptionsItem>
-    <ElDescriptionsItem label="下次跟进">
-      <span :class="{ 'overdue-text': isOverdue(detail.nextFollowTime) }">
-        {{ detail.nextFollowTime || '-' }}
-      </span>
-    </ElDescriptionsItem>
-    <ElDescriptionsItem label="人员配置" :span="2">{{
-      detail.staffRequirement || '-'
-    }}</ElDescriptionsItem>
-    <ElDescriptionsItem label="商机描述" :span="2">{{
-      detail.description || '-'
-    }}</ElDescriptionsItem>
-    <!-- 支撑型专属字段：项目类型含支撑型时展示 -->
+      <span v-else>-</span>
+    </template>
+    <!-- 尾部固定：系统字段(ID/负责人/状态/时间)，不参与编排 -->
+    <template #append>
+      <ElDescriptionsItem label="商机ID">{{ detail.id ?? '-' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="负责人">{{ detail.ownerName || '公海池' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="创建人">{{ detail.creatorName || '-' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="商机状态">
+        <ElTag :type="stageTagMap[detail.stage]?.tagType" size="small" disable-transitions>
+          {{ stageTagMap[detail.stage]?.label }}
+        </ElTag>
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="下次跟进">
+        <span :class="{ 'overdue-text': isOverdue(detail.nextFollowTime) }">
+          {{ detail.nextFollowTime || '-' }}
+        </span>
+      </ElDescriptionsItem>
+      <ElDescriptionsItem label="创建时间">{{ detail.createTime || '-' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="更新时间">{{ detail.updateTime || '-' }}</ElDescriptionsItem>
+      <!-- 支撑型专属字段：项目类型含支撑型时展示 -->
     <template v-if="detail.businessTypes?.includes(1)">
       <ElDescriptionsItem label="人力资源服务类型" :span="2">{{
         mapMultiLabels(LABOR_SERVICE_OPTIONS, detail.supportFields?.laborServiceTypes)
@@ -88,13 +107,15 @@
         detail.compactFields?.qualityStandard || '-'
       }}</ElDescriptionsItem>
     </template>
-  </ElDescriptions>
+    </template>
+  </DynamicDetail>
 </template>
 
 <script setup lang="ts">
+  import { computed } from 'vue'
   import {
-    projectTypeMap,
     sourceMap,
+    leadLevelTagMap,
     stageTagMap,
     mapMultiLabels,
     BUSINESS_TYPE_OPTIONS,
@@ -103,13 +124,29 @@
     SUBCONTRACT_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
+  import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
 
   defineOptions({ name: 'OpportunityBasicInfo' })
 
-  defineProps<{ detail: Opportunity }>()
+  const props = defineProps<{ detail: Opportunity }>()
 
   // 经济责任承担枚举映射：1甲方 2我方
   const economicRespMap: Record<number, string> = { 1: '甲方', 2: '我方' }
+
+  // 配置驱动详情：编码→文案映射(线索来源渠道)，与详情页取值口径一致
+  const detailValueMaps = computed(() => ({ source: sourceMap }))
+
+  // 关联招标公示链接安全校验：仅放行 http/https，防止 javascript: 等危险协议注入
+  const safeTenderUrl = computed(() => {
+    const raw = props.detail?.relatedTenderUrl?.trim()
+    if (!raw) return ''
+    try {
+      const url = new URL(raw)
+      return url.protocol === 'http:' || url.protocol === 'https:' ? raw : ''
+    } catch {
+      return ''
+    }
+  })
 
   /** 判断下次跟进时间是否逾期 */
   function isOverdue(time: string | null) {

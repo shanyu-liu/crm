@@ -55,9 +55,7 @@
         <!-- 表格卡片 -->
         <ElCard shadow="never" class="table-card">
           <div class="table-header">
-            <ElButton type="primary" @click="handleAdd">新增</ElButton>
             <ElButton type="primary" plain @click="handleImport">导入</ElButton>
-            <ElButton type="primary" plain @click="handleExport">导出</ElButton>
             <ElButton
               type="primary"
               plain
@@ -79,51 +77,59 @@
               @click="handleBatchDelete"
               >批量删除</ElButton
             >
+            <ElButton type="primary" plain :loading="exporting" @click="handleExport">{{
+              exporting && progressText ? progressText : '导出 Excel'
+            }}</ElButton>
+            <ElButton type="primary" @click="handleAdd">新增</ElButton>
           </div>
 
           <div class="table-container">
-            <ElTable
+            <DynamicTable
               ref="tableRef"
-              v-loading="loading"
+              menu="organization"
+              sub-page="org_user"
+              sub-module="user_list"
               :data="tableData"
+              :data-loading="loading"
+              selection
+              row-key="id"
+              :action-width="210"
               height="100%"
+              empty-text="暂无用户数据"
               @selection-change="handleSelectionChange"
             >
-              <ElTableColumn type="selection" width="55" fixed="left" />
-              <ElTableColumn prop="name" label="姓名" width="120" fixed="left" />
-              <ElTableColumn prop="username" label="账号" width="120" />
-              <ElTableColumn label="所属部门" min-width="160">
-                <template #default="{ row }">{{ row.department?.name || '-' }}</template>
-              </ElTableColumn>
-              <ElTableColumn label="岗位" width="120">
-                <template #default="{ row }">{{ row.position?.name || '-' }}</template>
-              </ElTableColumn>
-              <ElTableColumn label="角色" width="140">
-                <template #default="{ row }">
-                  {{ row.userRoles?.map((ur: any) => ur.role?.name).join(', ') || '-' }}
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="手机号" width="130">
-                <template #default="{ row }">{{ maskPhone(row.phone) }}</template>
-              </ElTableColumn>
-              <ElTableColumn label="状态" width="100" align="center">
-                <template #default="{ row }">
-                  <ElSwitch
-                    v-model="row.status"
-                    :active-value="1"
-                    :inactive-value="0"
-                    @change="handleStatusChange(row as AdminUser)"
-                  />
-                </template>
-              </ElTableColumn>
-              <ElTableColumn label="操作" width="210" align="center" fixed="right">
-                <template #default="{ row }">
-                  <ElButton link type="primary" @click="handleEdit(row)">编辑</ElButton>
-                  <ElButton link type="primary" @click="openHistory(row)">操作日志</ElButton>
-                  <ElButton link type="danger" @click="handleDelete(row)">删除</ElButton>
-                </template>
-              </ElTableColumn>
-            </ElTable>
+              <!-- 所属部门/岗位/角色：嵌套对象取值 -->
+              <template #col:department="{ row }">{{
+                (row as UserRow).department?.name || '-'
+              }}</template>
+              <template #col:position="{ row }">{{
+                (row as UserRow).position?.name || '-'
+              }}</template>
+              <template #col:role="{ row }">
+                {{
+                  (row as UserRow).userRoles?.map((ur) => ur.role?.name).join(', ') || '-'
+                }}
+              </template>
+              <!-- 手机号脱敏 -->
+              <template #col:phone="{ row }">{{ maskPhone((row as UserRow).phone ?? '') }}</template>
+              <!-- 状态开关：切换启用/禁用，失败回滚 -->
+              <template #col:status="{ row }">
+                <ElSwitch
+                  :model-value="(row as AdminUser).status"
+                  :active-value="1"
+                  :inactive-value="0"
+                  @update:model-value="(val) => handleToggleStatus(row as AdminUser, val)"
+                />
+              </template>
+              <!-- 操作列：编辑/操作日志/删除，不参与编排 -->
+              <template #actions="{ row }">
+                <ElButton link type="primary" @click="handleEdit(row as AdminUser)">编辑</ElButton>
+                <ElButton link type="primary" @click="openHistory(row as AdminUser)"
+                  >操作日志</ElButton
+                >
+                <ElButton link type="danger" @click="handleDelete(row as AdminUser)">删除</ElButton>
+              </template>
+            </DynamicTable>
           </div>
 
           <div class="pagination-container">
@@ -247,13 +253,23 @@
   import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import { userApi, type AdminUser } from '@/api/user'
+  import { useUserExport } from './exportConfig'
   import { departmentApi, type Department } from '@/api/department'
   import { getPositionList } from '@/api/organization'
   import { getRoleList } from '@/api/permission'
   import { maskPhone } from '@/utils/dataprocess/format'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'OrganizationUser' })
+
+  // 用户列表行视图：列表接口返回嵌套对象（与详情态 AdminUser 的扁平字段不同），供列插槽取值
+  interface UserRow {
+    department?: { name?: string }
+    position?: { name?: string }
+    userRoles?: { role?: { name?: string } }[]
+    phone?: string
+  }
 
   // 部门树
   const treeRef = ref()
@@ -365,8 +381,8 @@
     loadUserList()
   }
 
-  function handleSelectionChange(selection: AdminUser[]) {
-    selectedRows.value = selection
+  function handleSelectionChange(selection: Record<string, unknown>[]) {
+    selectedRows.value = selection as unknown as AdminUser[]
   }
 
   function handleAdd() {
@@ -411,6 +427,12 @@
       // 请求失败由 http 拦截器统一提示，此处仅回滚开关状态
       row.status = row.status === 1 ? 0 : 1
     }
+  }
+
+  // 状态列开关切换：先写回行值再提交，失败由 handleStatusChange 回滚
+  function handleToggleStatus(row: AdminUser, val: number | string | boolean) {
+    row.status = Number(val)
+    handleStatusChange(row)
   }
 
   async function handleSubmit() {
@@ -513,9 +535,17 @@
     ElMessage.info('导入功能开发中')
   }
 
-  function handleExport() {
-    ElMessage.info('导出功能开发中')
-  }
+  // 导出：配置驱动主体列(跟随「组织管理/用户信息」编排),按当前部门/筛选拉全量
+  const { exporting, progressText, handleExport, loadExportColumns } = useUserExport(async () => {
+    const { data } = await userApi.getList({
+      keyword: filterForm.keyword || undefined,
+      departmentId: selectedDeptId.value || undefined,
+      status: filterForm.status !== '' ? filterForm.status : undefined,
+      page: 1,
+      pageSize: 99999
+    })
+    return data?.list || []
+  })
 
   async function loadPositionAndRoleList() {
     try {
@@ -544,6 +574,7 @@
     treeRef.value?.setCurrentKey(0)
     loadUserList()
     loadPositionAndRoleList()
+    loadExportColumns()
   })
 </script>
 
@@ -639,6 +670,8 @@
             flex-shrink: 0;
             margin-bottom: 16px;
             display: flex;
+            align-items: center;
+            justify-content: flex-end;
             gap: 12px;
           }
 

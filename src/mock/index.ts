@@ -201,7 +201,6 @@ import {
   markValidMock,
   markInvalidMock,
   batchAuditMock,
-  getInvalidListMock,
   remarkValidMock,
   getSeaPoolListMock,
   claimOpportunityMock
@@ -251,9 +250,8 @@ mockRoute('POST', '/admin/crm/opportunity-crawler/mark-invalid/:id', ({ url, dat
 mockRoute('POST', '/admin/crm/opportunity-crawler/batch-audit', ({ data }) =>
   batchAuditMock(data?.ids, data?.action, data)
 )
-// 无效商机池
-mockRoute('GET', '/admin/crm/opportunity-invalid/list', ({ params }) => getInvalidListMock(params))
-mockRoute('POST', '/admin/crm/opportunity-invalid/remark-valid/:id', ({ url }) => {
+// 重新标记有效（无效商机 → 公海池，在爬虫商机审核页操作）
+mockRoute('POST', '/admin/crm/opportunity-crawler/remark-valid/:id', ({ url }) => {
   remarkValidMock(extractId(url))
   return {}
 })
@@ -267,14 +265,17 @@ mockRoute('POST', '/admin/crm/opportunity-sea/claim/:id', ({ url }) => {
 import {
   getAssignConfigMock,
   saveAssignConfigMock,
-  manualAssignMock,
   getPendingAssignListMock,
+  manualAssignMock,
   batchAssignMock,
   getAssignConflictListMock,
   addAssignConflictMock,
   resolveConflictMock
 } from './opportunity'
 mockRoute('GET', '/admin/crm/opportunity-assign/config', () => getAssignConfigMock())
+mockRoute('GET', '/admin/crm/opportunity-assign/pending', ({ params }) =>
+  getPendingAssignListMock(params)
+)
 mockRoute('PUT', '/admin/crm/opportunity-assign/config', ({ data }) => {
   saveAssignConfigMock(data)
   return {}
@@ -283,13 +284,10 @@ mockRoute('POST', '/admin/crm/opportunity-assign/manual', ({ data }) => {
   manualAssignMock(data.id, data.ownerId, data.ownerName)
   return {}
 })
-// 待分配商机列表 + 批量二次分配
-mockRoute('GET', '/admin/crm/opportunity-assign/pending/list', ({ params }) =>
-  getPendingAssignListMock(params)
-)
-mockRoute('POST', '/admin/crm/opportunity-assign/batch', ({ data }) =>
-  batchAssignMock(data?.ids, data?.ownerId, data?.ownerName)
-)
+mockRoute('POST', '/admin/crm/opportunity-assign/batch', ({ data }) => {
+  batchAssignMock(data.ids, data.ownerId, data.ownerName)
+  return {}
+})
 mockRoute('GET', '/admin/crm/opportunity-assign/conflict/list', () => getAssignConflictListMock())
 mockRoute('POST', '/admin/crm/opportunity-assign/conflict/add', ({ data }) => {
   addAssignConflictMock(data.opportunityIds, data.primaryOpportunityId)
@@ -307,27 +305,17 @@ import {
   addBiddingMock,
   updateBiddingMock,
   deleteBiddingMock,
-  mergeBiddingsMock,
   getDocumentListMock,
   uploadDocumentMock,
-  getMaterialListMock,
-  uploadMaterialMock,
-  deleteMaterialMock,
-  reuseMaterialsMock,
   registerResultMock,
   submitAttributionMock,
   getCompetitorListMock,
   addCompetitorMock,
   deleteCompetitorMock,
-  saveReviewMock,
-  getBidFileListMock,
-  uploadBidFileMock,
-  submitBidFileMock,
-  reviewBidFileMock,
-  getBidFileLogsMock
+  saveReviewMock
 } from './bidding'
 
-// 项目 CRUD + 合并
+// 项目 CRUD
 mockRoute('GET', '/admin/crm/bidding/list', ({ params }) => getBiddingListMock(params))
 mockRoute('GET', '/admin/crm/bidding/detail/:id', ({ url }) => getBiddingDetailMock(extractId(url)))
 mockRoute('POST', '/admin/crm/bidding/add', ({ data }) => addBiddingMock(data))
@@ -336,24 +324,12 @@ mockRoute('DELETE', '/admin/crm/bidding/delete/:id', ({ url }) => {
   deleteBiddingMock(extractId(url))
   return {}
 })
-mockRoute('POST', '/admin/crm/bidding/merge', ({ data }) =>
-  mergeBiddingsMock(data.mainId, data.mergeIds)
-)
 // 招标文件
 mockRoute('GET', '/admin/crm/bidding/document/list/:id', ({ url }) =>
   getDocumentListMock(extractId(url))
 )
 mockRoute('POST', '/admin/crm/bidding/document/upload', ({ data }) => uploadDocumentMock(data))
-// 标书材料
-mockRoute('GET', '/admin/crm/bidding/material/list', ({ params }) => getMaterialListMock(params))
-mockRoute('POST', '/admin/crm/bidding/material/upload', ({ data }) => uploadMaterialMock(data))
-mockRoute('POST', '/admin/crm/bidding/material/reuse', ({ data }) =>
-  reuseMaterialsMock(data.biddingId, data.ids)
-)
-mockRoute('DELETE', '/admin/crm/bidding/material/delete/:id', ({ url }) => {
-  deleteMaterialMock(extractId(url))
-  return {}
-})
+// 标书材料库（知识库式：分类 / 审核 / 借阅 / 回收站）见下方 biddingMaterial 注册
 // 投标结果 / 竞对 / 归因 / 复盘
 mockRoute('POST', '/admin/crm/bidding/result/register/:id', ({ url, data }) => {
   registerResultMock(extractId(url), data)
@@ -375,22 +351,12 @@ mockRoute('POST', '/admin/crm/bidding/review/:id', ({ url, data }) => {
   saveReviewMock(extractId(url), data)
   return {}
 })
-// 投标文件：上传 / 送审 / 审核 / 版本列表 / 操作日志
-mockRoute('GET', '/admin/crm/bidding/bid-file/list/:id', ({ url }) =>
-  getBidFileListMock(extractId(url))
-)
-mockRoute('POST', '/admin/crm/bidding/bid-file/upload', ({ data }) => uploadBidFileMock(data))
-mockRoute('POST', '/admin/crm/bidding/bid-file/submit/:id', ({ url }) => {
-  submitBidFileMock(extractId(url))
+// 招投标未中标线索生成规则（单例配置：项目结束前 N 天内为未中标项目自动生成跟进线索）
+mockRoute('GET', '/admin/crm/bidding/loss-clue-rule', () => getBiddingLossClueRuleMock())
+mockRoute('PUT', '/admin/crm/bidding/loss-clue-rule', ({ data }) => {
+  saveBiddingLossClueRuleMock(data)
   return {}
 })
-mockRoute('POST', '/admin/crm/bidding/bid-file/review/:id', ({ url, data }) => {
-  reviewBidFileMock(extractId(url), data)
-  return {}
-})
-mockRoute('GET', '/admin/crm/bidding/bid-file/log/:id', ({ url }) =>
-  getBidFileLogsMock(extractId(url))
-)
 // 招投标立项分配：列表 / 分配 / 历史（数据源为已转招投标的商机）
 mockRoute('GET', '/admin/crm/opportunity/bidding-assign/list', ({ params }) =>
   getBiddingAssignListMock(params)
@@ -491,6 +457,73 @@ mockRoute('DELETE', '/admin/crm/bidding/doc/review/delete/:id', ({ url }) => {
   return {}
 })
 
+// ==================== 标书材料库（知识库式） ====================
+import {
+  getMaterialCurrentUserMock,
+  getCategoryListMock,
+  addCategoryMock,
+  updateCategoryMock,
+  deleteCategoryMock,
+  getMaterialListMock,
+  uploadMaterialMock,
+  updateMaterialMock,
+  getAuditListMock,
+  auditMaterialMock,
+  deleteMaterialMock,
+  getRecycleListMock,
+  restoreMaterialMock,
+  purgeMaterialMock,
+  applyBorrowMock,
+  getBorrowListMock,
+  approveBorrowMock
+} from './biddingMaterial'
+
+// 当前用户 / 分类
+mockRoute('GET', '/admin/crm/bidding/material/current-user', () => getMaterialCurrentUserMock())
+mockRoute('GET', '/admin/crm/bidding/material/category/list', () => getCategoryListMock())
+mockRoute('POST', '/admin/crm/bidding/material/category/add', ({ data }) => addCategoryMock(data))
+mockRoute('PUT', '/admin/crm/bidding/material/category/update', ({ data }) =>
+  updateCategoryMock(data.id, data)
+)
+mockRoute('DELETE', '/admin/crm/bidding/material/category/delete/:id', ({ url }) => {
+  deleteCategoryMock(extractId(url))
+  return {}
+})
+// 正式材料库 / 上传
+mockRoute('GET', '/admin/crm/bidding/material/list', ({ params }) => getMaterialListMock(params))
+mockRoute('POST', '/admin/crm/bidding/material/upload', ({ data }) => uploadMaterialMock(data))
+mockRoute('PUT', '/admin/crm/bidding/material/update/:id', ({ url, data }) =>
+  updateMaterialMock(extractId(url), data)
+)
+// 上传审核
+mockRoute('GET', '/admin/crm/bidding/material/audit/list', ({ params }) => getAuditListMock(params))
+mockRoute('POST', '/admin/crm/bidding/material/audit/:id', ({ url, data }) =>
+  auditMaterialMock(extractId(url), data)
+)
+mockRoute('DELETE', '/admin/crm/bidding/material/delete/:id', ({ url }) => {
+  deleteMaterialMock(extractId(url))
+  return {}
+})
+// 回收站
+mockRoute('GET', '/admin/crm/bidding/material/recycle/list', ({ params }) =>
+  getRecycleListMock(params)
+)
+mockRoute('POST', '/admin/crm/bidding/material/recycle/restore/:id', ({ url }) =>
+  restoreMaterialMock(extractId(url))
+)
+mockRoute('DELETE', '/admin/crm/bidding/material/recycle/purge/:id', ({ url }) => {
+  purgeMaterialMock(extractId(url))
+  return {}
+})
+// 借阅
+mockRoute('POST', '/admin/crm/bidding/material/borrow/apply', ({ data }) => applyBorrowMock(data))
+mockRoute('GET', '/admin/crm/bidding/material/borrow/list', ({ params }) =>
+  getBorrowListMock(params)
+)
+mockRoute('POST', '/admin/crm/bidding/material/borrow/approve/:id', ({ url, data }) =>
+  approveBorrowMock(extractId(url), data)
+)
+
 // ==================== 合同管理 ====================
 import {
   getContractListMock,
@@ -498,12 +531,15 @@ import {
   addContractMock,
   updateContractMock,
   deleteContractMock,
+  registerContractSignMock,
   getPaymentListMock,
   addPaymentMock,
   confirmPaymentMock,
   getInvoiceListMock,
   addInvoiceMock
 } from './contract'
+import { getExpiryClueRuleMock, saveExpiryClueRuleMock } from './contractExpiryClue'
+import { getBiddingLossClueRuleMock, saveBiddingLossClueRuleMock } from './biddingLossClue'
 
 // 合同 CRUD
 mockRoute('GET', '/admin/crm/contract/list', ({ params }) => getContractListMock(params))
@@ -514,6 +550,11 @@ mockRoute('POST', '/admin/crm/contract/add', ({ data }) => addContractMock(data)
 mockRoute('PUT', '/admin/crm/contract/update', ({ data }) => updateContractMock(data.id, data))
 mockRoute('DELETE', '/admin/crm/contract/delete/:id', ({ url }) => {
   deleteContractMock(extractId(url))
+  return {}
+})
+// 登记正式合同签订（无合同报备起拟合同补齐正式合同）
+mockRoute('POST', '/admin/crm/contract/register-sign/:id', ({ url, data }) => {
+  registerContractSignMock(extractId(url), data)
   return {}
 })
 // 收款计划
@@ -530,6 +571,12 @@ mockRoute('GET', '/admin/crm/contract/invoice/list/:id', ({ url }) =>
   getInvoiceListMock(extractId(url))
 )
 mockRoute('POST', '/admin/crm/contract/invoice/add', ({ data }) => addInvoiceMock(data))
+// 合同到期线索生成规则（单例配置：到期前 N 天由系统自动生成跟进线索）
+mockRoute('GET', '/admin/crm/contract/expiry-clue-rule', () => getExpiryClueRuleMock())
+mockRoute('PUT', '/admin/crm/contract/expiry-clue-rule', ({ data }) => {
+  saveExpiryClueRuleMock(data)
+  return {}
+})
 // 合同全景聚合
 import { getContractPanoramaMock } from './contractPanorama'
 mockRoute('GET', '/admin/crm/contract/panorama/:id', ({ url }) =>
@@ -578,8 +625,35 @@ mockRoute('GET', '/admin/crm/contract/renewal/list', ({ params }) => getRenewalL
 mockRoute('POST', '/admin/crm/contract/renewal/renew', ({ data }) => renewContractMock(data))
 mockRoute('POST', '/admin/crm/contract/renewal/extend', ({ data }) => extendContractMock(data))
 
+// ==================== 无合同报备审批（无合同报备前置准入审批） ====================
+import {
+  getBlankDraftApprovalListMock,
+  applyBlankDraftApprovalMock,
+  handleBlankDraftApprovalMock,
+  getApprovedBlankDraftListMock
+} from './blankDraftApproval'
+
+mockRoute('GET', '/admin/crm/contract/blank-draft-approval/list', ({ params }) =>
+  getBlankDraftApprovalListMock(params)
+)
+mockRoute('POST', '/admin/crm/contract/blank-draft-approval/apply', ({ data }) =>
+  applyBlankDraftApprovalMock(data)
+)
+mockRoute('POST', '/admin/crm/contract/blank-draft-approval/handle/:id', ({ url, data }) =>
+  handleBlankDraftApprovalMock(extractId(url), data)
+)
+mockRoute('GET', '/admin/crm/contract/blank-draft-approval/approved', () =>
+  getApprovedBlankDraftListMock()
+)
+
 // ==================== 拜访记录 ====================
-import { getVisitListMock, addVisitMock, updateVisitMock, deleteVisitMock } from './visit'
+import {
+  getVisitListMock,
+  addVisitMock,
+  updateVisitMock,
+  deleteVisitMock,
+  submitVisitTodoFeedbackMock
+} from './visit'
 
 mockRoute('GET', '/admin/crm/visit/list', ({ params }) => getVisitListMock(params))
 mockRoute('POST', '/admin/crm/visit/add', ({ data }) => addVisitMock(data))
@@ -588,16 +662,21 @@ mockRoute('DELETE', '/admin/crm/visit/delete/:id', ({ url }) => {
   deleteVisitMock(extractId(url))
   return {}
 })
+mockRoute('POST', '/admin/crm/visit/todo/feedback', ({ data }) =>
+  submitVisitTodoFeedbackMock(data.visitId, data.todoId, data.feedback, data.feedbackAttachments)
+)
 
 // ==================== 数据字典：字典分类 / 字典项 / 枚举映射 ====================
 import {
   getDictDefinitionListMock,
   getDictDefinitionOptionsMock,
-  getDictModuleOptionsMock,
   addDictDefinitionMock,
   updateDictDefinitionMock,
   updateDictDefinitionStatusMock,
-  deleteDictDefinitionMock,
+  deleteDictDefinitionMock
+} from './dictionary'
+// 字典项/枚举映射 CRUD 已拆到 itemMappingCrud.ts（函数名与签名不变）
+import {
   getDictItemListMock,
   addDictItemMock,
   updateDictItemMock,
@@ -607,14 +686,13 @@ import {
   addDictMappingMock,
   updateDictMappingMock,
   deleteDictMappingMock
-} from './dictionary'
+} from './dict/itemMappingCrud'
 
 // 字典分类
 mockRoute('GET', '/admin/sys/dict/definition/list', ({ params }) =>
   getDictDefinitionListMock(params)
 )
 mockRoute('GET', '/admin/sys/dict/definition/options', () => getDictDefinitionOptionsMock())
-mockRoute('GET', '/admin/sys/dict/module/options', () => getDictModuleOptionsMock())
 mockRoute('POST', '/admin/sys/dict/definition/add', ({ data }) => addDictDefinitionMock(data))
 mockRoute('PUT', '/admin/sys/dict/definition/update', ({ data }) =>
   updateDictDefinitionMock(data.id, data)
@@ -645,6 +723,59 @@ mockRoute('PUT', '/admin/sys/dict/mapping/update', ({ data }) =>
 )
 mockRoute('DELETE', '/admin/sys/dict/mapping/delete/:id', ({ url }) => {
   deleteDictMappingMock(extractId(url))
+  return {}
+})
+
+// 字段位置绑定（字段→菜单子页面子模块，是否必填跟随位置）
+import {
+  getPlacementCatalogMock,
+  getFieldPlacementListMock,
+  addFieldPlacementMock,
+  updateFieldPlacementMock,
+  updateFieldPlacementStatusMock,
+  deleteFieldPlacementMock,
+  getFieldsByPlacementMock,
+  sortFieldPlacementsMock
+} from './dictionaryPlacement'
+
+mockRoute('GET', '/admin/sys/dict/placement/catalog', () => getPlacementCatalogMock())
+mockRoute('GET', '/admin/sys/dict/placement/list', ({ params }) =>
+  getFieldPlacementListMock(params)
+)
+mockRoute('POST', '/admin/sys/dict/placement/add', ({ data }) => addFieldPlacementMock(data))
+mockRoute('PUT', '/admin/sys/dict/placement/update', ({ data }) =>
+  updateFieldPlacementMock(data.id, data)
+)
+mockRoute('PUT', '/admin/sys/dict/placement/update-status', ({ data }) =>
+  updateFieldPlacementStatusMock(data.id, data.status)
+)
+mockRoute('DELETE', '/admin/sys/dict/placement/delete/:id', ({ url }) => {
+  deleteFieldPlacementMock(extractId(url))
+  return {}
+})
+// 页面字段编排：按位置反查字段 + 批量保存字段显示顺序
+mockRoute('GET', '/admin/sys/dict/placement/fields-by-location', ({ params }) =>
+  getFieldsByPlacementMock(params)
+)
+mockRoute('PUT', '/admin/sys/dict/placement/sort', ({ data }) =>
+  sortFieldPlacementsMock(data?.orders)
+)
+
+// 字段联动显隐规则（三期：按页面位置维度管理）
+import {
+  getFieldLinkageRulesMock,
+  addFieldLinkageRuleMock,
+  updateFieldLinkageRuleMock,
+  deleteFieldLinkageRuleMock
+} from './dictionaryLinkage'
+
+mockRoute('GET', '/admin/sys/dict/linkage/list', ({ params }) => getFieldLinkageRulesMock(params))
+mockRoute('POST', '/admin/sys/dict/linkage/add', ({ data }) => addFieldLinkageRuleMock(data))
+mockRoute('PUT', '/admin/sys/dict/linkage/update', ({ data }) =>
+  updateFieldLinkageRuleMock(data.id, data)
+)
+mockRoute('DELETE', '/admin/sys/dict/linkage/delete/:id', ({ url }) => {
+  deleteFieldLinkageRuleMock(extractId(url))
   return {}
 })
 
@@ -680,25 +811,10 @@ mockRoute('DELETE', '/admin/crm/credit/license/delete/:id', ({ url }) => {
   return {}
 })
 
-// ==================== 任务监控：概览 / 失败任务 / 执行日志 ====================
-import {
-  getMonitorOverviewMock,
-  getFailedTasksMock,
-  getTaskLogsMock,
-  rerunTaskMock
-} from './taskMonitor'
-
-mockRoute('GET', '/admin/sys/task/monitor/overview', () => getMonitorOverviewMock())
-mockRoute('GET', '/admin/sys/task/monitor/failed', () => getFailedTasksMock())
-mockRoute('GET', '/admin/sys/task/monitor/logs', ({ params }) => getTaskLogsMock(params))
-mockRoute('POST', '/admin/sys/task/monitor/rerun/:id', ({ url }) => {
-  rerunTaskMock(extractId(url))
-  return {}
-})
-
 // ==================== 系统配置：爬虫平台配置 ====================
 import {
   getCrawlerPlatformListMock,
+  getCrawlerPlatformPasswordMock,
   addCrawlerPlatformMock,
   updateCrawlerPlatformMock,
   updateCrawlerPlatformStatusMock,
@@ -707,6 +823,9 @@ import {
 
 mockRoute('GET', '/admin/crm/crawler-platform/list', ({ params }) =>
   getCrawlerPlatformListMock(params)
+)
+mockRoute('GET', '/admin/crm/crawler-platform/password/:id', ({ url }) =>
+  getCrawlerPlatformPasswordMock(extractId(url))
 )
 mockRoute('POST', '/admin/crm/crawler-platform/add', ({ data }) => addCrawlerPlatformMock(data))
 mockRoute('PUT', '/admin/crm/crawler-platform/update', ({ data }) =>
@@ -718,6 +837,109 @@ mockRoute('PUT', '/admin/crm/crawler-platform/update-status', ({ data }) => {
 })
 mockRoute('DELETE', '/admin/crm/crawler-platform/delete/:id', ({ url }) => {
   deleteCrawlerPlatformMock(extractId(url))
+  return {}
+})
+
+// ==================== 系统配置：合同主体 ====================
+import {
+  getContractSubjectListMock,
+  addContractSubjectMock,
+  updateContractSubjectMock,
+  updateContractSubjectStatusMock,
+  deleteContractSubjectMock
+} from './contractSubject'
+
+mockRoute('GET', '/admin/crm/contract-subject/list', ({ params }) =>
+  getContractSubjectListMock(params)
+)
+mockRoute('POST', '/admin/crm/contract-subject/add', ({ data }) => addContractSubjectMock(data))
+mockRoute('PUT', '/admin/crm/contract-subject/update', ({ data }) =>
+  updateContractSubjectMock(data.id, data)
+)
+mockRoute('PUT', '/admin/crm/contract-subject/update-status', ({ data }) => {
+  updateContractSubjectStatusMock(data.id, data.status)
+  return {}
+})
+mockRoute('DELETE', '/admin/crm/contract-subject/delete/:id', ({ url }) => {
+  deleteContractSubjectMock(extractId(url))
+  return {}
+})
+
+// ==================== 线索管理：列表 / 录入 / 详情 / 删除 / 分配 ====================
+import {
+  getClueListMock,
+  getClueCreatorOptionsMock,
+  getClueDetailMock,
+  addClueMock,
+  deleteClueMock,
+  getCluePendingListMock,
+  assignClueMock,
+  batchAssignClueMock,
+  getClueFollowListMock,
+  addClueFollowMock,
+  convertClueToOpportunityMock,
+  getClueCrawlerAuditListMock,
+  markClueValidMock,
+  markClueInvalidMock,
+  batchClueAuditMock,
+  remarkClueValidMock,
+  getClueSeaPoolListMock,
+  claimClueMock
+} from './clue'
+// 爬虫线索分配规则配置 Mock（独立模块）
+import { getCrawlerAssignConfigMock, saveCrawlerAssignConfigMock } from './crawlerAssign'
+
+mockRoute('GET', '/admin/crm/clue/list', ({ params }) => getClueListMock(params))
+mockRoute('GET', '/admin/crm/clue/creator-options', () => getClueCreatorOptionsMock())
+mockRoute('GET', '/admin/crm/clue/pending', ({ params }) => getCluePendingListMock(params))
+mockRoute('GET', '/admin/crm/clue/follow/list/:id', ({ url }) =>
+  getClueFollowListMock(extractId(url))
+)
+mockRoute('GET', '/admin/crm/clue/detail/:id', ({ url }) => getClueDetailMock(extractId(url)))
+mockRoute('POST', '/admin/crm/clue/add', ({ data }) => addClueMock(data))
+mockRoute('POST', '/admin/crm/clue/follow/add', ({ data }) => addClueFollowMock(data))
+mockRoute('POST', '/admin/crm/clue/convert/:id', ({ url }) =>
+  convertClueToOpportunityMock(extractId(url))
+)
+mockRoute('DELETE', '/admin/crm/clue/delete/:id', ({ url }) => {
+  deleteClueMock(extractId(url))
+  return {}
+})
+mockRoute('POST', '/admin/crm/clue/assign', ({ data }) =>
+  assignClueMock(data.id, data.ownerId, data.ownerName)
+)
+mockRoute('POST', '/admin/crm/clue/batch-assign', ({ data }) =>
+  batchAssignClueMock(data?.ids, data?.ownerId, data?.ownerName)
+)
+// 爬虫线索审核
+mockRoute('GET', '/admin/crm/clue-crawler/list', ({ params }) =>
+  getClueCrawlerAuditListMock(params)
+)
+mockRoute('POST', '/admin/crm/clue-crawler/mark-valid/:id', ({ url }) => {
+  markClueValidMock(extractId(url))
+  return {}
+})
+mockRoute('POST', '/admin/crm/clue-crawler/mark-invalid/:id', ({ url, data }) => {
+  markClueInvalidMock(extractId(url), data)
+  return {}
+})
+mockRoute('POST', '/admin/crm/clue-crawler/batch-audit', ({ data }) =>
+  batchClueAuditMock(data?.ids, data?.action, data)
+)
+mockRoute('POST', '/admin/crm/clue-crawler/remark-valid/:id', ({ url }) => {
+  remarkClueValidMock(extractId(url))
+  return {}
+})
+// 爬虫线索分配规则配置（独立于商机/手工线索共用规则）
+mockRoute('GET', '/admin/crm/clue/crawler-assign/config', () => getCrawlerAssignConfigMock())
+mockRoute('PUT', '/admin/crm/clue/crawler-assign/config', ({ data }) => {
+  saveCrawlerAssignConfigMock(data)
+  return {}
+})
+// 线索公海池
+mockRoute('GET', '/admin/crm/clue-sea/list', ({ params }) => getClueSeaPoolListMock(params))
+mockRoute('POST', '/admin/crm/clue-sea/claim/:id', ({ url }) => {
+  claimClueMock(extractId(url))
   return {}
 })
 
@@ -751,32 +973,15 @@ mockRoute('POST', '/admin/crm/reminder/ignore/:id', ({ url }) => {
   return {}
 })
 
-// ==================== 任务调度（定时任务列表 + 启停/立即执行） ====================
-import {
-  getTaskListMock,
-  runTaskMock,
-  startTaskMock,
-  stopTaskMock
-} from './taskScheduler'
-
-mockRoute('GET', '/admin/sys/task-scheduler/list', () => getTaskListMock())
-mockRoute('POST', '/admin/sys/task-scheduler/run/:id', ({ url }) => {
-  runTaskMock(extractId(url))
-  return {}
-})
-mockRoute('POST', '/admin/sys/task-scheduler/start/:id', ({ url }) => {
-  startTaskMock(extractId(url))
-  return {}
-})
-mockRoute('POST', '/admin/sys/task-scheduler/stop/:id', ({ url }) => {
-  stopTaskMock(extractId(url))
-  return {}
-})
-
 // ==================== 操作日志（审计，全系统写操作统一记录） ====================
 import { getAuditLogsMock } from './auditLog'
 
 mockRoute('GET', '/admin/sys/audit-log/list', ({ params }) => getAuditLogsMock(params))
+
+// ==================== 通用审批流（各业务详情共用，按 entityType+entityId 取数） ====================
+import { getApprovalFlowMock } from './approvalFlow'
+
+mockRoute('GET', '/admin/sys/approval-flow/detail', ({ params }) => getApprovalFlowMock(params))
 
 // ==================== 日程事件（工作台日历挂件，用户手动维护） ====================
 import {
@@ -793,8 +998,3 @@ mockRoute('DELETE', '/admin/crm/schedule/delete/:id', ({ url }) => {
   deleteScheduleMock(extractId(url))
   return {}
 })
-
-// ==================== 系统公告（工作台公告挂件，只读） ====================
-import { getAnnouncementListMock } from './announcement'
-
-mockRoute('GET', '/admin/crm/announcement/list', () => getAnnouncementListMock())

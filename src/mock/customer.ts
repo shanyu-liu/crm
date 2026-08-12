@@ -1,21 +1,29 @@
 // @ts-nocheck
 /**
  * 客户管理 Mock 数据（客户档案）
- * 字段与页面消费保持一致：
- * - 客户：id/name/creditCode/industry/scale/customerStatus/source/parentId/parentName/level
- *   /contactPerson/contactPhone/contactEmail/address/ownerId/ownerName/remark/hasContract/createTime
+ * 字段与页面消费保持一致（重构后新字段）：
+ * - 客户：id/customerStatus/name/shortName/customerCode/taxNumber/category/customerType
+ *   /province/city/address/businessSegmentId/businessSegmentName/industryLine
+ *   /parentId/parentName/level/departmentId/departmentName/ownerId/ownerName
+ *   /customerGrade/source/hrServiceDemand/budgetInfo/competitionInfo/cooperationInfo
+ *   /attachments/remark/hasContract/createTime
+ * - customerStatus：1 潜在客户 / 2 合作客户
+ * - source：1 领导推荐 / 2 主动陌拜 / 3 老客户推荐 / 4 合作渠道推荐 / 5 客户主动来访
+ *   / 6 线上获取 / 7 市场活动获取 / 8 其他
  * - 列表统一返回 { list, pagination: { page, pageSize, total } }
  * - 组织树返回嵌套数组（含 children）
+ * - 原始种子仍以旧字段书写，模块加载时经 normalizeCustomer 统一转为新字段结构
  */
 
 import { getOpportunitiesByCustomerMock } from './opportunity'
 import { getContractsByCustomerMock } from './contract'
 import { getVisitsByCustomerMock } from './visit'
 import { recordAudit, recordUpdate } from './auditLog'
+import { getFirstLetters } from '@/utils/pinyin'
 
-// ==================== 客户数据 ====================
-// scale：大型/中型/小型/微型；customerStatus：1潜在 2意向 3成交 4流失
-// source：1爬虫抓取 2自主开发 3老客户转介绍 4渠道合伙
+// ==================== 客户数据（原始种子，旧字段书写） ====================
+// 旧种子：scale 规模、industry 行业、creditCode 信用代码、旧 4 值状态/4 值来源
+// 模块加载时由 normalizeCustomer 统一映射为新字段，页面消费只见新结构
 const mockCustomers = [
   {
     id: 1,
@@ -836,22 +844,105 @@ function defaultGradeByScale(scale) {
   if (scale === '中型') return 'B'
   return 'C'
 }
-mockCustomers.forEach((c) => {
-  if (!c.customerGrade) c.customerGrade = defaultGradeByScale(c.scale)
-})
+
+// ==================== 字段迁移映射（旧 → 新） ====================
+// 旧行业 → 新行业线（就近归类，无对应的落到「中小聚类」）
+const INDUSTRY_TO_LINE = {
+  能源化工: '能源石化',
+  电力能源: '能源石化',
+  信息技术: '中小聚类',
+  交通运输: '交通运输',
+  金融服务: '金融保险',
+  制造业: '中小聚类',
+  建筑工程: '商贸流通'
+}
+const NEW_INDUSTRY_LINES = [
+  '联通', '电信', '移动', '铁塔', '邮政',
+  '金融保险', '交通运输', '中小聚类', '商贸流通', '能源石化'
+]
+// 旧 4 值状态 → 新 2 值：潜在(1)/流失(4)→潜在(1)；意向(2)/成交(3)→合作(2)
+function migrateStatus(old) {
+  return old === 2 || old === 3 ? 2 : 1
+}
+// 旧 4 值来源 → 新 8 值：爬虫→线上获取(6)、自主→主动陌拜(2)、转介绍→老客户推荐(3)、渠道→合作渠道推荐(4)
+const SOURCE_MIGRATE = { 1: 6, 2: 2, 3: 3, 4: 4 }
+const CATEGORY_LIST = ['国企', '民营', '非法人']
+const CUSTOMER_TYPE_LIST = ['全国级', '省级', '地市级', '县级', '乡镇级']
+
+// 已用编码集合，保证规范化阶段客户编码唯一
+const usedCodes = new Set()
+/** 生成唯一客户编码：简称拼音首字母，冲突时追加序号 */
+function genCustomerCode(shortName) {
+  const base = getFirstLetters(shortName) || 'KH'
+  let code = base
+  let i = 1
+  while (usedCodes.has(code)) {
+    code = `${base}${i++}`
+  }
+  usedCodes.add(code)
+  return code
+}
+
+/** 将旧字段种子对象原地转换为新字段结构 */
+function normalizeCustomer(c, index) {
+  const shortName = c.name.length > 6 ? c.name.slice(0, 4) : c.name
+  // 从 address 解析省 + 市：普通省份取「XX省 + XX市」，直辖市（北京市/上海市/天津市/重庆市）仅省级
+  const addr = String(c.address || '')
+  const pcMatch = addr.match(/^(.+?(?:省|自治区|特别行政区))(.+?市)?/)
+  let province = ''
+  let city = ''
+  if (pcMatch) {
+    province = pcMatch[1]
+    city = pcMatch[2] || ''
+  } else {
+    // 直辖市：address 以「XX市」开头，省级即市级，city 留空避免地区路径重复
+    const directMatch = addr.match(/^(.+?市)/)
+    province = directMatch ? directMatch[1] : ''
+  }
+  return {
+    id: c.id,
+    customerStatus: migrateStatus(c.customerStatus),
+    name: c.name,
+    shortName,
+    customerCode: genCustomerCode(shortName),
+    // 用原信用代码推导税号（原型演示，保持唯一）
+    taxNumber: c.creditCode || `TAX${String(c.id).padStart(6, '0')}`,
+    category: CATEGORY_LIST[index % CATEGORY_LIST.length],
+    customerType: CUSTOMER_TYPE_LIST[index % CUSTOMER_TYPE_LIST.length],
+    province,
+    city,
+    address: c.address || '',
+    businessSegmentId: null,
+    businessSegmentName: '',
+    industryLine: INDUSTRY_TO_LINE[c.industry] || '中小聚类',
+    parentId: c.parentId ?? null,
+    parentName: c.parentName || '',
+    level: c.level,
+    departmentId: null,
+    departmentName: '',
+    ownerId: c.ownerId ?? 1,
+    ownerName: c.ownerName || '超级管理员',
+    customerGrade: c.customerGrade || defaultGradeByScale(c.scale),
+    source: SOURCE_MIGRATE[c.source] || 8,
+    hrServiceDemand: '',
+    budgetInfo: '',
+    competitionInfo: '',
+    cooperationInfo: '',
+    attachments: [],
+    remark: c.remark || '',
+    hasContract: c.hasContract,
+    createTime: c.createTime,
+    updateTime: c.updateTime
+  }
+}
+
+// 原地规范化：转换后 mockCustomers 各项均为新字段结构
+mockCustomers.splice(0, mockCustomers.length, ...mockCustomers.map(normalizeCustomer))
 
 let nextCustomerId = 46
 
-// 行业字典（供筛选/表单下拉）
-export const INDUSTRY_OPTIONS = [
-  '能源化工',
-  '电力能源',
-  '信息技术',
-  '交通运输',
-  '金融服务',
-  '制造业',
-  '建筑工程'
-]
+// 行业线字典（供筛选/表单下拉，替换旧 INDUSTRY_OPTIONS）
+export const INDUSTRY_LINE_OPTIONS = NEW_INDUSTRY_LINES
 
 // ==================== 客户 Mock 函数 ====================
 
@@ -859,9 +950,10 @@ export const INDUSTRY_OPTIONS = [
 export function getCustomerListMock(params = {}) {
   const {
     name,
-    creditCode,
-    industry,
-    scale,
+    taxNumber,
+    industryLine,
+    category,
+    customerType,
     customerStatus,
     customerGrade,
     source,
@@ -874,9 +966,10 @@ export function getCustomerListMock(params = {}) {
   } = params || {}
   let filtered = [...mockCustomers]
   if (name) filtered = filtered.filter((c) => c.name.includes(name))
-  if (creditCode) filtered = filtered.filter((c) => c.creditCode === creditCode)
-  if (industry) filtered = filtered.filter((c) => c.industry === industry)
-  if (scale) filtered = filtered.filter((c) => c.scale === scale)
+  if (taxNumber) filtered = filtered.filter((c) => c.taxNumber === taxNumber)
+  if (industryLine) filtered = filtered.filter((c) => c.industryLine === industryLine)
+  if (category) filtered = filtered.filter((c) => c.category === category)
+  if (customerType) filtered = filtered.filter((c) => c.customerType === customerType)
   if (customerStatus) filtered = filtered.filter((c) => c.customerStatus === Number(customerStatus))
   if (customerGrade) filtered = filtered.filter((c) => c.customerGrade === customerGrade)
   if (source) filtered = filtered.filter((c) => c.source === Number(source))
@@ -908,31 +1001,47 @@ function calcCustomerLevel(parentId) {
 
 /** 新增客户 */
 export function addCustomerMock(data) {
-  // 信用代码唯一性校验
-  if (mockCustomers.some((c) => c.creditCode === data.creditCode)) {
-    throw new Error('该社会信用代码已存在，请检查')
+  // 客户税号唯一性校验
+  if (data.taxNumber && mockCustomers.some((c) => c.taxNumber === data.taxNumber)) {
+    throw new Error('该客户税号已存在，请检查')
+  }
+  // 客户编码唯一性校验（若未传由简称拼音首字母生成）
+  const customerCode = data.customerCode || genCustomerCode(data.shortName || data.name || '')
+  if (mockCustomers.some((c) => c.customerCode === customerCode)) {
+    throw new Error('该客户编码已存在，请检查')
   }
   const parent = data.parentId ? mockCustomers.find((c) => c.id === data.parentId) : null
   const level = calcCustomerLevel(data.parentId)
   if (level > 5) throw new Error('客户层级不得超过5级')
   const newCustomer = {
     id: nextCustomerId++,
-    name: data.name || '',
-    creditCode: data.creditCode || '',
-    industry: data.industry || '',
-    scale: data.scale || '',
     customerStatus: data.customerStatus ?? 1,
-    customerGrade: data.customerGrade || 'C',
-    source: data.source ?? 2,
+    name: data.name || '',
+    shortName: data.shortName || '',
+    customerCode,
+    taxNumber: data.taxNumber || '',
+    category: data.category || '',
+    customerType: data.customerType || '',
+    province: data.province || '',
+    city: data.city || '',
+    address: data.address || '',
+    businessSegmentId: data.businessSegmentId ?? null,
+    businessSegmentName: data.businessSegmentName || '',
+    industryLine: data.industryLine || '',
     parentId: data.parentId ?? null,
     parentName: parent ? parent.name : '',
     level,
-    contactPerson: data.contactPerson || '',
-    contactPhone: data.contactPhone || '',
-    contactEmail: data.contactEmail || '',
-    address: data.address || '',
+    departmentId: data.departmentId ?? null,
+    departmentName: data.departmentName || '',
     ownerId: data.ownerId ?? 1,
     ownerName: data.ownerName || '超级管理员',
+    customerGrade: data.customerGrade || 'C',
+    source: data.source ?? 8,
+    hrServiceDemand: data.hrServiceDemand || '',
+    budgetInfo: data.budgetInfo || '',
+    competitionInfo: data.competitionInfo || '',
+    cooperationInfo: data.cooperationInfo || '',
+    attachments: Array.isArray(data.attachments) ? data.attachments : [],
     remark: data.remark || '',
     hasContract: false,
     createTime: new Date().toLocaleString('zh-CN'),
@@ -954,17 +1063,24 @@ export function addCustomerMock(data) {
 export function updateCustomerMock(id, data) {
   const index = mockCustomers.findIndex((c) => c.id === id)
   if (index === -1) throw new Error('客户不存在')
-  // 信用代码唯一性校验（排除自身）
+  // 客户税号唯一性校验（排除自身）
   if (
-    data.creditCode &&
-    mockCustomers.some((c) => c.creditCode === data.creditCode && c.id !== id)
+    data.taxNumber &&
+    mockCustomers.some((c) => c.taxNumber === data.taxNumber && c.id !== id)
   ) {
-    throw new Error('该社会信用代码已存在，请检查')
+    throw new Error('该客户税号已存在，请检查')
+  }
+  // 客户编码唯一性校验（排除自身）
+  if (
+    data.customerCode &&
+    mockCustomers.some((c) => c.customerCode === data.customerCode && c.id !== id)
+  ) {
+    throw new Error('该客户编码已存在，请检查')
   }
   const current = mockCustomers[index]
-  // 成交且有未完成合同不可改为流失
-  if (current.customerStatus === 3 && current.hasContract && Number(data.customerStatus) === 4) {
-    throw new Error('该客户有未完成合同，无法标记为流失')
+  // 合作客户且有未完成合同不可改回潜在客户
+  if (current.customerStatus === 2 && current.hasContract && Number(data.customerStatus) === 1) {
+    throw new Error('该客户有未完成合同，无法改为潜在客户')
   }
   const parent = data.parentId ? mockCustomers.find((c) => c.id === data.parentId) : null
   const level = data.parentId !== undefined ? calcCustomerLevel(data.parentId) : current.level
@@ -1081,14 +1197,16 @@ export function getCustomerRelationsMock(id) {
     applicant: v.applicant,
     keyContact: v.keyContact,
     visitMethod: v.visitMethod,
-    communication: v.communication
+    communication: v.communication,
+    // 带出待办清单（含反馈结果），供客户档案拜访 Tab 展示
+    todoList: (v.todoList || []).map((t) => ({ ...t }))
   }))
   const subCustomers = mockCustomers
     .filter((c) => c.parentId === id)
     .map((c) => ({
       id: c.id,
       name: c.name,
-      industry: c.industry,
+      industryLine: c.industryLine,
       customerStatus: c.customerStatus,
       ownerName: c.ownerName
     }))

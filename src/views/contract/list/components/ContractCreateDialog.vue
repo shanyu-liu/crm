@@ -1,4 +1,4 @@
-<!-- 新增合同弹窗：本页面弹出起拟合同，支持无合同/有合同OCR/批量三种起拟方式，提交后保存草稿或送审 -->
+<!-- 新增合同弹窗：本页面弹出起拟合同，支持无合同/有合同/批量三种起拟方式，提交后保存草稿或送审 -->
 <template>
   <ElDialog
     v-model="visible"
@@ -13,35 +13,30 @@
       <div class="mode-bar">
         <span class="mode-label">起拟方式</span>
         <ElRadioGroup v-model="mode" @change="onModeChange">
-          <ElRadioButton value="blank">无合同起拟</ElRadioButton>
-          <ElRadioButton value="ocr">有合同起拟（OCR）</ElRadioButton>
+          <ElRadioButton value="blank">无合同报备</ElRadioButton>
+          <ElRadioButton value="existing">有合同起拟</ElRadioButton>
           <ElRadioButton value="batch">批量起拟</ElRadioButton>
         </ElRadioGroup>
       </div>
 
-      <!-- 有合同起拟：填写文件名触发 OCR 预填 -->
-      <ElAlert
-        v-if="mode === 'ocr'"
-        class="mode-tip"
-        type="info"
-        :closable="false"
-        show-icon
-        title="上传已有合同文件，系统 OCR 识别关键信息预填表单，识别完成后请人工核对补充"
+      <!-- 无合同报备：必须关联一条已通过的无合同报备审批，方可提交合同审批 -->
+      <BlankDraftApprovalSelector
+        v-if="mode === 'blank'"
+        v-model="blankApprovalId"
+        :approved-list="approvedBlankList"
+        @go-apply="goApply"
       />
-      <div v-if="mode === 'ocr'" class="ocr-row">
-        <ElInput
-          v-model="ocrFileName"
-          placeholder="请输入合同文件名（PDF/Word）"
-          clearable
-          style="max-width: 360px"
-        >
-          <template #prepend
-            ><ElIcon><Document /></ElIcon
-          ></template>
-        </ElInput>
-        <ElButton type="primary" :disabled="!ocrFileName.trim()" @click="runOcr"
-          >OCR识别预填</ElButton
-        >
+
+      <!-- 无合同报备起拟：填写合同预计签订时间，用于后续到期提醒补齐正式合同 -->
+      <div v-if="mode === 'blank'" class="expected-sign-row">
+        <span class="es-label">合同预计签订时间</span>
+        <ElDatePicker
+          v-model="form.expectedSignDate"
+          type="date"
+          placeholder="请选择合同预计签订时间"
+          value-format="YYYY-MM-DD"
+          style="width: 260px"
+        />
       </div>
 
       <!-- 批量起拟 -->
@@ -70,7 +65,7 @@
         </div>
       </div>
 
-      <!-- 合同信息表单（无合同 / 有合同起拟共用） -->
+      <!-- 合同信息表单（无合同 / 有合同起拟共用，全部手动填写） -->
       <ElForm
         v-if="mode !== 'batch'"
         ref="formRef"
@@ -278,12 +273,18 @@
   import { ref, reactive, computed, watch } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { Document, Download } from '@element-plus/icons-vue'
+  import { useRouter } from 'vue-router'
   import { addContract, getContractList, type Contract } from '@/api/contract'
   import { submitApproval } from '@/api/contractFlow'
+  import {
+    getApprovedBlankDraftList,
+    type BlankDraftApproval
+  } from '@/api/blankDraftApproval'
   import { getCustomerTree, type Customer } from '@/api/customer'
   import { getBiddingList, type Bidding } from '@/api/bidding'
   import DeliveryInfoForm from '@/views/contract/draft/components/DeliveryInfoForm.vue'
   import type { DeliveryFormData } from '@/views/contract/draft/components/deliveryInfoSchema'
+  import BlankDraftApprovalSelector from '@/views/contract/components/BlankDraftApprovalSelector.vue'
 
   defineOptions({ name: 'ContractCreateDialog' })
 
@@ -311,9 +312,13 @@
     7: '终止合同'
   }
 
-  const mode = ref<'blank' | 'ocr' | 'batch'>('blank')
-  const ocrFileName = ref('')
+  const router = useRouter()
+  const mode = ref<'blank' | 'existing' | 'batch'>('blank')
   const batchFileName = ref('')
+
+  // 无合同报备关联的「无合同报备审批」
+  const blankApprovalId = ref<number | undefined>(undefined)
+  const approvedBlankList = ref<BlankDraftApproval[]>([])
 
   const formRef = ref<FormInstance>()
   const deliveryFormRef = ref<InstanceType<typeof DeliveryInfoForm>>()
@@ -338,7 +343,9 @@
     deliveryCategory: '',
     archiveOriginal: '否',
     legalReview: false,
-    terms: ''
+    terms: '',
+    // 无合同报备起拟时填写，用于后续到期提醒补齐正式合同
+    expectedSignDate: ''
   })
   const form = reactive(initialForm())
 
@@ -349,6 +356,13 @@
       deliveryInfo.value = {}
     }
   )
+
+  // 选中已通过的无合同报备后，自动带出该报备承诺的合同预计签订时间
+  watch(blankApprovalId, (id) => {
+    if (!id) return
+    const matched = approvedBlankList.value.find((a) => a.id === id)
+    if (matched?.expectedSignDate) form.expectedSignDate = matched.expectedSignDate
+  })
 
   // 子合同/备忘录需关联主合同
   const isSubContract = computed(() => form.contractType === 5 || form.contractType === 6)
@@ -382,17 +396,25 @@
 
   async function loadOptions() {
     try {
-      const [custRes, bidRes, contractRes] = await Promise.all([
+      const [custRes, bidRes, contractRes, blankRes] = await Promise.all([
         getCustomerTree(),
         getBiddingList({ page: 1, pageSize: 200 }),
-        getContractList({ contractType: 1, page: 1, pageSize: 200 })
+        getContractList({ contractType: 1, page: 1, pageSize: 200 }),
+        getApprovedBlankDraftList()
       ])
       customerTree.value = custRes.data || []
       biddingOptions.value = bidRes.data?.list || []
       frameContracts.value = contractRes.data?.list || []
+      approvedBlankList.value = blankRes.data || []
     } catch {
       // 选项加载失败不阻断填写
     }
+  }
+
+  // 跳转到无合同报备审批管理页发起审批
+  function goApply() {
+    visible.value = false
+    router.push('/contract/blank-draft-approval')
   }
 
   function findCustomer(tree: Customer[], id: number | null): Customer | undefined {
@@ -411,16 +433,7 @@
   }
 
   function onModeChange() {
-    ocrFileName.value = ''
     batchFileName.value = ''
-  }
-
-  // OCR 识别预填（原型模拟：填充部分字段）
-  function runOcr() {
-    form.name = form.name || `${ocrFileName.value.replace(/\.[^.]+$/, '')}`
-    form.amount = form.amount ?? 100
-    form.deliveryCategory = form.deliveryCategory || '支撑型/自营型'
-    ElMessage.success('OCR识别完成，请人工核对补充')
   }
 
   function downloadTemplate() {
@@ -435,6 +448,17 @@
 
   async function handleSave(action: 'draft' | 'submit') {
     try {
+      // 无合同报备提交审批前，必须关联审批并填写合同预计签订时间
+      if (action === 'submit' && mode.value === 'blank') {
+        if (!blankApprovalId.value) {
+          ElMessage.warning('请先关联已通过的无合同报备审批，方可提交合同审批')
+          return
+        }
+        if (!form.expectedSignDate) {
+          ElMessage.warning('请填写合同预计签订时间')
+          return
+        }
+      }
       await formRef.value?.validate()
       // 交付信息表单同步校验（含条件必填），任一不通过则阻断
       const deliveryValid = await deliveryFormRef.value?.validate()
@@ -453,12 +477,23 @@
         legalReview: form.legalReview,
         terms: form.terms,
         deliveryCategory: form.deliveryCategory,
-        deliveryInfo: { ...deliveryInfo.value }
+        deliveryInfo: { ...deliveryInfo.value },
+        // 无合同报备起拟携带合同预计签订时间，供后续到期提醒
+        expectedSignDate: mode.value === 'blank' ? form.expectedSignDate : undefined,
+        // 持久化起拟方式：blank 无合同报备（初始未签订），existing 有合同起拟（已签订）
+        draftMode: mode.value === 'blank' ? 'blank' : 'existing'
       }
       const res: any = await addContract(payload)
       const newId = res?.data?.id
       if (action === 'submit' && newId) {
-        await submitApproval(newId, { legalReview: form.legalReview })
+        await submitApproval(newId, {
+          legalReview: form.legalReview,
+          // 携带起拟方式与无合同报备关联的审批 ID，供服务端强制校验
+          draftMode: mode.value,
+          blankDraftApprovalId: mode.value === 'blank' ? blankApprovalId.value : undefined,
+          // 无合同报备携带合同预计签订时间，服务端据此生成补齐合同到期提醒
+          expectedSignDate: mode.value === 'blank' ? form.expectedSignDate : undefined
+        })
         ElMessage.success('合同已提交审批')
       } else {
         ElMessage.success('合同起拟成功，已保存草稿')
@@ -478,8 +513,8 @@
     Object.assign(form, initialForm())
     deliveryInfo.value = {}
     mode.value = 'blank'
-    ocrFileName.value = ''
     batchFileName.value = ''
+    blankApprovalId.value = undefined
   }
 </script>
 
@@ -504,14 +539,18 @@
     }
   }
 
-  .mode-tip {
-    margin-bottom: 12px;
-  }
-
-  .ocr-row {
+  .expected-sign-row {
     display: flex;
+    align-items: center;
     gap: 12px;
     margin-bottom: 16px;
+
+    .es-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--el-text-color-primary);
+      white-space: nowrap;
+    }
   }
 
   .batch-row {

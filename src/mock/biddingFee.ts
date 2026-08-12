@@ -25,6 +25,17 @@ registerEntityFields('biddingFee', {
   updateTime: '最后更新时间'
 })
 
+// 注册用印申请审计字段中文名（独立 entityType，避免与费用 id 冲突串数据）
+registerEntityFields('sealApply', {
+  biddingName: '关联招投标项目',
+  reason: '用印事由',
+  sealType: '印章类型',
+  copies: '用印份数',
+  attachment: '附件',
+  status: '审批状态',
+  applicant: '申请人'
+})
+
 // 费用记录（保证金类追踪回款，文件/代理费类结转成本）
 // 覆盖 4 种费用类型 × 5 种状态，关联多个不同阶段的招投标项目
 const mockFees = [
@@ -1249,6 +1260,14 @@ export function addSealMock(data) {
     entityName: newSeal.biddingName,
     action: 'action',
     summary: `发起用印申请（${newSeal.sealType}）`
+  })
+  // 同时按用印申请自身维度记录，供用印列表查看独立操作日志
+  recordAudit({
+    entityType: 'sealApply',
+    entityId: newSeal.id,
+    entityName: newSeal.biddingName,
+    action: 'create',
+    summary: `发起用印申请（${newSeal.sealType} × ${newSeal.copies}份）`
   })
   return newSeal
 }

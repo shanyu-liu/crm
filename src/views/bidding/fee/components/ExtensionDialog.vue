@@ -10,41 +10,33 @@
       <ElDescriptionsItem label="费用状态">{{ fee.status }}</ElDescriptionsItem>
     </ElDescriptions>
 
-    <ElForm ref="formRef" :model="form" :rules="rules" label-width="130px" class="ext-form">
-      <ElFormItem label="申请延期后到期日" prop="newDueDate">
-        <ElDatePicker
-          v-model="form.newDueDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          style="width: 100%"
-        />
-      </ElFormItem>
-      <ElFormItem label="延期原因" prop="reason">
-        <ElInput
-          v-model="form.reason"
-          type="textarea"
-          :rows="3"
-          maxlength="1000"
-          show-word-limit
-          placeholder="请填写延期原因"
-        />
-      </ElFormItem>
-    </ElForm>
+    <!-- 延期后到期日/延期原因由「页面字段编排」配置驱动（bidding/bidding_fee/extension_apply） -->
+    <DynamicFormRuntime
+      ref="runtimeRef"
+      menu="bidding"
+      sub-page="bidding_fee"
+      sub-module="extension_apply"
+      label-width="130px"
+      class="ext-form"
+    />
 
-    <!-- 历史延期记录 -->
+    <!-- 历史延期记录：列表列走配置驱动，状态条件色走插槽逃生舱；原表无斑马纹 -->
     <div class="history-title">历史延期记录</div>
-    <ElTable :data="history" size="small" border empty-text="暂无延期记录">
-      <ElTableColumn prop="newDueDate" label="申请延期后到期日" width="150" align="center" />
-      <ElTableColumn prop="reason" label="延期原因" min-width="180" show-overflow-tooltip />
-      <ElTableColumn prop="status" label="状态" width="90" align="center">
-        <template #default="{ row }">
-          <ElTag :type="statusTag(row.status)" size="small" disable-transitions>{{
-            row.status
-          }}</ElTag>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn prop="applyTime" label="申请时间" width="160" align="center" />
-    </ElTable>
+    <DynamicTable
+      menu="bidding"
+      sub-page="bidding_fee"
+      sub-module="extension_column"
+      :data="history as unknown as Record<string, unknown>[]"
+      size="small"
+      :stripe="false"
+      empty-text="暂无延期记录"
+    >
+      <template #col:status="{ row }">
+        <ElTag :type="statusTag(row.status)" size="small" disable-transitions>{{
+          row.status
+        }}</ElTag>
+      </template>
+    </DynamicTable>
 
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
@@ -54,14 +46,16 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, watch } from 'vue'
-  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { ref, watch } from 'vue'
+  import { ElMessage } from 'element-plus'
   import {
     addExtension,
     getExtensionList,
     type BiddingFee,
     type FeeExtension
   } from '@/api/biddingFee'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
 
   defineOptions({ name: 'ExtensionDialog' })
 
@@ -70,14 +64,8 @@
 
   const visible = ref(false)
   const submitting = ref(false)
-  const formRef = ref<FormInstance>()
+  const runtimeRef = ref<InstanceType<typeof DynamicFormRuntime>>()
   const history = ref<FeeExtension[]>([])
-
-  const form = reactive({ newDueDate: '', reason: '' })
-  const rules: FormRules = {
-    newDueDate: [{ required: true, message: '请选择延期后到期日期', trigger: 'change' }],
-    reason: [{ required: true, message: '请填写延期原因', trigger: 'blur' }]
-  }
 
   function statusTag(status: string): 'warning' | 'success' | 'danger' {
     if (status === '已通过') return 'success'
@@ -105,11 +93,17 @@
   watch(visible, (val) => emit('update:open', val))
 
   async function handleSubmit() {
-    if (!props.fee) return
+    const runtime = runtimeRef.value
+    if (!props.fee || !runtime) return
+    if (!(await runtime.validate())) return
+    submitting.value = true
     try {
-      await formRef.value?.validate()
-      submitting.value = true
-      await addExtension({ feeId: props.fee.id, newDueDate: form.newDueDate, reason: form.reason })
+      const model = runtime.getModel()
+      await addExtension({
+        feeId: props.fee.id,
+        newDueDate: model.newDueDate as string,
+        reason: model.reason as string
+      })
       ElMessage.success('延期申请已提交')
       visible.value = false
       emit('success')
@@ -121,8 +115,7 @@
   }
 
   function handleClosed() {
-    formRef.value?.resetFields()
-    Object.assign(form, { newDueDate: '', reason: '' })
+    runtimeRef.value?.setModel({ newDueDate: '', reason: '' })
   }
 </script>
 

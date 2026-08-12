@@ -29,47 +29,42 @@
     </ElCard>
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
+      <div class="table-header">
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
+      </div>
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <!-- 配置驱动列表：列由「立项分配/列表列」编排决定；分配状态默认值+条件色标签走插槽 -->
+        <DynamicTable
+          menu="bidding"
+          sub-page="bidding_assign"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
           height="100%"
-          style="width: 100%"
           empty-text="暂无待分配的商机转招投标记录"
+          :action-width="250"
         >
-          <ElTableColumn prop="name" label="商机名称" min-width="220" show-overflow-tooltip />
-          <ElTableColumn prop="customerName" label="客户名称" min-width="180" show-overflow-tooltip />
-          <ElTableColumn prop="budget" label="项目预算(万元)" width="130" align="right">
-            <template #default="{ row }">{{ row.budget ?? '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="ownerName" label="招投标负责人" width="120" />
-          <ElTableColumn prop="biddingAssigneeName" label="立项负责人" width="120">
-            <template #default="{ row }">{{ row.biddingAssigneeName || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="biddingAssignStatus" label="分配状态" width="100" align="center">
-            <template #default="{ row }">
-              <ElTag
-                :type="(row.biddingAssignStatus || '待分配') === '已分配' ? 'success' : 'warning'"
-                size="small"
-                disable-transitions
-              >
-                {{ row.biddingAssignStatus || '待分配' }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="updateTime" label="转化时间" width="160" align="center" />
-          <ElTableColumn label="操作" width="250" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="openDetail(row as Opportunity)">查看详情</ElButton>
-              <ElButton link type="primary" @click="openAssign(row as Opportunity)">
-                {{ (row.biddingAssignStatus || '待分配') === '已分配' ? '改派' : '指定立项人' }}
-              </ElButton>
-              <ElButton link type="primary" @click="openHistory(row as Opportunity)">分配历史</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 分配状态：默认「待分配」，已分配 success / 待分配 warning -->
+          <template #col:biddingAssignStatus="{ row }">
+            <ElTag
+              :type="(row.biddingAssignStatus || '待分配') === '已分配' ? 'success' : 'warning'"
+              size="small"
+              disable-transitions
+            >
+              {{ row.biddingAssignStatus || '待分配' }}
+            </ElTag>
+          </template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="openDetail(row as Opportunity)">查看详情</ElButton>
+            <ElButton link type="primary" @click="openAssign(row as Opportunity)">
+              {{ (row.biddingAssignStatus || '待分配') === '已分配' ? '改派' : '指定立项人' }}
+            </ElButton>
+            <ElButton link type="primary" @click="openHistory(row as Opportunity)">分配历史</ElButton>
+          </template>
+        </DynamicTable>
       </div>
     </ElCard>
     <!-- 分配/改派弹窗 -->
@@ -136,16 +131,26 @@
   // 招投标立项分配：已转招投标的商机在此指定/改派立项负责人，分配后生成下属立项待办
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { Search } from '@element-plus/icons-vue'
+  import { Search, Document } from '@element-plus/icons-vue'
   import {
     getBiddingAssignList,
     assignBiddingOwner,
     getBiddingAssignHistory,
+    stageTagMap,
+    sourceMap,
+    leadLevelTagMap,
+    mapMultiLabels,
+    formatRegionsText,
+    invalidReasonMap,
+    assignStatusMap,
+    BUSINESS_TYPE_OPTIONS,
     type Opportunity,
     type BiddingAssignRecord
   } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
+  import { useExcelExport } from '@/composables/useExcelExport'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'BiddingAssignOwner' })
 
@@ -189,6 +194,107 @@
     Object.assign(filterForm, { name: '', customerName: '', biddingAssignStatus: '' })
     fetchList()
   }
+
+  // 导出主表列：补全 Opportunity 全部字段（枚举/多选转中文），该接口直接返回全量数组
+  const exportColumns = [
+    { prop: 'id', label: '商机ID' },
+    { prop: 'name', label: '商机名称' },
+    { prop: 'customerName', label: '客户单位' },
+    { prop: 'contactName', label: '联系人姓名' },
+    { prop: 'contactPhone', label: '联系人电话' },
+    { prop: 'contactAddress', label: '联系地址' },
+    { prop: 'businessRegion', label: '业务区域' },
+    { prop: 'industryLine', label: '所属行业线' },
+    {
+      prop: 'stage',
+      label: '商机状态',
+      formatter: (v: unknown) => stageTagMap[v as number]?.label || '-'
+    },
+    {
+      prop: 'source',
+      label: '线索来源渠道',
+      formatter: (v: unknown) => sourceMap[v as number] || '-'
+    },
+    {
+      prop: 'leadLevel',
+      label: '线索等级',
+      formatter: (v: unknown) => leadLevelTagMap[v as string]?.label || '-'
+    },
+    {
+      prop: 'businessTypes',
+      label: '项目类型',
+      formatter: (_v: unknown, row: Record<string, unknown>) =>
+        mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes as number[]) || '-'
+    },
+    { prop: 'budget', label: '商机金额(万元)' },
+    { prop: 'leadObtainDate', label: '线索获取日期' },
+    {
+      prop: 'businessRegions',
+      label: '项目服务/施工地点',
+      formatter: (_v: unknown, row: Record<string, unknown>) =>
+        formatRegionsText(row as Partial<Opportunity>)
+    },
+    { prop: 'relatedTenderUrl', label: '关联招标公示' },
+    { prop: 'ownerName', label: '招投标负责人', formatter: (v: unknown) => (v as string) || '公海池' },
+    { prop: 'deptName', label: '分配部门' },
+    { prop: 'creatorName', label: '创建人' },
+    {
+      prop: 'assignStatus',
+      label: '分配状态',
+      formatter: (v: unknown) => assignStatusMap[v as number]?.label || '-'
+    },
+    { prop: 'biddingAssigneeName', label: '立项负责人' },
+    {
+      prop: 'biddingAssignStatus',
+      label: '立项分配状态',
+      formatter: (v: unknown) => (v as string) || '待分配'
+    },
+    {
+      prop: 'invalidReason',
+      label: '无效原因',
+      formatter: (v: unknown) => (v == null ? '' : invalidReasonMap[v as number] || '-')
+    },
+    { prop: 'invalidReasonDesc', label: '无效原因说明' },
+    { prop: 'crawlerPlatform', label: '爬取平台' },
+    { prop: 'crawlerKeywords', label: '爬取关键词' },
+    { prop: 'nextFollowTime', label: '下次跟进' },
+    { prop: 'createTime', label: '创建时间' },
+    { prop: 'updateTime', label: '更新时间' }
+  ]
+  // 立项分配历史明细的主记录关联列：商机ID + 商机名称
+  const assignParentColumns = [
+    { prop: 'id', label: '商机ID' },
+    { prop: 'name', label: '商机名称' }
+  ]
+  const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
+    fetchAll: async () => {
+      const { data } = await getBiddingAssignList({
+        name: filterForm.name || undefined,
+        customerName: filterForm.customerName || undefined,
+        biddingAssignStatus: filterForm.biddingAssignStatus || undefined
+      })
+      return data || []
+    },
+    columns: exportColumns,
+    fileName: '招投标立项分配',
+    mainSheetName: '立项分配',
+    detailSheets: [
+      {
+        name: '立项分配历史',
+        fetch: async (row) => {
+          const { data } = await getBiddingAssignHistory(row.id)
+          return (data || []) as unknown as Record<string, unknown>[]
+        },
+        parentColumns: assignParentColumns,
+        columns: [
+          { prop: 'assigneeName', label: '立项负责人' },
+          { prop: 'remark', label: '分配说明' },
+          { prop: 'operator', label: '操作人' },
+          { prop: 'createTime', label: '分配时间' }
+        ]
+      }
+    ]
+  })
   // 分配/改派弹窗
   const assignVisible = ref(false)
   const assignSubmitting = ref(false)
@@ -299,6 +405,13 @@
         height: 100%;
         display: flex;
         flex-direction: column;
+      }
+
+      .table-header {
+        flex-shrink: 0;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: flex-end;
       }
 
       .table-container {

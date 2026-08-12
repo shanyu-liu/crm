@@ -7,18 +7,22 @@
 import {
   markOpportunityWonMock,
   revertOpportunityWonMock,
-  markBiddingCreatedMock
+  markBiddingCreatedMock,
+  getOpportunityIndustryLineMock
 } from './opportunity'
 import { addReminderMock, resolveRemindersMock } from './reminder'
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { runConversion } from './conversion/engine'
+import { getEnabledConversionMock } from './entityConversion'
+import { addSystemClueMock } from './clue'
+import { getBiddingLossClueRuleMock } from './biddingLossClue'
 
 // 注册招投标项目审计字段中文名与状态枚举
 registerEntityFields(
   'bidding',
   {
     name: '项目名称',
-    customerName: '客户名称',
     bidUnit: '招标单位',
     budget: '项目预算(万元)',
     bidDeadline: '投标截止时间',
@@ -28,13 +32,14 @@ registerEntityFields(
     winRank: '中标排名',
     score: '评标得分',
     resultRemark: '结果备注',
-    customerCategory: '客户大类',
     projectType: '项目类型',
     region: '项目所在区域',
     announceTime: '招标公告发布时间',
     marketOwner: '市场负责人',
     failReason: '废标/流标原因',
-    description: '项目描述',
+    industryLine: '行业线',
+    contractId: '关联合同',
+    announcementInfo: '关联招标信息',
     ownerName: '负责人'
   },
   {
@@ -42,7 +47,7 @@ registerEntityFields(
   }
 )
 
-// status：待立项/编标中/审核中/已投标/已中标/已废标/已流标（merged=true 表示已合并）
+// status：待审核/已立项/编标中/标书审核中/标书定稿/已投标/已中标/未中标/已流标/已废标/项目作废（merged=true 表示已合并）
 // createType：商机转化/独立新建
 const mockBiddings = [
   {
@@ -894,37 +899,73 @@ mockBiddings.push(
   }))
 )
 
-// 由旧双字段 stage(1-6)+result(1-4) 推导单字段 status（七值）
-// 未中标(result=2)并入已流标；已合并(stage=6)由 merged 布尔承载
+// 由旧双字段 stage(1-6)+result(1-4) 推导单字段 status（十一值）
+// result=2(未中标) 拆为独立「未中标」态；已合并(stage=6)由 merged 布尔承载
+// 旧种子均为已建项目，stage<=1 映射为「已立项」（新态「待审核」仅新建时进入）
 function deriveStatus(stage, result) {
-  if (stage <= 1) return '待立项'
+  if (stage <= 1) return '已立项'
   if (stage === 2) return '编标中'
   // stage 3/4/5：已投标及之后，看结果
   if (result === 1) return '已中标'
+  if (result === 2) return '未中标'
   if (result === 4) return '已废标'
-  if (result === 2) return '已流标'
   return '已投标' // result 为 null 或 3(待定)
+}
+
+// 招标单位关键词 → 地区（演示用，供未中标线索按地域自动分配命中）
+const BID_UNIT_REGION_RULES = [
+  { kw: ['江苏', '苏州', '南京', '无锡', '常州'], region: '江苏省南京市' },
+  { kw: ['广东', '广州', '深圳'], region: '广东省广州市' },
+  { kw: ['北京'], region: '北京市' },
+  { kw: ['浙江', '杭州', '宁波'], region: '浙江省杭州市' },
+  { kw: ['山东', '济南', '青岛'], region: '山东省济南市' }
+]
+
+/** 从招标单位名称推导地区文本，无匹配返回空串 */
+function deriveRegionFromBidUnit(bidUnit) {
+  const name = String(bidUnit || '')
+  for (const rule of BID_UNIT_REGION_RULES) {
+    if (rule.kw.some((k) => name.includes(k))) return rule.region
+  }
+  return ''
 }
 
 // 一次性归一化：旧种子数据 → 新数据模型（补齐新增字段、剥离已废弃字段）
 mockBiddings.forEach((b) => {
   b.status = deriveStatus(b.stage, b.result)
   b.merged = b.stage === 6
-  // 废标/流标原因沿用原结果说明
-  b.failReason = b.status === '已废标' || b.status === '已流标' ? b.resultRemark || '' : ''
+  // 废标/流标/未中标原因沿用原结果说明
+  b.failReason = ['已废标', '已流标', '未中标'].includes(b.status) ? b.resultRemark || '' : ''
+  // 剥离已废弃的客户字段（招投标项目通过关联商机间接承载客户来源）
+  delete b.customerId
+  delete b.customerName
+  delete b.customerCategory
+  // 剥离已废弃的项目描述字段（截图无此字段，全链路移除）
+  delete b.description
   // 基础信息新增字段默认值
   b.announcementId = b.announcementId ?? null
-  b.customerCategory = b.customerCategory ?? ''
   b.projectType = b.projectType ?? '其他'
-  b.region = b.region ?? ''
+  // region 演示数据：从招标单位名称推导地区（供未中标→线索按地域自动分配命中）
+  b.region = b.region ?? deriveRegionFromBidUnit(b.bidUnit)
   b.announceTime = b.announceTime ?? null
   b.marketOwner = b.marketOwner ?? ''
   b.contractId = b.contractId ?? null
+  // 行业线：优先沿用自身值，否则从关联商机带出（无关联商机则留空待手动补选）
+  b.industryLine = b.industryLine ?? (b.opportunityId != null ? getOpportunityIndustryLineMock(b.opportunityId) : '')
+  // 关联招标信息：手填文本字段，历史种子默认空
+  b.announcementInfo = b.announcementInfo ?? ''
   // 已进入结果态的项目补齐开标结果模块明细种子
-  const isResultState = ['已中标', '已废标', '已流标'].includes(b.status)
+  const isResultState = ['已中标', '未中标', '已流标', '已废标'].includes(b.status)
   b.openResult = isResultState
     ? {
         openTime: b.openTime ?? null,
+        // 项目周期：以开标日为项目起点；未中标项目结束期压在近 30 天内，便于演示「结束天数」生成门槛
+        projectStartTime: b.openTime ? String(b.openTime).slice(0, 10) : null,
+        projectEndTime: b.openTime
+          ? b.status === '未中标'
+            ? '2026-08-25'
+            : `2027-${String((b.id % 12) + 1).padStart(2, '0')}-15`
+          : null,
         openPlace: `${b.bidUnit || '公共资源交易中心'}开标厅`,
         participants: '我方、其他投标单位若干',
         ourQuote: b.budget != null ? Math.round(b.budget * 0.95 * 100) / 100 : null,
@@ -1255,210 +1296,7 @@ mockBiddings
 
 let nextDocumentId = docSeq
 
-// 标书材料数据（materialType：企业资信/技术资料/业绩资料/人员资料）
-const mockMaterials = [
-  {
-    id: 1,
-    biddingId: 1,
-    name: '企业营业执照及资质证书',
-    materialType: '企业资信',
-    fileFormat: 'PDF',
-    fileSize: 1024,
-    description: '三证合一及ISO认证',
-    uploader: '超级管理员',
-    uploadTime: '2026-06-17 09:00:00'
-  },
-  {
-    id: 2,
-    biddingId: 1,
-    name: '智能巡检类似项目业绩',
-    materialType: '业绩资料',
-    fileFormat: 'Word',
-    fileSize: 512,
-    description: '近三年同类项目合同',
-    uploader: '超级管理员',
-    uploadTime: '2026-06-17 10:30:00'
-  },
-  {
-    id: 3,
-    biddingId: 1,
-    name: '项目负责人及技术人员证书',
-    materialType: '人员资料',
-    fileFormat: 'PDF',
-    fileSize: 680,
-    description: '项目经理及工程师职称证书',
-    uploader: '张伟',
-    uploadTime: '2026-06-18 09:30:00'
-  },
-  {
-    id: 4,
-    biddingId: 1,
-    name: '智能巡检技术方案说明书',
-    materialType: '技术资料',
-    fileFormat: 'Word',
-    fileSize: 1560,
-    description: '含系统架构与算法设计',
-    uploader: '张伟',
-    uploadTime: '2026-06-19 14:00:00'
-  },
-  {
-    id: 5,
-    biddingId: 5,
-    name: '医疗信息化企业资质汇编',
-    materialType: '企业资信',
-    fileFormat: 'PDF',
-    fileSize: 1120,
-    description: '含CMMI及信息安全认证',
-    uploader: '李娜',
-    uploadTime: '2026-06-22 10:00:00'
-  },
-  {
-    id: 6,
-    biddingId: 5,
-    name: '智慧病房类似项目业绩证明',
-    materialType: '业绩资料',
-    fileFormat: 'PDF',
-    fileSize: 890,
-    description: '近三年医院信息化合同',
-    uploader: '李娜',
-    uploadTime: '2026-06-22 11:00:00'
-  },
-  {
-    id: 7,
-    biddingId: 11,
-    name: '调度自动化技术响应文件',
-    materialType: '技术资料',
-    fileFormat: 'Word',
-    fileSize: 1780,
-    description: '调度系统技术偏离表',
-    uploader: '张伟',
-    uploadTime: '2026-07-01 10:00:00'
-  },
-  {
-    id: 8,
-    biddingId: 11,
-    name: '电力调度系统项目业绩',
-    materialType: '业绩资料',
-    fileFormat: 'PDF',
-    fileSize: 920,
-    description: '省级电网调度系统合同',
-    uploader: '张伟',
-    uploadTime: '2026-07-01 11:00:00'
-  },
-  {
-    id: 9,
-    biddingId: 12,
-    name: '安全生产企业资质证书',
-    materialType: '企业资信',
-    fileFormat: 'PDF',
-    fileSize: 760,
-    description: '安全生产许可与体系认证',
-    uploader: '李娜',
-    uploadTime: '2026-06-24 09:00:00'
-  },
-  {
-    id: 10,
-    biddingId: 12,
-    name: '安全管控平台核心团队简历',
-    materialType: '人员资料',
-    fileFormat: 'Word',
-    fileSize: 430,
-    description: '项目团队人员配置表',
-    uploader: '李娜',
-    uploadTime: '2026-06-25 15:00:00'
-  },
-  {
-    id: 11,
-    biddingId: null,
-    name: '通用企业资信资料库',
-    materialType: '企业资信',
-    fileFormat: 'PDF',
-    fileSize: 2048,
-    description: '可复用的企业三证及资质汇编',
-    uploader: '超级管理员',
-    uploadTime: '2026-05-10 09:00:00'
-  },
-  {
-    id: 12,
-    biddingId: null,
-    name: '通用技术方案模板库',
-    materialType: '技术资料',
-    fileFormat: 'Word',
-    fileSize: 1340,
-    description: '可复用的技术方案框架模板',
-    uploader: '超级管理员',
-    uploadTime: '2026-05-10 09:30:00'
-  },
-  {
-    id: 13,
-    biddingId: null,
-    name: '历年典型项目业绩汇编',
-    materialType: '业绩资料',
-    fileFormat: 'PDF',
-    fileSize: 3200,
-    description: '可复用的电力能源行业业绩库',
-    uploader: '超级管理员',
-    uploadTime: '2026-05-11 10:00:00'
-  },
-  {
-    id: 14,
-    biddingId: null,
-    name: '核心技术人员证书库',
-    materialType: '人员资料',
-    fileFormat: 'PDF',
-    fileSize: 1500,
-    description: '可复用的人员职称与执业证书',
-    uploader: '超级管理员',
-    uploadTime: '2026-05-11 11:00:00'
-  },
-  {
-    id: 15,
-    biddingId: 21,
-    name: '核安全信息系统资质文件',
-    materialType: '企业资信',
-    fileFormat: 'PDF',
-    fileSize: 980,
-    description: '含核安全相关许可证明',
-    uploader: '张伟',
-    uploadTime: '2026-07-02 10:00:00'
-  },
-  {
-    id: 16,
-    biddingId: 21,
-    name: '辐射监测项目技术响应',
-    materialType: '技术资料',
-    fileFormat: 'Word',
-    fileSize: 1620,
-    description: '辐射数据采集技术方案',
-    uploader: '张伟',
-    uploadTime: '2026-07-03 14:00:00'
-  },
-  {
-    id: 17,
-    biddingId: 25,
-    name: '营销稽查项目实施人员表',
-    materialType: '人员资料',
-    fileFormat: 'Word',
-    fileSize: 380,
-    description: '实施团队人员配置',
-    uploader: '李娜',
-    uploadTime: '2026-06-28 09:00:00'
-  }
-]
-
-mockMaterials.push(
-  ...Array.from({ length: 13 }, (_, index) => ({
-    ...mockMaterials[index % 12],
-    id: index + 18,
-    biddingId: (index % 17) + 33,
-    name: `${['企业资质', '技术方案', '项目业绩', '团队证书'][index % 4]}补充材料${index + 1}`,
-    materialType: ['企业资信', '技术资料', '业绩资料', '人员资料'][index % 4],
-    uploader: ['超级管理员', '张伟', '李娜'][index % 3],
-    uploadTime: `2026-07-${String((index % 10) + 1).padStart(2, '0')} 14:00:00`
-  }))
-)
-
-let nextMaterialId = 31
+// 标书材料已迁出至独立知识库模块（src/mock/biddingMaterial.ts）
 
 // 竞对信息数据
 const mockCompetitors = [
@@ -1659,7 +1497,6 @@ function paginate(list, page = 1, pageSize = 20) {
 export function getBiddingListMock(params = {}) {
   const {
     name,
-    customerName,
     bidUnit,
     ownerName,
     status,
@@ -1671,7 +1508,6 @@ export function getBiddingListMock(params = {}) {
   } = params || {}
   let list = mockBiddings.filter((b) => !b.merged)
   if (name) list = list.filter((b) => b.name.includes(name))
-  if (customerName) list = list.filter((b) => b.customerName.includes(customerName))
   if (bidUnit) list = list.filter((b) => b.bidUnit.includes(bidUnit))
   if (ownerName) list = list.filter((b) => b.ownerName.includes(ownerName))
   if (status) list = list.filter((b) => b.status === status)
@@ -1696,31 +1532,30 @@ export function addBiddingMock(data) {
   const newBidding = {
     id: nextBiddingId++,
     opportunityId: fromOpportunity ? data.opportunityId : null,
-    customerId: data.customerId ?? null,
-    customerName: data.customerName || '',
     name: data.name || '',
     bidUnit: data.bidUnit || '',
     createType: fromOpportunity ? '商机转化' : '独立新建',
     budget: data.budget ?? null,
     bidDeadline: data.bidDeadline || '',
     openTime: data.openTime || null,
-    status: '待立项',
+    status: '待审核',
     merged: false,
     winAmount: null,
     winRank: null,
     score: null,
     resultRemark: '',
     announcementId: data.announcementId ?? null,
-    customerCategory: data.customerCategory || '',
     projectType: data.projectType || '其他',
     region: data.region || '',
     announceTime: data.announceTime || null,
     marketOwner: data.marketOwner || '',
     failReason: '',
     contractId: data.contractId ?? null,
-    description: data.description || '',
-    ownerId: 1,
-    ownerName: '超级管理员',
+    industryLine: data.industryLine || '',
+    announcementInfo: data.announcementInfo || '',
+    // 投标负责人优先用表单提交值，未选时兜底为超级管理员
+    ownerId: data.ownerId ?? 1,
+    ownerName: data.ownerName || '超级管理员',
     createTime: new Date().toLocaleString('zh-CN'),
     updateTime: new Date().toLocaleString('zh-CN')
   }
@@ -1779,39 +1614,6 @@ export function deleteBiddingMock(id) {
   return true
 }
 
-/** 项目合并 */
-export function mergeBiddingsMock(mainId, mergeIds = []) {
-  const main = mockBiddings.find((b) => b.id === mainId)
-  if (!main) throw new Error('主项目不存在')
-  let count = 0
-  mergeIds.forEach((id) => {
-    const target = mockBiddings.find((b) => b.id === id)
-    if (target && target.id !== mainId) {
-      target.merged = true
-      count++
-      // 记录被合并项目的合并操作日志
-      recordAudit({
-        entityType: 'bidding',
-        entityId: target.id,
-        entityName: target.name,
-        action: 'action',
-        summary: `合并至主项目「${main.name}」`
-      })
-    }
-  })
-  // 记录主项目的合并操作日志
-  if (count) {
-    recordAudit({
-      entityType: 'bidding',
-      entityId: main.id,
-      entityName: main.name,
-      action: 'action',
-      summary: `合并了 ${count} 个招投标项目`
-    })
-  }
-  return { count }
-}
-
 // ==================== 招标文件 Mock 函数 ====================
 
 /** 招标文件列表 */
@@ -1856,16 +1658,8 @@ export function uploadDocumentMock(data) {
   }
 }
 
-// ==================== 标书材料 Mock 函数 ====================
-
-// 注册标书材料审计字段中文名（材料库按材料维度查看操作日志）
-registerEntityFields('biddingMaterial', {
-  name: '材料名称',
-  materialType: '材料类型',
-  fileFormat: '文件格式',
-  fileSize: '文件大小(KB)',
-  description: '材料说明'
-})
+// ==================== 竞对 Mock 字段注册 ====================
+// 注：标书材料审计字段注册已迁至 src/mock/biddingMaterial.ts
 
 // 注册竞对信息审计字段中文名（竞对增删按所属招投标项目聚合，entityId=biddingId）
 registerEntityFields('biddingCompetitor', {
@@ -1877,108 +1671,7 @@ registerEntityFields('biddingCompetitor', {
   remark: '备注'
 })
 
-/** 标书材料列表 */
-export function getMaterialListMock(params = {}) {
-  const { materialType, name, biddingId, page = 1, pageSize = 20 } = params || {}
-  let list = [...mockMaterials]
-  if (materialType) list = list.filter((m) => m.materialType === materialType)
-  if (name) list = list.filter((m) => m.name.includes(name))
-  if (biddingId) list = list.filter((m) => m.biddingId === Number(biddingId))
-  return paginate(list, page, pageSize)
-}
-
-/** 上传标书材料 */
-export function uploadMaterialMock(data) {
-  const newMaterial = {
-    id: nextMaterialId++,
-    biddingId: data.biddingId ?? null,
-    name: data.name || '',
-    materialType: data.materialType || '企业资信',
-    fileFormat: data.fileFormat || 'PDF',
-    fileSize: data.fileSize ?? 0,
-    description: data.description || '',
-    uploader: '超级管理员',
-    uploadTime: new Date().toLocaleString('zh-CN')
-  }
-  mockMaterials.unshift(newMaterial)
-  // 材料维度操作日志：供材料库按材料查看
-  recordAudit({
-    entityType: 'biddingMaterial',
-    entityId: newMaterial.id,
-    entityName: newMaterial.name,
-    action: 'create',
-    summary: `上传标书材料「${newMaterial.name}」`
-  })
-  // 关联到招投标项目时，同时记录到项目操作日志
-  if (newMaterial.biddingId) {
-    const matBidding = mockBiddings.find((b) => b.id === newMaterial.biddingId)
-    recordAudit({
-      entityType: 'bidding',
-      entityId: newMaterial.biddingId,
-      entityName: matBidding?.name || '',
-      action: 'action',
-      summary: `上传标书材料「${newMaterial.name}」`
-    })
-  }
-  return newMaterial
-}
-
-/** 删除标书材料 */
-export function deleteMaterialMock(id) {
-  const index = mockMaterials.findIndex((m) => m.id === id)
-  if (index === -1) throw new Error('材料不存在')
-  const removed = mockMaterials[index]
-  mockMaterials.splice(index, 1)
-  // 材料维度操作日志
-  recordAudit({
-    entityType: 'biddingMaterial',
-    entityId: removed.id,
-    entityName: removed.name,
-    action: 'delete',
-    summary: `删除标书材料「${removed.name}」`
-  })
-  // 关联到招投标项目时，同时记录到项目操作日志
-  if (removed.biddingId) {
-    const matBidding = mockBiddings.find((b) => b.id === removed.biddingId)
-    recordAudit({
-      entityType: 'bidding',
-      entityId: removed.biddingId,
-      entityName: matBidding?.name || '',
-      action: 'action',
-      summary: `删除标书材料「${removed.name}」`
-    })
-  }
-  return true
-}
-
-/** 复用历史材料到目标项目 */
-export function reuseMaterialsMock(biddingId, ids = []) {
-  let count = 0
-  ids.forEach((id) => {
-    const src = mockMaterials.find((m) => m.id === id)
-    if (src) {
-      mockMaterials.unshift({
-        ...src,
-        id: nextMaterialId++,
-        biddingId,
-        uploadTime: new Date().toLocaleString('zh-CN')
-      })
-      count++
-    }
-  })
-  // 记录材料复用操作日志（挂到目标招投标项目）
-  if (count) {
-    const targetBidding = mockBiddings.find((b) => b.id === biddingId)
-    recordAudit({
-      entityType: 'bidding',
-      entityId: biddingId,
-      entityName: targetBidding?.name || '',
-      action: 'action',
-      summary: `复用 ${count} 份历史标书材料`
-    })
-  }
-  return { count }
-}
+// 注：标书材料的列表/上传/删除/复用 Mock 已迁至 src/mock/biddingMaterial.ts（知识库式重构）
 
 // ==================== 投标结果 / 竞对 Mock 函数 ====================
 
@@ -1986,8 +1679,9 @@ export function reuseMaterialsMock(biddingId, ids = []) {
 export function registerResultMock(id, data) {
   const bidding = mockBiddings.find((b) => b.id === id)
   if (!bidding) throw new Error('招投标项目不存在')
-  // 结果码 → 状态：1中标→已中标、2未中标→已流标、3待定→已投标、4废标→已废标
-  const resultStatusMap = { 1: '已中标', 2: '已流标', 3: '已投标', 4: '已废标' }
+  // 结果码 → 状态：1中标→已中标、2未中标→未中标、3流标→已流标、4废标→已废标
+  // （与 ResultForm.statusToResultCode 及 deriveStatus 口径一致，避免结果被错误分类）
+  const resultStatusMap = { 1: '已中标', 2: '未中标', 3: '已流标', 4: '已废标' }
   const newStatus = resultStatusMap[data.result] || bidding.status
   const isWin = data.result === 1
   bidding.status = newStatus
@@ -2007,6 +1701,8 @@ export function registerResultMock(id, data) {
   const prev = bidding.openResult || {}
   bidding.openResult = {
     openTime: data.openTime ?? bidding.openTime ?? null,
+    projectStartTime: data.projectStartTime ?? prev.projectStartTime ?? null,
+    projectEndTime: data.projectEndTime ?? prev.projectEndTime ?? null,
     openPlace: data.openPlace ?? prev.openPlace ?? '',
     participants: data.participants ?? prev.participants ?? '',
     ourQuote: data.ourQuote ?? prev.ourQuote ?? null,
@@ -2030,7 +1726,7 @@ export function registerResultMock(id, data) {
     else revertOpportunityWonMock(bidding.opportunityId)
   }
   // 记录投标结果登记操作日志
-  const resultText = { 1: '中标', 2: '未中标', 3: '待定', 4: '废标' }[data.result] || '未知'
+  const resultText = { 1: '中标', 2: '未中标', 3: '流标', 4: '废标' }[data.result] || '未知'
   recordAudit({
     entityType: 'biddingResult',
     entityId: id,
@@ -2061,7 +1757,61 @@ export function submitAttributionMock(id, data) {
     action: 'action',
     summary: '提交未中标归因，项目结束'
   })
+  // 项目结束（终态）→ 自动生成投标未中标跟进线索（由 lossClueGenerated 标记保证幂等，重复提交不再生成）
+  generateClueFromBiddingMock(bidding)
   return true
+}
+
+/** 计算目标日期距今天数（负数=已过），日期非法返回 null（与合同到期口径一致） */
+function daysUntil(dateStr) {
+  if (!dateStr) return null
+  const target = new Date(dateStr)
+  if (Number.isNaN(target.getTime())) return null
+  const today = new Date()
+  target.setHours(0, 0, 0, 0)
+  today.setHours(0, 0, 0, 0)
+  return Math.round((target.getTime() - today.getTime()) / 86400000)
+}
+
+/**
+ * 招投标未中标 → 生成跟进线索（走字段转换引擎）
+ * 招投标只有 bidUnit 文本、无 customerId，地区靠 region 字段拆分（不跨实体关联）。
+ * 生成门槛：读「未中标线索生成规则」，未启用则不生成；仅当项目结束时间进入
+ *   「结束前 endDays 天窗口」（含已结束，daysUntil<=endDays）才生成，无结束时间不生成。
+ * @param {Object} bidding 招投标项目记录
+ */
+function generateClueFromBiddingMock(bidding) {
+  // 幂等去重：已生成过未中标线索的项目不再重复生成（归因可经「编辑归因」重复提交）
+  if (bidding.lossClueGenerated) return
+  // 生成门槛：规则未启用 → 不生成
+  const rule = getBiddingLossClueRuleMock()
+  if (!rule.enabled) return
+  // 项目结束时间缺失或未进入「结束前 N 天」窗口 → 不生成
+  const days = daysUntil(bidding.openResult?.projectEndTime)
+  if (days == null || days > rule.endDays) return
+  const config = getEnabledConversionMock('bidding', 'bidFail', 'clue')
+  // 未配置启用规则则跳过，不阻断归因流程
+  if (!config) return
+  // 招投标无跨实体关联需求，ctx 传空对象
+  const { result, hasEmptyRequired } = runConversion(config, bidding, {})
+  // 空值策略 skip：存在必填空值则静默跳过，不生成线索也不阻断归因流程
+  if (config.emptyStrategy === 'skip' && hasEmptyRequired) return
+  const clue = addSystemClueMock(result, {
+    source: '投标未中标',
+    sourceType: 4,
+    sourceTypeText: '投标未中标',
+    sourceRefId: bidding.id,
+    sourceRefName: bidding.name
+  })
+  // 置位去重标记，后续重复提交归因不再生成
+  bidding.lossClueGenerated = true
+  recordAudit({
+    entityType: 'biddingResult',
+    entityId: bidding.id,
+    entityName: bidding.name,
+    action: 'action',
+    summary: `投标未中标生成跟进线索「${clue.customerName}」`
+  })
 }
 
 /** 竞对列表 */
@@ -2127,303 +1877,4 @@ export function saveReviewMock(id, data) {
     summary: '保存项目复盘记录'
   })
   return true
-}
-
-// ==================== 投标文件 Mock 数据与函数 ====================
-// reviewStatus：草稿/待审核/已通过/已驳回；fileType：技术标/商务标/资格标/完整投标文件
-
-const mockBidFiles = [
-  {
-    id: 1,
-    biddingId: 1,
-    fileType: '技术标',
-    fileName: '国网江苏智能巡检-技术标-V1.pdf',
-    fileSize: 3200,
-    version: 1,
-    remark: '初版技术方案',
-    reviewStatus: '已驳回',
-    reviewComment: '第三章系统架构描述不完整，请补充部署拓扑图。',
-    reviewer: '超级管理员',
-    reviewTime: '2026-06-19 10:00:00',
-    uploader: '张伟',
-    uploadTime: '2026-06-18 09:00:00'
-  },
-  {
-    id: 2,
-    biddingId: 1,
-    fileType: '技术标',
-    fileName: '国网江苏智能巡检-技术标-V2.pdf',
-    fileSize: 3560,
-    version: 2,
-    remark: '补充部署拓扑图后重新提交',
-    reviewStatus: '待审核',
-    reviewComment: '',
-    reviewer: '',
-    reviewTime: '',
-    uploader: '张伟',
-    uploadTime: '2026-06-21 14:00:00'
-  },
-  {
-    id: 3,
-    biddingId: 1,
-    fileType: '商务标',
-    fileName: '国网江苏智能巡检-商务标-V1.pdf',
-    fileSize: 1800,
-    version: 1,
-    remark: '商务响应及报价',
-    reviewStatus: '已通过',
-    reviewComment: '报价与商务响应完整，通过。',
-    reviewer: '超级管理员',
-    reviewTime: '2026-06-22 11:00:00',
-    uploader: '超级管理员',
-    uploadTime: '2026-06-20 16:00:00'
-  },
-  {
-    id: 4,
-    biddingId: 5,
-    fileType: '完整投标文件',
-    fileName: '省人民医院智慧病房-投标文件-V1.pdf',
-    fileSize: 5200,
-    version: 1,
-    remark: '合并版完整投标文件',
-    reviewStatus: '草稿',
-    reviewComment: '',
-    reviewer: '',
-    reviewTime: '',
-    uploader: '李娜',
-    uploadTime: '2026-07-05 10:00:00'
-  }
-]
-let nextBidFileId = 100
-
-// 投标文件操作日志（全留存）
-const mockBidFileLogs = [
-  {
-    id: 1,
-    biddingId: 1,
-    action: '上传',
-    fileName: '国网江苏智能巡检-技术标-V1.pdf',
-    version: 1,
-    detail: '上传技术标 V1',
-    operator: '张伟',
-    createTime: '2026-06-18 09:00:00'
-  },
-  {
-    id: 2,
-    biddingId: 1,
-    action: '送审',
-    fileName: '国网江苏智能巡检-技术标-V1.pdf',
-    version: 1,
-    detail: '提交技术标 V1 审核',
-    operator: '张伟',
-    createTime: '2026-06-18 09:30:00'
-  },
-  {
-    id: 3,
-    biddingId: 1,
-    action: '审核驳回',
-    fileName: '国网江苏智能巡检-技术标-V1.pdf',
-    version: 1,
-    detail: '驳回：第三章系统架构描述不完整，请补充部署拓扑图。',
-    operator: '超级管理员',
-    createTime: '2026-06-19 10:00:00'
-  },
-  {
-    id: 4,
-    biddingId: 1,
-    action: '上传',
-    fileName: '国网江苏智能巡检-技术标-V2.pdf',
-    version: 2,
-    detail: '上传技术标 V2',
-    operator: '张伟',
-    createTime: '2026-06-21 14:00:00'
-  },
-  {
-    id: 5,
-    biddingId: 1,
-    action: '送审',
-    fileName: '国网江苏智能巡检-技术标-V2.pdf',
-    version: 2,
-    detail: '提交技术标 V2 审核',
-    operator: '张伟',
-    createTime: '2026-06-21 14:10:00'
-  },
-  {
-    id: 6,
-    biddingId: 1,
-    action: '上传',
-    fileName: '国网江苏智能巡检-商务标-V1.pdf',
-    version: 1,
-    detail: '上传商务标 V1',
-    operator: '超级管理员',
-    createTime: '2026-06-20 16:00:00'
-  },
-  {
-    id: 7,
-    biddingId: 1,
-    action: '审核通过',
-    fileName: '国网江苏智能巡检-商务标-V1.pdf',
-    version: 1,
-    detail: '通过：报价与商务响应完整，通过。',
-    operator: '超级管理员',
-    createTime: '2026-06-22 11:00:00'
-  }
-]
-let nextBidFileLogId = 100
-
-/** 投标文件版本列表（含全部历史版本，按上传时间倒序） */
-export function getBidFileListMock(biddingId) {
-  return mockBidFiles
-    .filter((f) => f.biddingId === biddingId)
-    .sort((a, b) => b.uploadTime.localeCompare(a.uploadTime))
-}
-
-/** 计算同一项目同一文件类型的下一个版本号 */
-function nextBidFileVersion(biddingId, fileType) {
-  const sameType = mockBidFiles.filter((f) => f.biddingId === biddingId && f.fileType === fileType)
-  return sameType.length ? Math.max(...sameType.map((f) => f.version)) + 1 : 1
-}
-
-/** 记录一条投标文件操作日志 */
-function addBidFileLog(biddingId, action, fileName, version, detail, operator) {
-  mockBidFileLogs.unshift({
-    id: nextBidFileLogId++,
-    biddingId,
-    action,
-    fileName,
-    version,
-    detail,
-    operator,
-    createTime: new Date().toLocaleString('zh-CN')
-  })
-}
-
-/** 上传投标文件（生成递增版本，初始草稿态） */
-export function uploadBidFileMock(data) {
-  const bidding = mockBiddings.find((b) => b.id === data.biddingId)
-  const operator = '超级管理员'
-  const version = nextBidFileVersion(data.biddingId, data.fileType || '完整投标文件')
-  const newFile = {
-    id: nextBidFileId++,
-    biddingId: data.biddingId,
-    fileType: data.fileType || '完整投标文件',
-    fileName: data.fileName || '未命名投标文件.pdf',
-    fileSize: data.fileSize ?? 0,
-    version,
-    remark: data.remark || '',
-    reviewStatus: '草稿',
-    reviewComment: '',
-    reviewer: '',
-    reviewTime: '',
-    uploader: operator,
-    uploadTime: new Date().toLocaleString('zh-CN')
-  }
-  mockBidFiles.unshift(newFile)
-  addBidFileLog(
-    data.biddingId,
-    '上传',
-    newFile.fileName,
-    version,
-    `上传${newFile.fileType} V${version}`,
-    operator
-  )
-  // 记录投标文件上传操作日志（挂到所属招投标项目）
-  recordAudit({
-    entityType: 'bidding',
-    entityId: data.biddingId,
-    entityName: bidding?.name || '',
-    action: 'action',
-    summary: `上传${newFile.fileType} V${version}「${newFile.fileName}」`
-  })
-  return newFile
-}
-
-/** 送审（草稿 → 待审核，生成审核待办） */
-export function submitBidFileMock(id) {
-  const file = mockBidFiles.find((f) => f.id === id)
-  if (!file) throw new Error('投标文件不存在')
-  if (file.reviewStatus !== '草稿' && file.reviewStatus !== '已驳回') {
-    throw new Error('仅草稿或已驳回的文件可送审')
-  }
-  file.reviewStatus = '待审核'
-  const bidding = mockBiddings.find((b) => b.id === file.biddingId)
-  addBidFileLog(
-    file.biddingId,
-    '送审',
-    file.fileName,
-    file.version,
-    `提交${file.fileType} V${file.version} 审核`,
-    file.uploader
-  )
-  // 记录投标文件送审操作日志（挂到所属招投标项目）
-  recordAudit({
-    entityType: 'bidding',
-    entityId: file.biddingId,
-    entityName: bidding?.name || '',
-    action: 'action',
-    summary: `送审${file.fileType} V${file.version}`
-  })
-  // 生成审核待办给项目负责人
-  addReminderMock({
-    type: '投标文件审核',
-    content: `「${bidding?.name || '招投标项目'}」${file.fileType} V${file.version} 待审核`,
-    project: bidding?.name || '',
-    deadline: bidding?.bidDeadline || new Date().toLocaleString('zh-CN'),
-    assigner: file.uploader,
-    assigneeId: bidding?.ownerId ?? null,
-    assigneeName: bidding?.ownerName || '',
-    priority: 'medium',
-    path: '/bidding/list'
-  })
-  return true
-}
-
-/** 审核（通过/驳回，驳回需填写意见） */
-export function reviewBidFileMock(id, data) {
-  const file = mockBidFiles.find((f) => f.id === id)
-  if (!file) throw new Error('投标文件不存在')
-  if (file.reviewStatus !== '待审核') throw new Error('仅待审核的文件可审核')
-  const pass = !!data.pass
-  const comment = (data.comment || '').trim()
-  if (!pass && !comment) throw new Error('驳回时必须填写审核意见')
-  const operator = '超级管理员'
-  file.reviewStatus = pass ? '已通过' : '已驳回'
-  file.reviewComment = comment
-  file.reviewer = operator
-  file.reviewTime = new Date().toLocaleString('zh-CN')
-  // 关闭该版本对应的「投标文件审核」待办，避免已处理事项残留
-  // 匹配带尾随空格的版本串（V1 待审核），避免 V1 误匹配 V10
-  const bidding = mockBiddings.find((b) => b.id === file.biddingId)
-  resolveRemindersMock(
-    (r) =>
-      r.type === '投标文件审核' &&
-      r.project === (bidding?.name || '') &&
-      r.content.includes(`${file.fileType} V${file.version} `)
-  )
-  addBidFileLog(
-    file.biddingId,
-    pass ? '审核通过' : '审核驳回',
-    file.fileName,
-    file.version,
-    `${pass ? '通过' : '驳回'}${comment ? '：' + comment : ''}`,
-    operator
-  )
-  // 记录投标文件审核操作日志（挂到所属招投标项目）
-  recordAudit({
-    entityType: 'bidding',
-    entityId: file.biddingId,
-    entityName: bidding?.name || '',
-    action: 'action',
-    summary: `${pass ? '审核通过' : '审核驳回'}${file.fileType} V${file.version}${
-      comment ? '：' + comment : ''
-    }`
-  })
-  return true
-}
-
-/** 投标文件操作日志（全留存，按时间倒序） */
-export function getBidFileLogsMock(biddingId) {
-  return mockBidFileLogs
-    .filter((l) => l.biddingId === biddingId)
-    .sort((a, b) => b.createTime.localeCompare(a.createTime))
 }

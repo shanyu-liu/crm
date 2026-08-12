@@ -30,6 +30,10 @@
 
         <div v-if="selectedCustomer" class="customer-meta">
           <div class="meta-item">
+            <span class="meta-label">客户ID</span>
+            <strong class="meta-value">{{ selectedCustomer.id }}</strong>
+          </div>
+          <div class="meta-item">
             <span class="meta-label">客户等级</span>
             <ElTag
               :type="gradeTagMap[selectedCustomer.customerGrade]?.tagType || 'info'"
@@ -44,6 +48,14 @@
             <strong class="meta-value">
               {{ selectedCustomer.ownerName || '暂未分配负责人' }}
             </strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">创建时间</span>
+            <strong class="meta-value">{{ selectedCustomer.createTime || '-' }}</strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">更新时间</span>
+            <strong class="meta-value">{{ selectedCustomer.updateTime || '-' }}</strong>
           </div>
         </div>
       </div>
@@ -96,7 +108,11 @@
                     {{ statusTagMap[data.customerStatus]?.label || '未知' }}
                   </ElTag>
                 </div>
-                <span class="node-owner"> 负责人：{{ data.ownerName || '暂未分配负责人' }} </span>
+                <span class="node-owner">
+                  <span class="node-id">ID：{{ data.id }}</span>
+                  <span class="node-divider">|</span>
+                  负责人：{{ data.ownerName || '暂未分配负责人' }}
+                </span>
               </div>
             </template>
           </ElTree>
@@ -181,10 +197,8 @@
   type TagType = 'info' | 'primary' | 'success' | 'danger'
 
   const statusTagMap: Record<number, { label: string; type: TagType }> = {
-    1: { label: '潜在', type: 'info' },
-    2: { label: '意向', type: 'primary' },
-    3: { label: '成交', type: 'success' },
-    4: { label: '流失', type: 'danger' }
+    1: { label: '潜在客户', type: 'info' },
+    2: { label: '合作客户', type: 'success' }
   }
 
   const customerTree = ref<Customer[]>([])
@@ -474,6 +488,11 @@
       color: var(--el-text-color-secondary);
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .node-divider {
+      margin: 0 6px;
+      color: var(--el-border-color);
     }
 
     .statistic-grid {

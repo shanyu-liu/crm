@@ -18,6 +18,21 @@
             <ElOption v-for="s in STATUS_OPTIONS" :key="s" :label="s" :value="s" />
           </ElSelect>
         </ElFormItem>
+        <ElFormItem label="起拟方式">
+          <ElSelect v-model="filterForm.draftMode" placeholder="请选择" clearable>
+            <ElOption
+              v-for="opt in DRAFT_MODE_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="签订状态">
+          <ElSelect v-model="filterForm.signStatus" placeholder="请选择" clearable>
+            <ElOption v-for="s in SIGN_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
+          </ElSelect>
+        </ElFormItem>
         <ElFormItem>
           <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
           <ElButton @click="handleReset">重置</ElButton>
@@ -28,168 +43,64 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <div class="header-left">
-          <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同</ElButton>
-        </div>
+        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
+        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同</ElButton>
         <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <!-- 配置驱动列表：列/顺序/表头/列宽均来自「合同列表-列表列」编排，实时同步 -->
+        <DynamicTable
+          menu="contract"
+          sub-page="contract_list"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
+          :hidden-codes="hiddenCodes"
+          :action-width="240"
           height="100%"
-          style="width: 100%"
           empty-text="暂无合同数据"
         >
-          <ElTableColumn
-            v-if="isVisible('code')"
-            prop="code"
-            label="合同编号"
-            width="140"
-            show-overflow-tooltip
-          />
-          <ElTableColumn prop="name" label="合同名称" min-width="220" show-overflow-tooltip>
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleViewDetail(row as Contract)">{{
-                row.name
-              }}</ElButton>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('contractType')"
-            prop="contractType"
-            label="合同类型"
-            width="110"
-            align="center"
-          >
-            <template #default="{ row }">{{ CONTRACT_TYPE_MAP[row.contractType] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('renewFlag')"
-            prop="renewFlag"
-            label="合同新续"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.renewFlag || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('customerName')"
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('amount')"
-            prop="amount"
-            label="合同金额(万元)"
-            width="130"
-            align="right"
-          >
-            <template #default="{ row }">{{ row.amount.toLocaleString() }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('grossProfit')"
-            prop="grossProfit"
-            label="预估毛利(万元)"
-            width="130"
-            align="right"
-          >
-            <template #default="{ row }">{{ row.grossProfit ?? '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('signDate')"
-            prop="signDate"
-            label="签订日期"
-            width="120"
-            align="center"
-          />
-          <ElTableColumn
-            v-if="isVisible('effectiveDate')"
-            prop="effectiveDate"
-            label="生效日期"
-            width="120"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.effectiveDate || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('expiryDate')"
-            prop="expiryDate"
-            label="到期日期"
-            width="120"
-            align="center"
-          />
-          <ElTableColumn
-            v-if="isVisible('renewMode')"
-            prop="renewMode"
-            label="续签方式"
-            width="110"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.renewMode || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('deliveryCategory')"
-            prop="deliveryCategory"
-            label="交付业务类别"
-            min-width="140"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.deliveryCategory || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('legalReview')"
-            prop="legalReview"
-            label="是否法务审核"
-            width="120"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.legalReview ? '是' : '否' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('archiveOriginal')"
-            prop="archiveOriginal"
-            label="是否原件归档"
-            width="120"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.archiveOriginal || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('status')"
-            prop="status"
-            label="合同状态"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">
-              <ElTag :type="statusTagMap[row.status]" size="small" disable-transitions>{{
-                row.status
-              }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn v-if="isVisible('ownerName')" prop="ownerName" label="负责人" width="110" />
-          <ElTableColumn
-            label="操作"
-            width="240"
-            align="center"
-            fixed="right"
-            :resizable="false"
-          >
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleViewDetail(row as Contract)"
-                >详情</ElButton
-              >
-              <ElButton link type="primary" @click="openHistory(row as Contract)">操作日志</ElButton>
-              <ElButton link type="danger" @click="handleDelete(row as Contract)">删除</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- name 列：可点跳合同详情（链接非配置可表达，走列插槽逃生舱） -->
+          <template #col:name="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Contract)">{{
+              row.name
+            }}</ElButton>
+          </template>
+          <!-- contractType 列：合同类型枚举映射为文案 -->
+          <template #col:contractType="{ row }">{{ CONTRACT_TYPE_MAP[row.contractType] || '-' }}</template>
+          <!-- draftMode 列：起拟方式带色标签（label 取 DRAFT_MODE_MAP、色取 draftModeTagMap） -->
+          <template #col:draftMode="{ row }">
+            <ElTag :type="draftModeTagMap[row.draftMode]" size="small" disable-transitions>{{
+              DRAFT_MODE_MAP[row.draftMode] || '-'
+            }}</ElTag>
+          </template>
+          <!-- signStatus 列：已签订=success 否则 warning -->
+          <template #col:signStatus="{ row }">
+            <ElTag
+              :type="row.signStatus === '已签订' ? 'success' : 'warning'"
+              size="small"
+              disable-transitions
+              >{{ row.signStatus || '-' }}</ElTag
+            >
+          </template>
+          <!-- legalReview 列：布尔转是/否 -->
+          <template #col:legalReview="{ row }">{{ row.legalReview ? '是' : '否' }}</template>
+          <!-- status 列：合同状态带色标签（label 取原值、色取 statusTagMap） -->
+          <template #col:status="{ row }">
+            <ElTag :type="statusTagMap[row.status]" size="small" disable-transitions>{{
+              row.status
+            }}</ElTag>
+          </template>
+          <!-- 尾部操作列：详情/操作日志/删除，不参与编排 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Contract)">详情</ElButton>
+            <ElButton link type="primary" @click="openHistory(row as Contract)">操作日志</ElButton>
+            <ElButton link type="danger" @click="handleDelete(row as Contract)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
 
       <div class="pagination-container">
@@ -219,60 +130,47 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Download } from '@element-plus/icons-vue'
   import { getContractList, deleteContract, type Contract } from '@/api/contract'
   import ContractDetail from './components/ContractDetail.vue'
   import ContractCreateDialog from './components/ContractCreateDialog.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import { useColumnSettings } from '@/composables/useColumnSettings'
+  import { CONTRACT_TYPE_MAP, useContractExport } from './exportConfig'
+  import {
+    STATUS_OPTIONS,
+    statusTagMap,
+    DRAFT_MODE_OPTIONS,
+    DRAFT_MODE_MAP,
+    draftModeTagMap,
+    SIGN_STATUS_OPTIONS,
+    CONTRACT_LIST_COLUMNS
+  } from './constants'
 
   defineOptions({ name: 'ContractList' })
 
-  const STATUS_OPTIONS = ['草稿', '审批中', '已生效', '已到期', '已终止']
-  const statusTagMap: Record<string, 'info' | 'warning' | 'success' | 'danger'> = {
-    草稿: 'info',
-    审批中: 'warning',
-    已生效: 'success',
-    已到期: 'info',
-    已终止: 'danger'
-  }
-  // 合同类型枚举（与详情保持一致）
-  const CONTRACT_TYPE_MAP: Record<number, string> = {
-    1: '框架合同',
-    2: '商务合同',
-    3: '战略合同',
-    4: '常规合同',
-    5: '子合同',
-    6: '备忘录',
-    7: '终止合同'
-  }
+  // 枚举选项、标签配色、列显示配置统一由 constants.ts 提供
+  const { checkList, reset: resetColumns } = useColumnSettings('contract-list', CONTRACT_LIST_COLUMNS)
 
-  // 列显示配置：重要字段默认显示，其余默认隐藏
-  const { checkList, isVisible, reset: resetColumns } = useColumnSettings('contract-list', [
-    { prop: 'code', label: '合同编号', defaultVisible: true },
-    { prop: 'contractType', label: '合同类型', defaultVisible: false },
-    { prop: 'renewFlag', label: '合同新续', defaultVisible: false },
-    { prop: 'customerName', label: '客户名称', defaultVisible: true },
-    { prop: 'amount', label: '合同金额(万元)', defaultVisible: true },
-    { prop: 'grossProfit', label: '预估毛利(万元)', defaultVisible: false },
-    { prop: 'signDate', label: '签订日期', defaultVisible: true },
-    { prop: 'effectiveDate', label: '生效日期', defaultVisible: false },
-    { prop: 'expiryDate', label: '到期日期', defaultVisible: true },
-    { prop: 'renewMode', label: '续签方式', defaultVisible: false },
-    { prop: 'deliveryCategory', label: '交付业务类别', defaultVisible: false },
-    { prop: 'legalReview', label: '是否法务审核', defaultVisible: false },
-    { prop: 'archiveOriginal', label: '是否原件归档', defaultVisible: false },
-    { prop: 'status', label: '合同状态', defaultVisible: true },
-    { prop: 'ownerName', label: '负责人', defaultVisible: true }
-  ])
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   const loading = ref(false)
   const tableData = ref<Contract[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({ code: '', name: '', customerName: '', status: '' })
+  const filterForm = reactive({
+    code: '',
+    name: '',
+    customerName: '',
+    status: '',
+    draftMode: '',
+    signStatus: ''
+  })
 
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
@@ -289,6 +187,8 @@
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
         status: filterForm.status || undefined,
+        draftMode: filterForm.draftMode || undefined,
+        signStatus: filterForm.signStatus || undefined,
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -307,9 +207,20 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { code: '', name: '', customerName: '', status: '' })
+    Object.assign(filterForm, {
+      code: '',
+      name: '',
+      customerName: '',
+      status: '',
+      draftMode: '',
+      signStatus: ''
+    })
     handleSearch()
   }
+
+  // 导出：主体列跟随「合同详情/基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
+  // 一对多明细（收款计划/发票/审批历史）各成一个 Sheet，通过合同ID+名称关联主表
+  const { exporting, progressText, handleExport, loadExportColumns } = useContractExport(filterForm)
 
   // 新增合同：本页面弹出起拟弹窗，不跳转独立页面
   function handleAdd() {
@@ -340,7 +251,22 @@
     }
   }
 
-  onMounted(fetchList)
+  const route = useRoute()
+  const router = useRouter()
+
+  onMounted(() => {
+    fetchList()
+    // 拉取配置驱动的导出主体列（跟随基本信息编排）
+    loadExportColumns()
+    // 支持从线索详情等外部页面携带 detailId 跳转，自动打开对应合同详情
+    const detailId = Number(route.query.detailId)
+    if (detailId) {
+      currentId.value = detailId
+      detailVisible.value = true
+      // 消费后清除 query，避免刷新页面重复弹出详情
+      router.replace({ query: {} })
+    }
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -385,13 +311,9 @@
         flex-shrink: 0;
         margin-bottom: 16px;
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: center;
-
-        .header-left {
-          display: flex;
-          gap: 12px;
-        }
+        gap: 12px;
       }
 
       .table-container {

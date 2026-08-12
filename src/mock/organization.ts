@@ -812,6 +812,15 @@ export function getUserDetailMock(id) {
   return user
 }
 
+/**
+ * 按用户 ID 取用户姓名（供商机自动分配等场景把人员 ID 映射为展示名）
+ * 找不到时返回空串，由调用方兜底
+ */
+export function getUserNameByIdMock(id) {
+  const user = mockUsers.find((u) => u.id === Number(id))
+  return user ? user.name : ''
+}
+
 /** 新增用户 */
 export function addUserMock(data) {
   const dept = findDepartmentById(data.departmentId)

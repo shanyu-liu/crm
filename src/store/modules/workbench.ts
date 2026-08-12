@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { WidgetType, WorkbenchLayoutItem } from '@/types/workbench-widget'
+import type { WidgetConfig, WidgetType, WorkbenchLayoutItem } from '@/types/workbench-widget'
 import {
   getDefaultLayout,
   validateLayout,
@@ -50,15 +50,21 @@ export const useWorkbenchStore = defineStore(
       draftLayout.value = next
     }
 
-    /** 向草稿添加一个挂件 */
+    /** 向草稿添加一个挂件（允许同类多实例，自动生成唯一实例 ID） */
     function addWidget(type: WidgetType) {
-      if (draftLayout.value.some((item) => item.i === type)) return
       draftLayout.value = [...draftLayout.value, buildWidgetInstance(type, draftLayout.value)]
     }
 
-    /** 从草稿移除一个挂件 */
-    function removeWidget(type: WidgetType) {
-      draftLayout.value = draftLayout.value.filter((item) => item.i !== type)
+    /** 从草稿移除指定实例（按实例 ID） */
+    function removeWidget(instanceId: string) {
+      draftLayout.value = draftLayout.value.filter((item) => item.i !== instanceId)
+    }
+
+    /** 更新草稿中某个挂件实例的配置（按实例 ID） */
+    function updateWidgetConfig(instanceId: string, config: WidgetConfig) {
+      draftLayout.value = draftLayout.value.map((item) =>
+        item.i === instanceId ? { ...item, config: { ...config } } : item
+      )
     }
 
     /** 持久化恢复后校验：过滤非法类型、坐标兜底，损坏时回退默认 */
@@ -77,6 +83,7 @@ export const useWorkbenchStore = defineStore(
       updateDraftLayout,
       addWidget,
       removeWidget,
+      updateWidgetConfig,
       normalizeSavedLayout
     }
   },

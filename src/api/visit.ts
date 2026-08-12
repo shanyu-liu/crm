@@ -7,11 +7,24 @@ export interface VisitAttachment {
   size: number
 }
 
+/** 待办任务状态：pending 待反馈 / done 已反馈完成 */
+export type VisitTodoStatus = 'pending' | 'done'
+
 /** TO DO 清单待办任务 */
 export interface VisitTodo {
+  /** 待办唯一标识（落库时由后端生成，用于关联工作台待办） */
+  id?: number
   content: string
   assignee: string
   dueDate: string
+  /** 处理状态 */
+  status?: VisitTodoStatus
+  /** 反馈结果（自定义填写文本） */
+  feedback?: string
+  /** 反馈附件清单 */
+  feedbackAttachments?: VisitAttachment[]
+  /** 反馈时间 */
+  feedbackTime?: string
 }
 
 /** 客户拜访数据结构（字段对照客户拜访管理清单） */
@@ -97,4 +110,25 @@ export function updateVisit(data: Partial<Visit> & { id: number }) {
  */
 export function deleteVisit(id: number) {
   return request.del({ url: `/admin/crm/visit/delete/${id}` })
+}
+
+/** 待办反馈提交参数 */
+export interface VisitTodoFeedbackParams {
+  /** 拜访记录 ID */
+  visitId: number
+  /** 待办任务 ID */
+  todoId: number
+  /** 反馈结果文本 */
+  feedback: string
+  /** 反馈附件 */
+  feedbackAttachments?: VisitAttachment[]
+}
+
+/**
+ * 提交拜访待办的反馈结果（拜访详情/工作台待办均调用此接口）
+ * 提交后自动将待办标记为已反馈，并关闭对应的工作台待办提醒
+ * POST /admin/crm/visit/todo/feedback
+ */
+export function submitVisitTodoFeedback(data: VisitTodoFeedbackParams) {
+  return request.post({ url: '/admin/crm/visit/todo/feedback', data })
 }

@@ -28,7 +28,6 @@ export interface WidgetDef {
 export const WIDGET_CATEGORY_LABELS: Record<WidgetCategory, string> = {
   todo: '待办',
   schedule: '日程',
-  data: '数据',
   shortcut: '快捷'
 }
 
@@ -49,30 +48,6 @@ export const WIDGET_REGISTRY: Record<WidgetType, WidgetDef> = {
     category: 'schedule',
     component: defineAsyncComponent(() => import('./CalendarWidget.vue')),
     size: WIDGET_SIZE_META.calendar
-  },
-  stats: {
-    key: 'stats',
-    name: '数据概览',
-    icon: 'DataLine',
-    category: 'data',
-    component: defineAsyncComponent(() => import('./StatsWidget.vue')),
-    size: WIDGET_SIZE_META.stats
-  },
-  quickActions: {
-    key: 'quickActions',
-    name: '快捷入口',
-    icon: 'Grid',
-    category: 'shortcut',
-    component: defineAsyncComponent(() => import('./QuickActionsWidget.vue')),
-    size: WIDGET_SIZE_META.quickActions
-  },
-  announcement: {
-    key: 'announcement',
-    name: '系统公告',
-    icon: 'ChatDotRound',
-    category: 'shortcut',
-    component: defineAsyncComponent(() => import('./AnnouncementWidget.vue')),
-    size: WIDGET_SIZE_META.announcement
   },
   recentVisit: {
     key: 'recentVisit',

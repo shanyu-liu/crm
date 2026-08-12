@@ -1,8 +1,10 @@
 /**
- * 合同交付信息表单 Schema
- * 依据 SRS 3.5「合同起拟-无合同起拟」交付信息字段清单：
- * - 支撑型/自营型、紧密型两类字段各不相同，随交付业务类别取值动态切换
- * - 条件必填统一用 requiredWhen 表达（驻点服务=需要、是否同意垫资=是、税金收取标准=其他）
+ * 合同交付信息 Schema
+ * 依据 SRS 3.5「合同起拟-无合同报备」交付信息字段清单，分支撑型/自营型、紧密型两类。
+ *
+ * 说明：录入表单（DeliveryInfoForm）已改为配置驱动，字段由「页面字段编排」维护
+ * （contract/contract_draft/delivery_support|delivery_tight），条件必填走运行时联动规则。
+ * 本 schema 现仅供合同详情（ContractDetail）只读展示按 prop 取 label 与过滤空值项使用。
  */
 
 /** 交付信息表单数据（键值对，键为字段 prop） */

@@ -84,7 +84,7 @@ export const SEED_AUDIT_LOGS = [
   log(13, 'crawlerPlatform', 1, '中国招标投标公共服务平台', 'update', '超级管理员', '2026-06-20 15:00:00', {
     changes: [
       { field: 'keywords', label: '采集关键词', before: '智慧城市,数字化平台', after: '智慧城市,数字化平台,大数据' },
-      { field: 'crawlTime', label: '采集时间', before: '01:00', after: '02:00' }
+      { field: 'crawlTimes', label: '采集时间', before: '01:00', after: '02:00、08:00、14:00' }
     ]
   }),
   log(14, 'crawlerPlatform', 3, '江苏省公共资源交易中心', 'status', '超级管理员', '2026-06-10 16:00:00', {
@@ -116,8 +116,8 @@ export const SEED_AUDIT_LOGS = [
   // ---------- 客户 customer ----------
   log(22, 'customer', 2, '中石化华东分公司', 'update', '张伟', '2026-06-22 11:00:00', {
     changes: [
-      { field: 'customerStatus', label: '客户状态', before: '意向', after: '成交' },
-      { field: 'contactPhone', label: '联系电话', before: '空', after: '13800138000' }
+      { field: 'customerStatus', label: '客户状态', before: '潜在客户', after: '合作客户' },
+      { field: 'industryLine', label: '行业线', before: '空', after: '能源石化' }
     ]
   }),
   log(23, 'customer', 2, '中石化华东分公司', 'assign', '超级管理员', '2026-06-23 09:00:00', {

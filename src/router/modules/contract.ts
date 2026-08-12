@@ -36,6 +36,15 @@ export const contractRoutes: AppRouteRecord = {
       }
     },
     {
+      path: 'blank-draft-approval',
+      name: 'ContractBlankDraftApproval',
+      component: () => import('@/views/contract/blank-draft-approval/index.vue'),
+      meta: {
+        title: '无合同报备审批',
+        keepAlive: true
+      }
+    },
+    {
       path: 'approval',
       name: 'ContractApproval',
       component: () => import('@/views/contract/approval/index.vue'),

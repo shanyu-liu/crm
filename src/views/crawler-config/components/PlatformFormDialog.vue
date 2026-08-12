@@ -15,7 +15,7 @@
         <ElInput v-model="form.url" placeholder="请输入平台访问地址，如 https://www.example.com" />
       </ElFormItem>
       <ElFormItem label="登录账号" prop="account">
-        <ElInput v-model="form.account" placeholder="请输入平台登录账号" autocomplete="off" />
+        <ElInput v-model="form.account" placeholder="选填，平台登录账号" autocomplete="off" />
       </ElFormItem>
       <ElFormItem label="登录密码" prop="password">
         <ElInput
@@ -34,33 +34,33 @@
           placeholder="多个关键词用逗号分隔，如：智慧城市,数字化,大数据"
         />
       </ElFormItem>
-      <ElFormItem label="地域筛选" prop="regions">
-        <ElSelect
-          v-model="form.regions"
-          multiple
-          collapse-tags
-          collapse-tags-tooltip
-          clearable
-          placeholder="选填，选择抓取的地域范围"
-          style="width: 100%"
-        >
-          <ElOption v-for="r in REGION_OPTIONS" :key="r" :label="r" :value="r" />
-        </ElSelect>
-      </ElFormItem>
       <ElFormItem label="抓取频率" prop="frequency">
         <ElSelect v-model="form.frequency" style="width: 100%">
           <ElOption label="每天" value="daily" />
           <ElOption label="每周" value="weekly" />
         </ElSelect>
       </ElFormItem>
-      <ElFormItem label="抓取时间" prop="crawlTime">
-        <ElTimePicker
-          v-model="form.crawlTime"
-          format="HH:mm"
-          value-format="HH:mm"
-          placeholder="选择抓取时间"
-          style="width: 100%"
-        />
+      <!-- 抓取时间支持配置多个，同时生效；逐行增删 -->
+      <ElFormItem label="抓取时间" prop="crawlTimes">
+        <div class="crawl-times">
+          <div v-for="(_, index) in form.crawlTimes" :key="index" class="crawl-time-row">
+            <ElTimePicker
+              v-model="form.crawlTimes[index]"
+              format="HH:mm"
+              value-format="HH:mm"
+              placeholder="选择抓取时间"
+              style="flex: 1"
+            />
+            <ElButton
+              link
+              type="danger"
+              :icon="Delete"
+              :disabled="form.crawlTimes.length <= 1"
+              @click="removeCrawlTime(index)"
+            />
+          </div>
+          <ElButton link type="primary" :icon="Plus" @click="addCrawlTime">添加时间</ElButton>
+        </div>
       </ElFormItem>
       <ElFormItem label="平台状态" prop="status">
         <ElRadioGroup v-model="form.status">
@@ -79,6 +79,7 @@
 <script setup lang="ts">
   import { ref, reactive, watch } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { Plus, Delete } from '@element-plus/icons-vue'
   import {
     addCrawlerPlatform,
     updateCrawlerPlatform,
@@ -96,30 +97,6 @@
     success: []
   }>()
 
-  // 地域可选项（静态省份列表）
-  const REGION_OPTIONS = [
-    '北京市',
-    '上海市',
-    '天津市',
-    '重庆市',
-    '广东省',
-    '江苏省',
-    '浙江省',
-    '山东省',
-    '河南省',
-    '四川省',
-    '湖北省',
-    '湖南省',
-    '福建省',
-    '安徽省',
-    '河北省',
-    '陕西省',
-    '辽宁省',
-    '江西省',
-    '云南省',
-    '广西壮族自治区'
-  ]
-
   const formRef = ref<FormInstance>()
   const submitLoading = ref(false)
   const isEditing = ref(false)
@@ -131,9 +108,8 @@
     account: '',
     password: '',
     keywords: '',
-    regions: [] as string[],
     frequency: 'daily' as 'daily' | 'weekly',
-    crawlTime: '02:00',
+    crawlTimes: ['02:00'] as string[],
     status: 1
   })
   const form = reactive(initialForm())
@@ -147,7 +123,7 @@
       { required: true, message: '请输入平台URL', trigger: 'blur' },
       { type: 'url', message: '请输入合法的URL地址', trigger: 'blur' }
     ],
-    account: [{ required: true, message: '请输入登录账号', trigger: 'blur' }],
+    account: [{ max: 100, message: '登录账号长度不能超过100个字符', trigger: 'blur' }],
     password: [
       {
         validator: (_rule, value, callback) => {
@@ -160,7 +136,18 @@
     ],
     keywords: [{ required: true, message: '请输入抓取关键词', trigger: 'blur' }],
     frequency: [{ required: true, message: '请选择抓取频率', trigger: 'change' }],
-    crawlTime: [{ required: true, message: '请选择抓取时间', trigger: 'change' }]
+    crawlTimes: [
+      {
+        validator: (_rule, value, callback) => {
+          const arr = Array.isArray(value) ? value : []
+          // 至少配置一个时间点，且不允许存在未填的空行
+          if (!arr.length) return callback(new Error('请至少配置一个抓取时间'))
+          if (arr.some((t) => !t)) return callback(new Error('请完成所有抓取时间的选择'))
+          callback()
+        },
+        trigger: 'change'
+      }
+    ]
   }
 
   // 打开时回填数据（密码不回填，留空表示不修改）
@@ -177,9 +164,8 @@
           account: props.editData.account,
           password: '',
           keywords: props.editData.keywords,
-          regions: Array.isArray(props.editData.regions) ? [...props.editData.regions] : [],
           frequency: props.editData.frequency,
-          crawlTime: props.editData.crawlTime,
+          crawlTimes: normalizeTimes(props.editData.crawlTimes),
           status: props.editData.status
         })
       }
@@ -190,17 +176,38 @@
     if (!val) emit('update:open', false)
   }
 
+  /** 归一化抓取时间为数组：兼容历史单值字符串，去空去重，空则回落默认值 */
+  function normalizeTimes(value: string[] | string | undefined): string[] {
+    const arr = Array.isArray(value) ? value : value ? [value] : []
+    // 去空去重后按时间升序（HH:mm 字典序即时间序），与 mock 侧 normalizeCrawlTimes 存储口径一致
+    const cleaned = [...new Set(arr.map((t) => String(t).trim()).filter(Boolean))].sort()
+    return cleaned.length ? cleaned : ['02:00']
+  }
+
+  /** 追加一个空时间行供用户选择 */
+  function addCrawlTime() {
+    form.crawlTimes.push('')
+  }
+
+  /** 删除指定时间行（至少保留一行由禁用按钮兜底） */
+  function removeCrawlTime(index: number) {
+    if (form.crawlTimes.length <= 1) return
+    form.crawlTimes.splice(index, 1)
+  }
+
   async function handleSubmit() {
     try {
       await formRef.value?.validate()
       submitLoading.value = true
+      // 提交前去重去空，避免同一时间点重复配置
+      const crawlTimes = normalizeTimes(form.crawlTimes)
       if (isEditing.value && form.id) {
         // 密码留空则不提交该字段，避免覆盖原密码
-        const payload: Record<string, unknown> = { ...form, id: form.id }
+        const payload: Record<string, unknown> = { ...form, crawlTimes, id: form.id }
         if (!form.password) delete payload.password
         await updateCrawlerPlatform(payload as Partial<CrawlerPlatform> & { id: number })
       } else {
-        await addCrawlerPlatform({ ...form })
+        await addCrawlerPlatform({ ...form, crawlTimes })
       }
       ElMessage.success('平台配置已保存')
       emit('update:open', false)
@@ -217,3 +224,19 @@
     Object.assign(form, initialForm())
   }
 </script>
+
+<style lang="scss" scoped>
+  // 多个抓取时间行纵向排列，每行时间选择器占满剩余宽度、删除按钮居右
+  .crawl-times {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+
+    .crawl-time-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+</style>

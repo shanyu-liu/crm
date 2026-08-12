@@ -15,13 +15,23 @@
             <ElOption v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="商机来源">
+        <ElFormItem label="线索来源渠道">
           <ElSelect v-model="filterForm.source" placeholder="请选择" clearable>
             <ElOption
-              v-for="s in SOURCE_OPTIONS"
+              v-for="s in SOURCE_FILTER_OPTIONS"
               :key="s.value"
               :label="s.label"
               :value="s.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="线索等级">
+          <ElSelect v-model="filterForm.leadLevel" placeholder="请选择" clearable>
+            <ElOption
+              v-for="l in LEAD_LEVEL_OPTIONS"
+              :key="l.value"
+              :label="l.label"
+              :value="l.value"
             />
           </ElSelect>
         </ElFormItem>
@@ -55,173 +65,102 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <div class="header-left">
-          <ElButton
-            type="primary"
-            :icon="Plus"
-            class="annot-oppo-list-action-add"
-            @click="handleAdd"
-            >新增商机</ElButton
-          >
-        </div>
+        <ElButton
+          type="primary"
+          :icon="Plus"
+          class="annot-oppo-list-action-add"
+          @click="handleAdd"
+          >新增商机</ElButton
+        >
+        <ElButton :icon="Upload" @click="importVisible = true">批量导入</ElButton>
+        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
         <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
-        <ElTable
+        <!-- 配置驱动列表：列/顺序/表头/列宽均来自「商机列表-列表列」编排，实时同步 -->
+        <DynamicTable
           class="annot-oppo-list-field-list"
-          v-loading="loading"
+          menu="opportunity"
+          sub-page="opportunity_list"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
+          :tag-maps="listTagMaps"
+          :hidden-codes="hiddenCodes"
+          :action-width="280"
           height="100%"
-          style="width: 100%"
           empty-text="暂无商机数据"
         >
-          <ElTableColumn prop="name" label="商机名称" min-width="220" show-overflow-tooltip>
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
-                row.name
-              }}</ElButton>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('customerName')"
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('stage')"
-            prop="stage"
-            label="商机状态"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">
-              <ElTag :type="stageTagMap[row.stage]?.tagType" size="small" disable-transitions>
-                {{ stageTagMap[row.stage]?.label }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('source')"
-            prop="source"
-            label="商机来源"
-            width="110"
-            align="center"
-          >
-            <template #default="{ row }">{{ sourceMap[row.source] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('projectType')"
-            prop="projectType"
-            label="项目性质"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">{{ projectTypeMap[row.projectType] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('businessTypes')"
-            prop="businessTypes"
-            label="项目类型"
-            width="150"
-            align="center"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{
-              mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes)
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('budget')"
-            prop="budget"
-            label="预算(万元)"
-            width="110"
-            align="right"
-          >
-            <template #default="{ row }">{{ row.budget?.toLocaleString() ?? '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('projectCycle')"
-            prop="projectCycle"
-            label="项目周期"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">{{
-              row.projectCycle ? row.projectCycle + ' 个月' : '-'
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('expectedCloseDate')"
-            prop="expectedCloseDate"
-            label="预计签约时间"
-            width="120"
-            align="center"
-          />
-          <ElTableColumn v-if="isVisible('ownerName')" prop="ownerName" label="负责人" width="110">
-            <template #default="{ row }">{{ row.ownerName || '公海池' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('creatorName')"
-            prop="creatorName"
-            label="创建人"
-            width="110"
-          >
-            <template #default="{ row }">{{ row.creatorName || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('nextFollowTime')"
-            prop="nextFollowTime"
-            label="下次跟进"
-            width="160"
-            align="center"
-          >
-            <template #default="{ row }">
-              <span :class="{ 'overdue-text': isOverdue(row.nextFollowTime) }">
-                {{ row.nextFollowTime || '-' }}
-              </span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="280" align="center" fixed="right" :resizable="false">
-            <template #default="{ row }">
-              <ElButton
-                link
-                type="primary"
-                class="annot-oppo-list-action-edit"
-                @click="handleViewDetail(row as Opportunity)"
-                >详情</ElButton
-              >
-              <ElButton
-                v-if="canAdjustStage(row as Opportunity)"
-                link
-                type="warning"
-                @click="handleAdjustStage(row as Opportunity)"
-              >
-                调整状态
-              </ElButton>
-              <ElButton
-                v-if="row.stage === 3"
-                link
-                type="success"
-                class="annot-oppo-list-action-convert"
-                @click="handleConvert(row as Opportunity)"
-              >
-                转招投标
-              </ElButton>
-              <ElButton
-                link
-                type="danger"
-                class="annot-oppo-list-action-delete"
-                @click="handleDelete(row as Opportunity)"
-                >删除</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- name 列：可点跳商机详情（链接非配置可表达，走列插槽逃生舱） -->
+          <template #col:name="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
+              row.name
+            }}</ElButton>
+          </template>
+          <!-- source 列：线索来源渠道枚举映射为文案 -->
+          <template #col:source="{ row }">{{ sourceMap[row.source] || '-' }}</template>
+          <!-- leadLevel 列：有值且命中映射才渲染带色标签，否则占位「-」 -->
+          <template #col:leadLevel="{ row }">
+            <ElTag
+              v-if="row.leadLevel && leadLevelTagMap[row.leadLevel]"
+              :type="leadLevelTagMap[row.leadLevel].tagType"
+              size="small"
+              disable-transitions
+            >
+              {{ leadLevelTagMap[row.leadLevel].label }}
+            </ElTag>
+            <span v-else>-</span>
+          </template>
+          <!-- businessTypes 列：多值枚举拼接为文案 -->
+          <template #col:businessTypes="{ row }">{{
+            mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes)
+          }}</template>
+          <!-- ownerName 列：负责人为空时兜底「公海池」（区别于通用「-」） -->
+          <template #col:ownerName="{ row }">{{ row.ownerName || '公海池' }}</template>
+          <!-- nextFollowTime 列：逾期时红色高亮 -->
+          <template #col:nextFollowTime="{ row }">
+            <span :class="{ 'overdue-text': isOverdue(row.nextFollowTime) }">
+              {{ row.nextFollowTime || '-' }}
+            </span>
+          </template>
+          <!-- 尾部操作列：详情/调整状态(条件)/转招投标(条件)/删除，不参与编排 -->
+          <template #actions="{ row }">
+            <ElButton
+              link
+              type="primary"
+              class="annot-oppo-list-action-edit"
+              @click="handleViewDetail(row as Opportunity)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="canAdjustStage(row as Opportunity)"
+              link
+              type="warning"
+              @click="handleAdjustStage(row as Opportunity)"
+            >
+              调整状态
+            </ElButton>
+            <ElButton
+              v-if="(row as Opportunity).stage === 3"
+              link
+              type="success"
+              class="annot-oppo-list-action-convert"
+              @click="handleConvert(row as Opportunity)"
+            >
+              转招投标
+            </ElButton>
+            <ElButton
+              link
+              type="danger"
+              class="annot-oppo-list-action-delete"
+              @click="handleDelete(row as Opportunity)"
+              >删除</ElButton
+            >
+          </template>
+        </DynamicTable>
       </div>
 
       <div class="pagination-container">
@@ -239,6 +178,16 @@
 
     <!-- 新增弹窗 -->
     <OpportunityForm v-model:open="formVisible" @success="fetchList" />
+    <!-- 批量导入对话框 -->
+    <ImportDialog
+      v-model="importVisible"
+      object-name="商机"
+      :fields="OPPORTUNITY_IMPORT_FIELDS"
+      :preload="preloadOpportunityRefs"
+      :enrich="enrichOpportunityRow"
+      :submit-row="submitOpportunityRow"
+      @success="fetchList"
+    />
     <!-- 详情抽屉（跟进/成本测算） -->
     <OpportunityDetail
       v-model:open="detailVisible"
@@ -256,49 +205,65 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Download, Upload } from '@element-plus/icons-vue'
   import {
     getOpportunityList,
     deleteOpportunity,
     convertToBidding,
     STAGE_OPTIONS,
-    SOURCE_OPTIONS,
+    SOURCE_FILTER_OPTIONS,
     sourceMap,
+    LEAD_LEVEL_OPTIONS,
+    leadLevelTagMap,
     stageTagMap,
-    projectTypeMap,
     mapMultiLabels,
     BUSINESS_TYPE_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
   import OpportunityForm from './components/OpportunityForm.vue'
+  import ImportDialog from '@/components/ImportDialog/index.vue'
+  import {
+    OPPORTUNITY_IMPORT_FIELDS,
+    preloadOpportunityRefs,
+    enrichOpportunityRow,
+    submitOpportunityRow
+  } from './importConfig'
   import OpportunityDetail from './components/OpportunityDetail.vue'
   import StageAdjustForm from './components/StageAdjustForm.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import { useColumnSettings } from '@/composables/useColumnSettings'
   import { getUserList } from '@/api/organization'
+  import { useOpportunityExport } from './exportConfig'
 
   defineOptions({ name: 'OpportunityList' })
 
-  // 列显示配置：重要字段默认显示，其余默认隐藏
-  const {
-    checkList,
-    isVisible,
-    reset: resetColumns
-  } = useColumnSettings('opportunity-list', [
-    { prop: 'customerName', label: '客户名称', defaultVisible: true },
+  // 列显示配置：重要字段默认显示，其余默认隐藏（运行时显隐，叠加在编排配置列之上）
+  const { checkList, reset: resetColumns } = useColumnSettings('opportunity-list', [
+    { prop: 'id', label: '商机ID', defaultVisible: true },
+    { prop: 'customerName', label: '客户单位', defaultVisible: true },
     { prop: 'stage', label: '商机状态', defaultVisible: true },
-    { prop: 'source', label: '商机来源', defaultVisible: true },
-    { prop: 'projectType', label: '项目性质', defaultVisible: false },
+    { prop: 'source', label: '线索来源渠道', defaultVisible: true },
+    { prop: 'leadLevel', label: '线索等级', defaultVisible: true },
     { prop: 'businessTypes', label: '项目类型', defaultVisible: false },
-    { prop: 'budget', label: '预算(万元)', defaultVisible: true },
-    { prop: 'projectCycle', label: '项目周期', defaultVisible: false },
-    { prop: 'expectedCloseDate', label: '预计签约时间', defaultVisible: true },
+    { prop: 'budget', label: '商机金额(万元)', defaultVisible: true },
     { prop: 'ownerName', label: '负责人', defaultVisible: true },
     { prop: 'creatorName', label: '创建人', defaultVisible: true },
-    { prop: 'nextFollowTime', label: '下次跟进', defaultVisible: true }
+    { prop: 'nextFollowTime', label: '下次跟进', defaultVisible: true },
+    { prop: 'createTime', label: '创建时间', defaultVisible: true },
+    { prop: 'updateTime', label: '更新时间', defaultVisible: true }
   ])
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
+
+  // tag 列配色映射：状态/线索等级标签沿用页面既有色彩规则，注入 DynamicTable 渲染带色标签
+  // 注：leadLevel 有「空值占位 -」的条件渲染，仍走列插槽，此处仅供 stage 使用
+  const listTagMaps = {
+    stage: stageTagMap
+  }
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
@@ -308,6 +273,7 @@
     customerName: '',
     stage: undefined as number | undefined,
     source: undefined as number | undefined,
+    leadLevel: undefined as string | undefined,
     ownerId: undefined as number | undefined,
     creatorId: undefined as number | undefined,
     dateRange: [] as string[]
@@ -333,6 +299,7 @@
   const formVisible = ref(false)
   const detailVisible = ref(false)
   const stageVisible = ref(false)
+  const importVisible = ref(false)
   const currentId = ref<number | null>(null)
   const currentStage = ref<number>(1)
 
@@ -361,6 +328,7 @@
         customerName: filterForm.customerName || undefined,
         stage: filterForm.stage,
         source: filterForm.source,
+        leadLevel: filterForm.leadLevel,
         ownerId: filterForm.ownerId,
         creatorId: filterForm.creatorId,
         startTime: filterForm.dateRange?.[0],
@@ -382,12 +350,16 @@
     fetchList()
   }
 
+  // 导出：封装于 useOpportunityExport（格式化/固定列/动态主体列/Excel 编排见 exportConfig.ts）
+  const { exporting, progressText, handleExport, loadExportColumns } =
+    useOpportunityExport(filterForm)
   function handleReset() {
     Object.assign(filterForm, {
       name: '',
       customerName: '',
       stage: undefined,
       source: undefined,
+      leadLevel: undefined,
       ownerId: undefined,
       creatorId: undefined,
       dateRange: []
@@ -433,6 +405,7 @@
   onMounted(() => {
     loadUsers()
     fetchList()
+    loadExportColumns()
   })
 </script>
 
@@ -478,13 +451,9 @@
         flex-shrink: 0;
         margin-bottom: 16px;
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: center;
-
-        .header-left {
-          display: flex;
-          gap: 12px;
-        }
+        gap: 12px;
       }
 
       .table-container {

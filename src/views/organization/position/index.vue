@@ -18,32 +18,31 @@
 
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
       </div>
 
       <div class="table-container">
-        <ElTable v-loading="loading" :data="tableData" height="100%" style="width: 100%">
-          <ElTableColumn prop="name" label="岗位名称" min-width="150" />
-          <ElTableColumn
-            prop="description"
-            label="岗位描述"
-            min-width="250"
-            show-overflow-tooltip
-          />
-          <ElTableColumn prop="orderNum" label="排序" width="100" align="center" />
-          <ElTableColumn prop="createTime" label="创建时间" width="180" />
-          <ElTableColumn label="操作" width="210" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleEdit(row as PositionItem)">编辑</ElButton>
-              <ElButton link type="primary" @click="openHistory(row as PositionItem)"
-                >操作日志</ElButton
-              >
-              <ElButton link type="danger" @click="handleDelete(row as PositionItem)"
-                >删除</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+        <!-- 配置驱动列表：列/顺序/表头/列宽来自「组织管理/职位管理/职位信息」编排 -->
+        <DynamicTable
+          menu="organization"
+          sub-page="org_position"
+          sub-module="position_list"
+          :data="tableData"
+          :data-loading="loading"
+          :action-width="210"
+          height="100%"
+          empty-text="暂无岗位数据"
+        >
+          <!-- 尾部操作列：编辑/操作日志/删除 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleEdit(row as PositionItem)">编辑</ElButton>
+            <ElButton link type="primary" @click="openHistory(row as PositionItem)"
+              >操作日志</ElButton
+            >
+            <ElButton link type="danger" @click="handleDelete(row as PositionItem)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
     </ElCard>
 
@@ -83,10 +82,12 @@
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { getPositionList, addPosition, updatePosition, deletePosition } from '@/api/organization'
+  import { usePositionExport } from './exportConfig'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'OrganizationPosition' })
 
@@ -131,6 +132,9 @@
       loading.value = false
     }
   }
+
+  // 导出：配置驱动主体列(跟随「组织管理/职位信息」编排),按筛选拉全量
+  const { exporting, handleExport, loadExportColumns } = usePositionExport(filterForm)
 
   function handleSearch() {
     loadList()
@@ -198,7 +202,10 @@
     historyVisible.value = true
   }
 
-  onMounted(() => loadList())
+  onMounted(() => {
+    loadList()
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -243,6 +250,7 @@
       .table-header {
         display: flex;
         align-items: center;
+        gap: 12px;
         margin-bottom: 16px;
       }
 

@@ -10,6 +10,11 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import {
+  addReminderMock,
+  completeReminderBySourceMock,
+  updateReminderBySourceMock
+} from './reminder'
 
 // 注册拜访实体的审计字段中文名（数组类字段 attachments/todoList 不纳入字段级差异）
 registerEntityFields('visit', {
@@ -175,6 +180,57 @@ const mockVisits = [
 ]
 
 let nextVisitId = 8
+// TODO 项全局自增 ID，与拜访记录 ID 独立，用于关联工作台待办
+let nextTodoId = 1000
+
+/** 待办优先级：临近截止提升优先级，缺省普通 */
+function todoPriority(dueDate) {
+  if (!dueDate) return 'normal'
+  const diff = new Date(dueDate).getTime() - Date.now()
+  const oneDay = 24 * 60 * 60 * 1000
+  if (diff <= oneDay) return 'high'
+  if (diff <= 3 * oneDay) return 'medium'
+  return 'normal'
+}
+
+/** 为待处理待办生成对应的工作台待办提醒（截止日期补足到当天 18:00） */
+function createTodoReminder(visit, todo) {
+  addReminderMock({
+    type: '拜访待办',
+    content: todo.content,
+    project: visit.customerName,
+    deadline: todo.dueDate ? `${todo.dueDate} 18:00` : '',
+    assigner: visit.applicant,
+    assigneeName: todo.assignee,
+    priority: todoPriority(todo.dueDate),
+    path: '/customer/visit',
+    sourceType: 'visit',
+    sourceId: visit.id,
+    sourceTodoId: todo.id
+  })
+}
+
+/** 规整单条待办：补齐 id 与默认状态，反馈字段缺省置空 */
+function normalizeTodo(todo) {
+  return {
+    id: todo.id ?? nextTodoId++,
+    content: todo.content || '',
+    assignee: todo.assignee || '',
+    dueDate: todo.dueDate || '',
+    status: todo.status === 'done' ? 'done' : 'pending',
+    feedback: todo.feedback || '',
+    feedbackAttachments: Array.isArray(todo.feedbackAttachments) ? todo.feedbackAttachments : [],
+    feedbackTime: todo.feedbackTime || ''
+  }
+}
+
+// 初始化存量拜访的 TODO：补齐 id/status，并为待处理项生成工作台待办
+mockVisits.forEach((visit) => {
+  visit.todoList = (visit.todoList || []).map(normalizeTodo)
+  visit.todoList.forEach((todo) => {
+    if (todo.status === 'pending' && todo.content) createTodoReminder(visit, todo)
+  })
+})
 
 function paginate(list, page = 1, pageSize = 20) {
   const start = (page - 1) * pageSize
@@ -222,11 +278,16 @@ export function addVisitMock(data) {
     visitMethod: data.visitMethod || '',
     communication: data.communication || '',
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
-    todoList: Array.isArray(data.todoList) ? data.todoList : [],
+    // 规整待办：补齐 id/status，反馈字段初始化
+    todoList: (Array.isArray(data.todoList) ? data.todoList : []).map(normalizeTodo),
     createTime: new Date().toLocaleString('zh-CN'),
     updateTime: new Date().toLocaleString('zh-CN')
   }
   mockVisits.unshift(newVisit)
+  // 为待处理待办生成工作台待办提醒
+  newVisit.todoList.forEach((todo) => {
+    if (todo.status === 'pending' && todo.content) createTodoReminder(newVisit, todo)
+  })
   // 记录新增操作日志
   recordAudit({
     entityType: 'visit',
@@ -244,16 +305,76 @@ export function updateVisitMock(id, data) {
   if (index === -1) throw new Error('拜访记录不存在')
   // 变更前快照，用于计算字段级差异
   const before = { ...mockVisits[index] }
+  const oldTodos = mockVisits[index].todoList || []
+  // 传入 todoList 时规整并同步工作台待办；未传入则保留原值
+  const nextTodos = Array.isArray(data.todoList)
+    ? data.todoList.map(normalizeTodo)
+    : oldTodos
   mockVisits[index] = {
     ...mockVisits[index],
     ...data,
     attachments: Array.isArray(data.attachments) ? data.attachments : mockVisits[index].attachments,
-    todoList: Array.isArray(data.todoList) ? data.todoList : mockVisits[index].todoList,
+    todoList: nextTodos,
     updateTime: new Date().toLocaleString('zh-CN')
+  }
+  // 仅当显式传入 todoList 时才做待办增删改同步
+  if (Array.isArray(data.todoList)) {
+    const newIds = new Set(nextTodos.map((t) => t.id))
+    // 已删除的待办：关闭其对应的工作台待办
+    oldTodos.forEach((t) => {
+      if (!newIds.has(t.id)) completeReminderBySourceMock('visit', t.id)
+    })
+    const oldById = new Map(oldTodos.map((t) => [t.id, t]))
+    // 拜访客户变更时，其下所有待办对应提醒的 project 都需刷新
+    const customerChanged = before.customerName !== mockVisits[index].customerName
+    nextTodos.forEach((t) => {
+      const prev = oldById.get(t.id)
+      if (!prev) {
+        // 新增的待处理待办：生成工作台待办
+        if (t.status === 'pending' && t.content) createTodoReminder(mockVisits[index], t)
+      } else if (
+        t.status === 'pending' &&
+        (prev.content !== t.content ||
+          prev.assignee !== t.assignee ||
+          prev.dueDate !== t.dueDate ||
+          customerChanged)
+      ) {
+        // 已有待办内容/负责人/截止/关联客户变更：同步更新对应待办的展示字段
+        updateReminderBySourceMock('visit', t.id, {
+          content: t.content,
+          project: mockVisits[index].customerName,
+          deadline: t.dueDate ? `${t.dueDate} 18:00` : '',
+          assigneeName: t.assignee,
+          priority: todoPriority(t.dueDate)
+        })
+      }
+    })
   }
   // 记录编辑操作日志（自动计算字段差异，无变化则不记录）
   recordUpdate('visit', id, mockVisits[index].customerName, before, data)
   return true
+}
+
+/**
+ * 提交拜访待办的反馈结果：写入反馈文本/附件，标记待办为已完成，并关闭对应工作台待办
+ * @param visitId 拜访记录 ID
+ * @param todoId 待办任务 ID
+ * @param feedback 反馈文本
+ * @param feedbackAttachments 反馈附件
+ */
+export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackAttachments) {
+  const visit = mockVisits.find((v) => v.id === visitId)
+  if (!visit) throw new Error('拜访记录不存在')
+  const todo = (visit.todoList || []).find((t) => t.id === todoId)
+  if (!todo) throw new Error('待办任务不存在')
+  todo.feedback = feedback || ''
+  todo.feedbackAttachments = Array.isArray(feedbackAttachments) ? feedbackAttachments : []
+  todo.status = 'done'
+  todo.feedbackTime = new Date().toLocaleString('zh-CN')
+  visit.updateTime = new Date().toLocaleString('zh-CN')
+  // 关闭对应的工作台待办
+  completeReminderBySourceMock('visit', todoId)
+  return { ...todo }
 }
 
 /** 删除客户拜访 */
@@ -262,6 +383,8 @@ export function deleteVisitMock(id) {
   if (index === -1) throw new Error('拜访记录不存在')
   const removed = mockVisits[index]
   mockVisits.splice(index, 1)
+  // 关闭该拜访下所有待办对应的工作台待办，避免残留指向已删除记录的僵尸提醒
+  ;(removed.todoList || []).forEach((t) => completeReminderBySourceMock('visit', t.id))
   // 记录删除操作日志
   recordAudit({
     entityType: 'visit',

@@ -29,57 +29,48 @@
                 <ElButton @click="handleReset">重置</ElButton>
               </ElFormItem>
             </ElForm>
-            <ElButton type="primary" :icon="Plus" @click="openApply">发起归档申请</ElButton>
+            <div class="toolbar-actions">
+              <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+                exporting && progressText ? progressText : '导出 Excel'
+              }}</ElButton>
+              <ElButton type="primary" :icon="Plus" @click="openApply">发起归档申请</ElButton>
+            </div>
           </div>
-          <ElTable v-loading="loading" :data="tableData" border stripe empty-text="暂无归档记录">
-            <ElTableColumn prop="contractCode" label="合同编号" width="140" show-overflow-tooltip />
-            <ElTableColumn
-              prop="contractName"
-              label="合同名称"
-              min-width="200"
-              show-overflow-tooltip
-            />
-            <ElTableColumn
-              prop="customerName"
-              label="客户名称"
-              min-width="160"
-              show-overflow-tooltip
-            />
-            <ElTableColumn prop="archivist" label="档案管理员" width="120" />
-            <ElTableColumn prop="paperCount" label="纸质份数" width="90" align="center" />
-            <ElTableColumn prop="archiveNo" label="档案编号" width="120">
-              <template #default="{ row }">{{ row.archiveNo || '-' }}</template>
-            </ElTableColumn>
-            <ElTableColumn prop="status" label="归档状态" width="100" align="center">
-              <template #default="{ row }">
-                <ElTag
-                  :type="row.status === '已归档' ? 'success' : 'warning'"
-                  size="small"
-                  disable-transitions
-                >
-                  {{ row.status }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn label="操作" width="190" align="center" fixed="right">
-              <template #default="{ row }">
-                <ElButton
-                  v-if="row.status === '待归档'"
-                  link
-                  type="primary"
-                  @click="openConfirm(row as ArchiveRecord)"
-                >
-                  归档确认
-                </ElButton>
-                <ElButton
-                  link
-                  type="primary"
-                  @click="openHistory((row as ArchiveRecord).contractId)"
-                  >操作日志</ElButton
-                >
-              </template>
-            </ElTableColumn>
-          </ElTable>
+          <!-- 配置驱动列表：列由「合同归档/列表列」编排决定；status 条件色标签走插槽 -->
+          <DynamicTable
+            menu="contract"
+            sub-page="contract_archive"
+            sub-module="list_column"
+            :data="tableData"
+            :data-loading="loading"
+            empty-text="暂无归档记录"
+            :action-width="190"
+          >
+            <!-- 归档状态：已归档 success / 待归档 warning -->
+            <template #col:status="{ row }">
+              <ElTag
+                :type="row.status === '已归档' ? 'success' : 'warning'"
+                size="small"
+                disable-transitions
+              >
+                {{ row.status }}
+              </ElTag>
+            </template>
+            <!-- 操作列 -->
+            <template #actions="{ row }">
+              <ElButton
+                v-if="row.status === '待归档'"
+                link
+                type="primary"
+                @click="openConfirm(row as ArchiveRecord)"
+              >
+                归档确认
+              </ElButton>
+              <ElButton link type="primary" @click="openHistory((row as ArchiveRecord).contractId)"
+                >操作日志</ElButton
+              >
+            </template>
+          </DynamicTable>
           <div class="pager">
             <ElPagination
               v-model:current-page="pagination.page"
@@ -162,8 +153,14 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
-  import { getArchiveList, batchRecognize, type ArchiveRecord } from '@/api/contractFlow'
+  import { Search, Plus, Download } from '@element-plus/icons-vue'
+  import {
+    getArchiveList,
+    batchRecognize,
+    type ArchiveRecord
+  } from '@/api/contractFlow'
+  import { useArchiveExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ArchiveApplyDialog from './components/ArchiveApplyDialog.vue'
   import ArchiveConfirmDialog from './components/ArchiveConfirmDialog.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
@@ -204,6 +201,18 @@
     Object.assign(filterForm, { contractCode: '', customerName: '', status: '' })
     handleSearch()
   }
+
+  // 导出：配置驱动主体列(跟随「合同管理/归档记录信息」编排),审批历史子表随附
+  const { exporting, progressText, handleExport, loadExportColumns } = useArchiveExport(async () => {
+    const { data } = await getArchiveList({
+      contractCode: filterForm.contractCode || undefined,
+      customerName: filterForm.customerName || undefined,
+      status: filterForm.status || undefined,
+      page: 1,
+      pageSize: 99999
+    })
+    return data?.list || []
+  })
 
   // 归档申请
   const applyVisible = ref(false)
@@ -252,7 +261,10 @@
     }
   }
 
-  onMounted(fetchList)
+  onMounted(() => {
+    fetchList()
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -280,6 +292,12 @@
 
       .filter-form {
         @include responsiveFilterForm();
+      }
+
+      .toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
       }
     }
 

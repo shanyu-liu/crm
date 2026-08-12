@@ -2,10 +2,14 @@
 <template>
   <ElDialog
     :model-value="open"
-    title="枚举映射配置"
     width="820px"
     @update:model-value="handleClose"
   >
+    <template #header>
+      <span>枚举映射配置</span>
+      <span v-if="dictName" class="dialog-sub">（{{ dictName }} 相关映射）</span>
+    </template>
+
     <div class="mapping-toolbar">
       <ElInput
         v-model="filterName"
@@ -45,9 +49,16 @@
           </ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="140" align="center" fixed="right">
+      <ElTableColumn prop="createTime" label="创建时间" width="160" align="center">
+        <template #default="{ row }">{{ row.createTime || '-' }}</template>
+      </ElTableColumn>
+      <ElTableColumn prop="updateTime" label="更新时间" width="160" align="center">
+        <template #default="{ row }">{{ row.updateTime || '-' }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="操作" width="200" align="center" fixed="right">
         <template #default="{ row }">
           <ElButton link type="primary" @click="handleEdit(row as DictMapping)">编辑</ElButton>
+          <ElButton link type="primary" @click="openHistory(row as DictMapping)">操作日志</ElButton>
           <ElButton link type="danger" @click="handleDelete(row as DictMapping)">删除</ElButton>
         </template>
       </ElTableColumn>
@@ -63,6 +74,12 @@
       :edit-data="editingMapping"
       @success="fetchList"
     />
+    <!-- 操作日志抽屉 -->
+    <OperationHistoryDrawer
+      v-model:open="historyVisible"
+      entity-type="dictMapping"
+      :entity-id="historyId"
+    />
   </ElDialog>
 </template>
 
@@ -77,11 +94,16 @@
     type DictOption
   } from '@/api/dictionary'
   import MappingConfigDialog from './MappingConfigDialog.vue'
+  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
 
   const props = defineProps<{
     open: boolean
     /** 字典分类下拉选项 */
     dictOptions: DictOption[]
+    /** 传入时只展示该字典参与的映射，并在标题标注字典名 */
+    dictCode?: string
+    /** 当前字典名称（标题展示用） */
+    dictName?: string
   }>()
 
   const emit = defineEmits<{ 'update:open': [value: boolean] }>()
@@ -91,6 +113,14 @@
   const filterName = ref('')
   const formVisible = ref(false)
   const editingMapping = ref<DictMapping | null>(null)
+
+  // 操作日志抽屉状态
+  const historyVisible = ref(false)
+  const historyId = ref<number | null>(null)
+  function openHistory(row: DictMapping) {
+    historyId.value = row.id
+    historyVisible.value = true
+  }
 
   // 字典编码→名称映射，用于列表展示
   const dictNameMap = computed<Record<string, string>>(() => {
@@ -103,7 +133,10 @@
   async function fetchList() {
     loading.value = true
     try {
-      const { data } = await getDictMappingList({ mappingName: filterName.value || undefined })
+      const { data } = await getDictMappingList({
+        mappingName: filterName.value || undefined,
+        dictCode: props.dictCode || undefined
+      })
       mappingList.value = data?.list || []
     } catch (error: any) {
       ElMessage.error(error.message || '获取枚举映射失败')
@@ -152,6 +185,12 @@
 </script>
 
 <style lang="scss" scoped>
+  .dialog-sub {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--el-text-color-secondary);
+  }
+
   .mapping-toolbar {
     display: flex;
     justify-content: space-between;

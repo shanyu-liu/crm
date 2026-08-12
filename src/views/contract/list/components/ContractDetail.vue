@@ -2,27 +2,39 @@
 <template>
   <ElDrawer v-model="visible" title="合同详情" size="960px">
     <div v-loading="loading" class="detail-wrap">
-      <ElTabs v-model="activeTab">
-        <!-- 基本信息 -->
-        <ElTabPane label="基本信息" name="basic">
-          <div class="tab-header basic-header">
-            <!-- 只读态显示编辑，编辑态显示保存/取消 -->
+      <!-- 信息区：限高内部滚动，避免把底部 Tab 顶下去导致难以操作 -->
+      <div class="info-scroll">
+        <!-- 基本信息：顶部独立信息块 -->
+        <DetailSection title="基本信息">
+          <template #tag>
+            <ElTag
+              v-if="detail && !editMode"
+              :type="statusTagMap[detail.status]"
+              size="small"
+              disable-transitions
+              >{{ detail.status }}</ElTag
+            >
+          </template>
+          <!-- 只读态显示编辑，编辑态显示保存/取消 -->
+          <template #actions>
             <template v-if="!editMode">
-              <ElButton v-if="detail" type="primary" size="small" @click="editMode = true"
-                >编辑</ElButton
+              <!-- 无合同报备起拟且未签订：提供登记正式合同签订入口 -->
+              <ElButton
+                v-if="canRegisterSign"
+                link
+                type="primary"
+                @click="signVisible = true"
+                >登记正式合同签订</ElButton
               >
+              <ElButton v-if="detail" link type="primary" @click="editMode = true">编辑</ElButton>
             </template>
             <template v-else>
-              <ElButton size="small" @click="editMode = false">取消</ElButton>
-              <ElButton
-                type="primary"
-                size="small"
-                :loading="editRef?.submitting"
-                @click="handleSave"
+              <ElButton link @click="editMode = false">取消</ElButton>
+              <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave"
                 >保存</ElButton
               >
             </template>
-          </div>
+          </template>
           <!-- 编辑态：复用统一编辑表单 -->
           <ContractInfoEdit
             v-if="editMode"
@@ -30,45 +42,56 @@
             :edit-data="detail"
             @success="handleBasicSaved"
           />
-          <ElDescriptions v-else-if="detail" :column="2" border>
-            <ElDescriptionsItem label="合同编号">{{ detail.code }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="合同名称">{{ detail.name }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="合同类型">{{
-              contractTypeText(detail.contractType)
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="合同新续">{{ detail.renewFlag || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="客户名称">{{ detail.customerName }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="合同状态">
-              <ElTag :type="statusTagMap[detail.status]" size="small" disable-transitions>{{
-                detail.status
-              }}</ElTag>
-            </ElDescriptionsItem>
-            <ElDescriptionsItem label="合同金额(万元)">{{ detail.amount ?? '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="预估毛利(万元)">{{
-              detail.grossProfit != null ? detail.grossProfit : '-'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="预估毛利率">{{ grossProfitRate }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="续签方式">{{ detail.renewMode || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="签订日期">{{ detail.signDate }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="生效日期">{{ detail.effectiveDate }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="到期日期">{{ detail.expiryDate }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="交付业务类别">{{
-              detail.deliveryCategory || '-'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="是否法务审核">{{
-              detail.legalReview ? '是' : '否'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="是否原件归档">{{
-              detail.archiveOriginal || '-'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="负责人">{{ detail.ownerName }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="合同标的" :span="2">{{
-              detail.subject || '-'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="技术标准服务要求" :span="2">{{
-              detail.terms || '-'
-            }}</ElDescriptionsItem>
-          </ElDescriptions>
+          <DynamicDetail
+            v-else-if="detail"
+            menu="contract"
+            sub-page="contract_detail"
+            sub-module="basic_info"
+            :entity="detail || {}"
+            :column="2"
+          >
+            <!-- 派生/格式化/不规则渲染字段(顺序由编排决定，插槽仅提供渲染) -->
+            <template #detail:contractType="{ entity }">{{
+              contractTypeText(entity.contractType)
+            }}</template>
+            <template #detail:customerId="{ entity }">{{ entity.customerName || '-' }}</template>
+            <template #detail:signSubjectId="{ entity }">{{ entity.signSubjectName || '-' }}</template>
+            <template #detail:biddingId="{ entity }">{{ entity.biddingName || '-' }}</template>
+            <template #detail:grossProfitRate>{{ grossProfitRate }}</template>
+            <template #detail:legalReview="{ entity }">{{ entity.legalReview ? '是' : '否' }}</template>
+            <!-- 合同周期(种子单字段 dateRange)：只读态展开签订/生效/到期三个日期 -->
+            <template #detail:dateRange="{ entity }">
+              签订 {{ entity.signDate || '-' }} ｜ 生效 {{ entity.effectiveDate || '-' }} ｜ 到期
+              {{ entity.expiryDate || '-' }}
+            </template>
+            <!-- 尾部固定：系统/流程字段(合同编号/起拟方式/签订状态/标的/负责人/时间)，不参与编排 -->
+            <template #append>
+              <ElDescriptionsItem label="合同ID">{{ detail?.id }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="合同编号">{{ detail?.code }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="起拟方式">
+                <ElTag
+                  :type="draftModeTagMap[detail?.draftMode || '']"
+                  size="small"
+                  disable-transitions
+                  >{{ DRAFT_MODE_MAP[detail?.draftMode || ''] || '-' }}</ElTag
+                >
+              </ElDescriptionsItem>
+              <ElDescriptionsItem label="签订状态">
+                <ElTag
+                  :type="detail?.signStatus === '已签订' ? 'success' : 'warning'"
+                  size="small"
+                  disable-transitions
+                  >{{ detail?.signStatus || '-' }}</ElTag
+                >
+              </ElDescriptionsItem>
+              <ElDescriptionsItem label="负责人">{{ detail?.ownerName }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="创建时间">{{ detail?.createTime || '-' }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="更新时间">{{ detail?.updateTime || '-' }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="合同标的" :span="2">{{
+                detail?.subject || '-'
+              }}</ElDescriptionsItem>
+            </template>
+          </DynamicDetail>
 
           <!-- 交付信息明细：按交付业务类别对应字段清单渲染（仅只读态展示） -->
           <template v-if="!editMode && detail && deliveryFields.length">
@@ -84,85 +107,90 @@
               </ElDescriptionsItem>
             </ElDescriptions>
           </template>
-        </ElTabPane>
+        </DetailSection>
+      </div>
 
+      <!-- 关联业务选项卡：回款情况 / 发票记录 / 续签顺延，固定常驻在信息区下方 -->
+      <ElTabs v-model="activeTab" class="detail-tabs">
         <!-- 回款情况：展示已回款明细及累计回款金额 -->
-        <ElTabPane label="回款情况" name="payment">
+        <ElTabPane :label="`回款情况 (${receivedPayments.length})`" name="payment">
           <!-- 回款汇总：累计回款金额 -->
           <ElDescriptions :column="1" border size="small" class="receipt-summary">
             <ElDescriptionsItem label="累计回款金额"
               >{{ receivedTotal.toFixed(2) }} 万元</ElDescriptionsItem
             >
           </ElDescriptions>
-          <ElTable :data="receivedPayments" border size="small" empty-text="暂无回款记录">
-            <ElTableColumn prop="actualAmount" label="回款金额(万元)" width="140" align="right" />
-            <ElTableColumn prop="actualDate" label="回款日期" width="140" align="center" />
-            <ElTableColumn prop="remark" label="备注" min-width="180" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.remark || '-' }}</template>
-            </ElTableColumn>
-          </ElTable>
+          <!-- 配置驱动：列由「合同详情/回款情况列」编排；均纯文本，备注空值引擎'-' -->
+          <DynamicTable
+            menu="contract"
+            sub-page="contract_detail"
+            sub-module="payment_column"
+            :data="receivedPayments as unknown as Record<string, unknown>[]"
+            size="small"
+            :stripe="false"
+            empty-text="暂无回款记录"
+          />
         </ElTabPane>
 
         <!-- 发票记录 -->
-        <ElTabPane label="发票记录" name="invoice">
-          <div class="tab-header">
-            <ElButton type="primary" size="small" @click="recordDialogsRef?.openInvoice()"
-              >新增发票记录</ElButton
-            >
-          </div>
-          <ElTable :data="invoices" border size="small" empty-text="暂无发票记录">
-            <ElTableColumn prop="invoiceNo" label="发票号码" width="150" />
-            <ElTableColumn prop="amount" label="开票金额(万元)" width="130" align="right" />
-            <ElTableColumn prop="invoiceDate" label="开票日期" width="120" align="center" />
-            <ElTableColumn prop="taxRate" label="税率" width="80" align="center">
-              <template #default="{ row }">{{ (row.taxRate * 100).toFixed(0) }}%</template>
-            </ElTableColumn>
-            <ElTableColumn prop="status" label="状态" width="100" align="center">
-              <template #default="{ row }">
-                <ElTag size="small" disable-transitions>{{ row.status }}</ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-          </ElTable>
+        <ElTabPane :label="`发票记录 (${invoices.length})`" name="invoice">
+          <!-- 配置驱动：列由「合同详情/发票记录列」编排；税率百分比、状态无色标签走插槽 -->
+          <DynamicTable
+            menu="contract"
+            sub-page="contract_detail"
+            sub-module="invoice_column"
+            :data="invoices as unknown as Record<string, unknown>[]"
+            size="small"
+            :stripe="false"
+            empty-text="暂无发票记录"
+          >
+            <!-- 税率：小数转百分比整数 -->
+            <template #col:taxRate="{ row }">{{ (row.taxRate * 100).toFixed(0) }}%</template>
+            <!-- 状态：无色默认标签（原表未配色） -->
+            <template #col:status="{ row }">
+              <ElTag size="small" disable-transitions>{{ row.status }}</ElTag>
+            </template>
+          </DynamicTable>
         </ElTabPane>
 
         <!-- 续签/顺延：本合同的延期记录与发起入口 -->
-        <ElTabPane label="续签/顺延" name="renewal">
+        <ElTabPane :label="`续签/顺延 (${renewals.length})`" name="renewal">
           <div class="tab-header">
-            <ElButton type="primary" size="small" @click="renewVisible = true">发起续签</ElButton>
-            <ElButton size="small" @click="extendVisible = true">发起顺延</ElButton>
+            <ElButton link type="primary" @click="renewVisible = true">发起续签</ElButton>
+            <ElButton link type="primary" @click="extendVisible = true">发起顺延</ElButton>
           </div>
-          <ElTable :data="renewals" border size="small" empty-text="暂无续签/顺延记录">
-            <ElTableColumn prop="renewType" label="延期方式" width="100" align="center">
-              <template #default="{ row }">
-                <ElTag
-                  :type="row.renewType === '续签' ? 'primary' : 'warning'"
-                  size="small"
-                  disable-transitions
-                >
-                  {{ row.renewType }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn
-              prop="newName"
-              label="续签合同名称"
-              min-width="180"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }">{{ row.newName || '-' }}</template>
-            </ElTableColumn>
-            <ElTableColumn prop="newExpiryDate" label="新到期日期" width="120" align="center" />
-            <ElTableColumn prop="status" label="状态" width="100" align="center">
-              <template #default="{ row }">
-                <ElTag :type="renewalStatusTag(row.status)" size="small" disable-transitions>{{
-                  row.status
-                }}</ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn prop="applicant" label="申请人" width="100" />
-            <ElTableColumn prop="applyTime" label="申请时间" width="160" align="center" />
-          </ElTable>
+          <!-- 配置驱动：列由「合同详情/续签顺延列」编排；延期方式/状态条件色标签走插槽，续签名空值引擎'-' -->
+          <DynamicTable
+            menu="contract"
+            sub-page="contract_detail"
+            sub-module="renewal_column"
+            :data="renewals as unknown as Record<string, unknown>[]"
+            size="small"
+            :stripe="false"
+            empty-text="暂无续签/顺延记录"
+          >
+            <!-- 延期方式：续签 primary / 顺延 warning -->
+            <template #col:renewType="{ row }">
+              <ElTag
+                :type="row.renewType === '续签' ? 'primary' : 'warning'"
+                size="small"
+                disable-transitions
+              >
+                {{ row.renewType }}
+              </ElTag>
+            </template>
+            <!-- 状态：按 renewalStatusTag 映射色 -->
+            <template #col:status="{ row }">
+              <ElTag :type="renewalStatusTag(row.status)" size="small" disable-transitions>
+                {{ row.status }}
+              </ElTag>
+            </template>
+          </DynamicTable>
+        </ElTabPane>
+
+        <!-- 审批流程：独立展示本合同的审批流，为后续接入审批流系统预留 -->
+        <ElTabPane label="审批流程" name="approval" lazy>
+          <ApprovalFlow entity-type="contract" :entity-id="detail?.id ?? null" />
         </ElTabPane>
       </ElTabs>
     </div>
@@ -184,9 +212,14 @@
       :contract-name="detail.name"
       @success="onRenewalSuccess"
     />
-
-    <!-- 发票记录 录入弹窗 -->
-    <ContractRecordDialogs ref="recordDialogsRef" :contract-id="contractId" @refresh="loadDetail" />
+    <!-- 登记正式合同签订弹窗（仅无合同报备起拟且未签订时可用） -->
+    <SignRegisterDialog
+      v-if="detail"
+      v-model:open="signVisible"
+      :contract-id="detail.id"
+      :contract-name="detail.name"
+      @success="onSignRegistered"
+    />
   </ElDrawer>
 </template>
 
@@ -209,7 +242,12 @@
   import RenewDialog from './RenewDialog.vue'
   import ExtendDialog from './ExtendDialog.vue'
   import ContractInfoEdit from './ContractInfoEdit.vue'
-  import ContractRecordDialogs from './ContractRecordDialogs.vue'
+  import SignRegisterDialog from './SignRegisterDialog.vue'
+  import { DRAFT_MODE_MAP, draftModeTagMap, statusTagMap } from '../constants'
+  import DetailSection from '@/components/business/DetailSection/index.vue'
+  import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
+  import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'ContractDetail' })
 
@@ -232,11 +270,11 @@
 
   const visible = ref(false)
   const loading = ref(false)
-  const activeTab = ref('basic')
+  // 基本信息已抽为顶部独立块，Tab 池仅剩回款/发票/续签，默认选中第一项
+  const activeTab = ref('payment')
   const detail = ref<Contract | null>(null)
   const editMode = ref(false)
   const editRef = ref<InstanceType<typeof ContractInfoEdit>>()
-  const recordDialogsRef = ref<InstanceType<typeof ContractRecordDialogs>>()
   const payments = ref<Payment[]>([])
   const invoices = ref<Invoice[]>([])
   const renewals = ref<RenewalRecord[]>([])
@@ -275,6 +313,16 @@
   // 续签/顺延弹窗
   const renewVisible = ref(false)
   const extendVisible = ref(false)
+  // 登记正式合同签订弹窗：仅无合同报备起拟且尚未签订的合同可登记
+  const signVisible = ref(false)
+  const canRegisterSign = computed(
+    () => !!detail.value && detail.value.draftMode === 'blank' && detail.value.signStatus !== '已签订'
+  )
+  // 登记签订成功：重新加载详情并通知列表刷新
+  function onSignRegistered() {
+    loadDetail()
+    emit('refresh')
+  }
   function renewalStatusTag(status: string): 'warning' | 'success' | 'danger' {
     if (status === '审批通过') return 'success'
     if (status === '已驳回') return 'danger'
@@ -298,19 +346,12 @@
     }
   }
 
-  const statusTagMap: Record<string, 'info' | 'warning' | 'success' | 'danger'> = {
-    草稿: 'info',
-    审批中: 'warning',
-    已生效: 'success',
-    已到期: 'info',
-    已终止: 'danger'
-  }
   watch(
     () => props.open,
     (val) => {
       visible.value = val
       if (val && props.contractId) {
-        activeTab.value = 'basic'
+        activeTab.value = 'payment'
         editMode.value = false
         loadDetail()
       }
@@ -357,6 +398,28 @@
     height: 100%;
     display: flex;
     flex-direction: column;
+    gap: 20px;
+
+    // 信息区：限定最大高度 + 内部滚动，信息再长也不会把下方 Tab 顶出可视区
+    .info-scroll {
+      flex-shrink: 0;
+      max-height: 42%;
+      overflow-y: auto;
+      padding-right: 4px; // 预留滚动条空间，避免内容被遮挡
+    }
+
+    // Tab 区：占据剩余高度，超出时在面板内部滚动，Tab 栏始终固定可见
+    .detail-tabs {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+
+      :deep(.el-tabs__content) {
+        flex: 1;
+        overflow-y: auto;
+      }
+    }
 
     .tab-header {
       margin-bottom: 12px;

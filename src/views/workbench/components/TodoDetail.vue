@@ -7,14 +7,6 @@
           <ElTag :type="getTypeTagType(todo.type)" size="small" effect="light" disable-transitions>
             {{ todo.type }}
           </ElTag>
-          <ElTag
-            :type="priorityDisplay[todo.priority].tagType"
-            size="small"
-            effect="plain"
-            disable-transitions
-          >
-            {{ priorityDisplay[todo.priority].label }}
-          </ElTag>
           <ElTag v-if="todo.overdue" type="danger" size="small" effect="dark" disable-transitions>
             已逾期
           </ElTag>
@@ -45,11 +37,18 @@
 
       <!-- 操作区：主操作突出，次要操作靠后 -->
       <footer class="detail-actions">
-        <ElButton type="primary" @click="emit('go', todo.path)">
+        <!-- 拜访待办：主操作为填写反馈，反馈即完成 -->
+        <ElButton v-if="isVisitTodo" type="primary" @click="emit('feedback', todo)">
+          填写反馈<ElIcon class="go-icon"><EditPen /></ElIcon>
+        </ElButton>
+        <ElButton v-else type="primary" @click="emit('go', todo.path)">
           立即处理<ElIcon class="go-icon"><ArrowRight /></ElIcon>
         </ElButton>
         <div class="secondary-actions">
-          <ElButton link type="success" @click="emit('complete', todo.id)">标记完成</ElButton>
+          <ElButton v-if="isVisitTodo" link type="primary" @click="emit('go', todo.path)">
+            查看拜访
+          </ElButton>
+          <ElButton v-else link type="success" @click="emit('complete', todo.id)">标记完成</ElButton>
           <ElButton link type="info" @click="emit('ignore', todo.id)">忽略</ElButton>
         </div>
       </footer>
@@ -61,10 +60,11 @@
 
 <script setup lang="ts">
   // 详情面板：受控展示单条待办，操作以事件上抛给父级处理
-  import { ArrowRight, Clock, OfficeBuilding, User } from '@element-plus/icons-vue'
-  import { getTypeTagType, priorityDisplay, type WorkbenchTodo } from '../workbench'
+  import { computed } from 'vue'
+  import { ArrowRight, Clock, EditPen, OfficeBuilding, User } from '@element-plus/icons-vue'
+  import { getTypeTagType, type WorkbenchTodo } from '../workbench'
 
-  defineProps<{
+  const props = defineProps<{
     /** 当前选中的待办，null 表示未选中 */
     todo: WorkbenchTodo | null
   }>()
@@ -73,7 +73,11 @@
     go: [path: string]
     complete: [id: number]
     ignore: [id: number]
+    feedback: [todo: WorkbenchTodo]
   }>()
+
+  // 拜访待办支持就地填写反馈（反馈即完成）
+  const isVisitTodo = computed(() => props.todo?.sourceType === 'visit')
 </script>
 
 <style lang="scss" scoped>

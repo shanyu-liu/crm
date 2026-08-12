@@ -213,13 +213,12 @@ async function request<T = any>(
           data: config.data,
           url: config.url || ''
         })
-        if (mockData === null || mockData === undefined) {
-          return Promise.reject(new HttpError('数据不存在', 404))
-        }
+        // null 是合法的空数据响应（如审批流未发起时按契约返回 null），与真实后端一致按 200 透传，
+        // 交由业务组件自行处理空态；「资源不存在」类错误由各 mock 内部 throw，走下方 catch 分支
         if (config.showSuccessMessage) {
           showSuccess('操作成功')
         }
-        return { code: 200, message: '', data: mockData } as any
+        return { code: 200, message: '', data: mockData ?? null } as any
       } catch (e: any) {
         const err = new HttpError(e.message || '操作失败', 500)
         if (config.showErrorMessage !== false) {

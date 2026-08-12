@@ -27,78 +27,60 @@
           />
         </ElSelect>
       </div>
-      <ElButton type="primary" :icon="Plus" :disabled="!customerId" @click="handleAdd"
-        >新增关键人</ElButton
-      >
+      <div class="toolbar-actions">
+        <ElButton :icon="Download" :loading="exporting" :disabled="!list.length" @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ElButton type="primary" :icon="Plus" :disabled="!customerId" @click="handleAdd"
+          >新增关键人</ElButton
+        >
+      </div>
     </div>
 
-    <!-- 关键人列表 -->
-    <ElTable
-      v-loading="loading"
-      :data="list"
-      border
-      stripe
-      size="small"
+    <!-- 关键人列表：列走配置驱动;attitude/status可空条件色/交付项目派生列走插槽,操作走#actions -->
+    <DynamicTable
+      menu="customer"
+      sub-page="customer_detail"
+      sub-module="rel_keyperson"
+      :data="list as unknown as Record<string, unknown>[]"
+      :data-loading="loading"
       empty-text="暂无关键人信息"
-      style="width: 100%"
+      :action-width="180"
     >
-      <ElTableColumn prop="name" label="姓名" width="90" show-overflow-tooltip />
-      <ElTableColumn prop="category" label="所属类别" width="90" align="center">
-        <template #default="{ row }">{{ row.category || '-' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="department" label="所在部门" min-width="120" show-overflow-tooltip />
-      <ElTableColumn prop="title" label="职务层级" width="90" align="center" />
-      <ElTableColumn prop="phone" label="联系电话" min-width="120" />
-      <ElTableColumn prop="attitude" label="对我方态度" width="100" align="center">
-        <template #default="{ row }">
-          <ElTag
-            v-if="row.attitude"
-            :type="attitudeTagMap[row.attitude] || 'info'"
-            size="small"
-            disable-transitions
-          >
-            {{ row.attitude }}
-          </ElTag>
-          <span v-else>-</span>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn prop="personality" label="性格类型" min-width="100" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.personality || '-' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="hobby" label="个人爱好" min-width="120" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.hobby || '-' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="birthday" label="生日" width="110" align="center">
-        <template #default="{ row }">{{ row.birthday || '-' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="creatorName" label="录入人" width="90" />
-      <ElTableColumn prop="creatorDept" label="录入部门" min-width="100" show-overflow-tooltip />
-      <ElTableColumn prop="status" label="状态" width="80" align="center">
-        <template #default="{ row }">
-          <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small" disable-transitions>
-            {{ row.status === 1 ? '启用' : '停用' }}
-          </ElTag>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="交付项目" width="100" align="center">
-        <template #default="{ row }">
-          <ElButton
-            link
-            type="primary"
-            :disabled="!row.deliveryProjectCount"
-            @click="handleViewProjects(row as KeyPersonListItem)"
-          >
-            {{ row.deliveryProjectCount }} 个
-          </ElButton>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="操作" width="120" align="center" fixed="right">
-        <template #default="{ row }">
-          <ElButton link type="primary" @click="handleEdit(row as KeyPerson)">变更</ElButton>
-          <ElButton link type="danger" @click="handleDelete(row as KeyPerson)">删除</ElButton>
-        </template>
-      </ElTableColumn>
-    </ElTable>
+      <template #col:attitude="{ row }">
+        <ElTag
+          v-if="row.attitude"
+          :type="attitudeTagMap[row.attitude as string] || 'info'"
+          size="small"
+          disable-transitions
+        >
+          {{ row.attitude }}
+        </ElTag>
+        <span v-else>-</span>
+      </template>
+      <template #col:status="{ row }">
+        <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small" disable-transitions>
+          {{ keyPersonStatusMap[row.status as number] ?? '-' }}
+        </ElTag>
+      </template>
+      <template #col:deliveryProjectCount="{ row }">
+        <ElButton
+          link
+          type="primary"
+          :disabled="!row.deliveryProjectCount"
+          @click="handleViewProjects(row as KeyPersonListItem)"
+        >
+          {{ row.deliveryProjectCount }} 个
+        </ElButton>
+      </template>
+      <template #actions="{ row }">
+        <ElButton link type="primary" @click="handleEdit(row as KeyPerson)">变更</ElButton>
+        <ElButton link type="primary" @click="openHistory(row as KeyPersonListItem)"
+          >操作日志</ElButton
+        >
+        <ElButton link type="danger" @click="handleDelete(row as KeyPerson)">删除</ElButton>
+      </template>
+    </DynamicTable>
 
     <!-- 新增/变更关键人弹窗 -->
     <ElDialog
@@ -108,85 +90,16 @@
       append-to-body
       @closed="resetForm"
     >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <ElRow :gutter="16">
-          <ElCol :span="12">
-            <ElFormItem label="姓名" prop="name">
-              <ElInput v-model="form.name" placeholder="请输入姓名" maxlength="50" />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="所属类别">
-              <ElSelect v-model="form.category" placeholder="请选择" clearable style="width: 100%">
-                <ElOption v-for="c in CATEGORY_OPTIONS" :key="c" :label="c" :value="c" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="所在部门" prop="department">
-              <ElInput v-model="form.department" placeholder="请输入所在部门" maxlength="50" />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="职务层级" prop="title">
-              <ElSelect v-model="form.title" placeholder="请选择" style="width: 100%">
-                <ElOption v-for="t in TITLE_OPTIONS" :key="t" :label="t" :value="t" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="联系电话" prop="phone">
-              <ElInput v-model="form.phone" placeholder="请输入手机号或座机" maxlength="20" />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="对我方态度">
-              <ElSelect v-model="form.attitude" placeholder="请选择" clearable style="width: 100%">
-                <ElOption v-for="a in ATTITUDE_OPTIONS" :key="a" :label="a" :value="a" />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="性格类型">
-              <ElInput v-model="form.personality" placeholder="请输入性格类型" maxlength="50" />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="生日">
-              <ElDatePicker
-                v-model="form.birthday"
-                type="date"
-                placeholder="请选择生日"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              />
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="12">
-            <ElFormItem label="状态" prop="status">
-              <ElSelect v-model="form.status" placeholder="请选择" style="width: 100%">
-                <ElOption
-                  v-for="s in KEY_PERSON_STATUS_OPTIONS"
-                  :key="s.value"
-                  :label="s.label"
-                  :value="s.value"
-                />
-              </ElSelect>
-            </ElFormItem>
-          </ElCol>
-          <ElCol :span="24">
-            <ElFormItem label="个人爱好">
-              <ElInput
-                v-model="form.hobby"
-                type="textarea"
-                :rows="2"
-                placeholder="请输入个人爱好"
-                maxlength="100"
-              />
-            </ElFormItem>
-          </ElCol>
-        </ElRow>
-      </ElForm>
+      <!-- 关键人录入字段配置驱动（customer/customer_detail/key_person），选项经 extraOptions 注入 -->
+      <DynamicFormRuntime
+        ref="runtimeRef"
+        menu="customer"
+        sub-page="customer_detail"
+        sub-module="key_person"
+        label-width="90px"
+        :extra-options="extraOptions"
+        @loaded="onLoaded"
+      />
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
@@ -199,14 +112,22 @@
       :key-person-id="currentPersonId"
       :key-person-name="currentPersonName"
     />
+    <!-- 操作日志抽屉 -->
+    <OperationHistoryDrawer
+      v-model:open="historyVisible"
+      entity-type="customerKeyPerson"
+      :entity-id="historyId"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, watch } from 'vue'
+  import { ref, reactive, computed, watch } from 'vue'
   import { useDebounceFn } from '@vueuse/core'
-  import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Plus, Search } from '@element-plus/icons-vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { Plus, Search, Download } from '@element-plus/icons-vue'
+  import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
+  import type { FieldOption } from '@/components/DynamicForm/DynamicFieldControl.vue'
   import {
     getKeyPersonList,
     addKeyPerson,
@@ -216,15 +137,22 @@
     TITLE_OPTIONS,
     ATTITUDE_OPTIONS,
     KEY_PERSON_STATUS_OPTIONS,
+    keyPersonStatusMap,
     attitudeTagMap,
     type KeyPerson,
     type KeyPersonListItem
   } from '@/api/customerKeyPerson'
+  import { useExcelExport } from '@/composables/useExcelExport'
+  import type { ExportColumn } from '@/utils/exportExcel'
   import DeliveryProjectDialog from './DeliveryProjectDialog.vue'
+  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'KeyPersonTab' })
 
   const props = defineProps<{ customerId: number | null }>()
+  // 向父级上报关键人条数，供详情抽屉 Tab 标题显示括号数字
+  const emit = defineEmits<{ 'count-change': [count: number] }>()
 
   const loading = ref(false)
   const submitLoading = ref(false)
@@ -236,6 +164,50 @@
   const projectDialogVisible = ref(false)
   const currentPersonId = ref<number | null>(null)
   const currentPersonName = ref('')
+
+  // 操作日志抽屉状态
+  const historyVisible = ref(false)
+  const historyId = ref<number | null>(null)
+  function openHistory(row: KeyPersonListItem) {
+    historyId.value = row.id
+    historyVisible.value = true
+  }
+
+  // 导出列定义：与列表展示字段对齐，含创建时间/更新时间
+  const exportColumns: ExportColumn[] = [
+    { prop: 'name', label: '姓名' },
+    { prop: 'category', label: '所属类别' },
+    { prop: 'department', label: '所在部门' },
+    { prop: 'title', label: '职务层级' },
+    { prop: 'phone', label: '联系电话' },
+    { prop: 'attitude', label: '对我方态度', formatter: (v: unknown) => (v ? String(v) : '-') },
+    { prop: 'personality', label: '性格类型' },
+    { prop: 'hobby', label: '个人爱好' },
+    { prop: 'birthday', label: '生日' },
+    { prop: 'creatorName', label: '录入人' },
+    { prop: 'creatorDept', label: '录入部门' },
+    {
+      prop: 'status',
+      label: '状态',
+      formatter: (v: unknown) => keyPersonStatusMap[v as number] ?? '-'
+    },
+    { prop: 'createTime', label: '创建时间' },
+    { prop: 'updateTime', label: '更新时间' }
+  ]
+  // 导出：拉取当前客户全部关键人后导出（子列表数据量小，直接用当前筛选结果）
+  const { exporting, progressText, handleExport } = useExcelExport<KeyPersonListItem>({
+    fetchAll: async () => {
+      if (!props.customerId) return []
+      const { data } = await getKeyPersonList({
+        customerId: props.customerId,
+        name: filterName.value || undefined,
+        status: filterStatus.value === '' ? undefined : filterStatus.value
+      })
+      return data || []
+    },
+    columns: exportColumns,
+    fileName: '客户关键人'
+  })
 
   /** 查看指定关键人关联的交付项目 */
   function handleViewProjects(row: KeyPersonListItem) {
@@ -267,13 +239,21 @@
 
   const handleFilter = useDebounceFn(fetchList, 300)
 
-  // 弹窗与表单
+  // 弹窗与表单（字段配置驱动，校验规则由字段编排 required/validation 生成）
   const dialogVisible = ref(false)
   const isEditing = ref(false)
-  const formRef = ref<FormInstance>()
+  const runtimeRef = ref<InstanceType<typeof DynamicFormRuntime>>()
+  const editingId = ref<number | undefined>()
 
-  const initialForm = (): Partial<KeyPerson> => ({
-    id: undefined,
+  // 注入枚举选项：类别/职务/态度为名称字符串数组，状态为 {label,value}
+  const extraOptions = computed<Record<string, FieldOption[]>>(() => ({
+    category: CATEGORY_OPTIONS,
+    title: TITLE_OPTIONS,
+    attitude: ATTITUDE_OPTIONS,
+    status: KEY_PERSON_STATUS_OPTIONS
+  }))
+
+  const initialModel = (): Partial<KeyPerson> => ({
     name: '',
     category: '',
     department: '',
@@ -285,31 +265,37 @@
     birthday: '',
     status: 1
   })
-  const form = reactive<Partial<KeyPerson>>(initialForm())
 
-  const rules: FormRules = {
-    name: [
-      { required: true, message: '请输入姓名', trigger: 'blur' },
-      { min: 2, max: 50, message: '姓名长度为2-50个字符', trigger: 'blur' }
-    ],
-    department: [{ required: true, message: '请输入所在部门', trigger: 'blur' }],
-    title: [{ required: true, message: '请选择职务层级', trigger: 'change' }],
-    phone: [
-      { required: true, message: '请输入联系电话', trigger: 'blur' },
-      { pattern: /^(1\d{10}|0\d{2,3}-?\d{7,8})$/, message: '联系电话格式不正确', trigger: 'blur' }
-    ],
-    status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+  // 首次打开时 ElDialog 内容懒渲染，运行时组件尚未挂载，需等 @loaded 后再回填
+  let pendingModel: Partial<KeyPerson> | null = null
+
+  function applyModel(model: Partial<KeyPerson>) {
+    runtimeRef.value?.setModel({ ...model } as Record<string, unknown>)
+  }
+
+  function openDialog(model: Partial<KeyPerson>) {
+    if (runtimeRef.value) applyModel(model)
+    else pendingModel = model
+    dialogVisible.value = true
+  }
+
+  function onLoaded() {
+    if (pendingModel) {
+      applyModel(pendingModel)
+      pendingModel = null
+    }
   }
 
   function handleAdd() {
     isEditing.value = false
-    dialogVisible.value = true
+    editingId.value = undefined
+    openDialog(initialModel())
   }
 
   function handleEdit(row: KeyPerson) {
     isEditing.value = true
-    Object.assign(form, { ...row })
-    dialogVisible.value = true
+    editingId.value = row.id
+    openDialog({ ...initialModel(), ...row })
   }
 
   async function handleDelete(row: KeyPerson) {
@@ -328,14 +314,17 @@
   /** 提交新增/变更 */
   async function handleSubmit() {
     if (!props.customerId) return
+    const runtime = runtimeRef.value
+    if (!runtime) return
     try {
-      await formRef.value?.validate()
+      if (!(await runtime.validate())) return
       submitLoading.value = true
-      if (isEditing.value && form.id) {
-        await updateKeyPerson({ ...form, id: form.id })
+      const model = runtime.getModel() as Partial<KeyPerson>
+      if (isEditing.value && editingId.value) {
+        await updateKeyPerson({ ...model, id: editingId.value })
         ElMessage.success('更新成功')
       } else {
-        await addKeyPerson({ ...form, customerId: props.customerId })
+        await addKeyPerson({ ...model, customerId: props.customerId })
         ElMessage.success('新增成功')
       }
       dialogVisible.value = false
@@ -348,8 +337,8 @@
   }
 
   function resetForm() {
-    formRef.value?.resetFields()
-    Object.assign(form, initialForm())
+    runtimeRef.value?.setModel({ ...initialModel() } as Record<string, unknown>)
+    pendingModel = null
   }
 
   // 客户切换时重新加载列表；筛选条件重置
@@ -360,6 +349,13 @@
       filterStatus.value = ''
       fetchList()
     },
+    { immediate: true }
+  )
+
+  // 列表条数变化时上报父级（Tab 标题括号数字）
+  watch(
+    () => list.value.length,
+    (count) => emit('count-change', count),
     { immediate: true }
   )
 </script>

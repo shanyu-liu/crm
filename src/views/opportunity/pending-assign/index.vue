@@ -1,13 +1,9 @@
-<!-- 待分配商机页面：展示指派给当前登录人待其二次分配的商机，支持单条/批量分配 -->
+<!-- 待分配商机页面：展示自动分配未匹配到负责人的商机，由管理员手动分配 -->
 <template>
   <div class="pending-assign">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm
-        :model="filterForm"
-        :inline="true"
-        class="filter-form annot-pending-assign-filter-main"
-      >
+      <ElForm :model="filterForm" :inline="true" class="filter-form">
         <ElFormItem label="商机名称">
           <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
         </ElFormItem>
@@ -15,7 +11,7 @@
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
         <ElFormItem label="创建人">
-          <ElSelect v-model="filterForm.creatorId" placeholder="请选择" filterable clearable>
+          <ElSelect v-model="filterForm.creatorId" placeholder="请选择" clearable filterable>
             <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
           </ElSelect>
         </ElFormItem>
@@ -25,148 +21,54 @@
         </ElFormItem>
       </ElForm>
     </ElCard>
+
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
-      <div class="table-header">
-        <div class="header-left">
-          <ElButton
-            type="primary"
-            :icon="Promotion"
-            :disabled="selectedRows.length === 0"
-            class="annot-pending-assign-action-batch-assign"
-            @click="handleBatchAssign"
-          >
-            批量分配
-          </ElButton>
-          <span class="selected-tip">已选 {{ selectedRows.length }} 项</span>
-        </div>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
+      <!-- 批量操作栏 -->
+      <div class="table-toolbar">
+        <ElButton type="primary" :disabled="selectedRows.length === 0" @click="openBatchAssign">
+          批量分配{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
+        </ElButton>
+        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
       </div>
-
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <!-- 配置驱动列表：列由「待分配商机/列表列」编排决定；多选走引擎 selection，name/地域/budget 走插槽 -->
+        <DynamicTable
+          ref="tableRef"
+          menu="opportunity"
+          sub-page="opportunity_pending"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
+          selection
           height="100%"
-          style="width: 100%"
           empty-text="暂无待分配商机"
-          class="annot-pending-assign-field-list"
+          :action-width="160"
           @selection-change="handleSelectionChange"
         >
-          <ElTableColumn type="selection" width="50" />
-          <ElTableColumn prop="name" label="商机名称" min-width="220" show-overflow-tooltip>
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
-                row.name
-              }}</ElButton>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('customerName')"
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('stage')"
-            prop="stage"
-            label="商机状态"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">
-              <ElTag :type="stageTagMap[row.stage]?.tagType" size="small" disable-transitions>
-                {{ stageTagMap[row.stage]?.label }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('source')"
-            prop="source"
-            label="商机来源"
-            width="110"
-            align="center"
-          >
-            <template #default="{ row }">{{ sourceMap[row.source] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('projectType')"
-            prop="projectType"
-            label="项目性质"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">{{ projectTypeMap[row.projectType] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('budget')"
-            prop="budget"
-            label="预算(万元)"
-            width="110"
-            align="right"
-          >
-            <template #default="{ row }">{{ row.budget?.toLocaleString() ?? '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('projectCycle')"
-            prop="projectCycle"
-            label="项目周期"
-            width="100"
-            align="center"
-          >
-            <template #default="{ row }">{{
-              row.projectCycle ? row.projectCycle + ' 个月' : '-'
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('expectedCloseDate')"
-            prop="expectedCloseDate"
-            label="预计签约时间"
-            width="120"
-            align="center"
-          />
-          <ElTableColumn v-if="isVisible('ownerName')" prop="ownerName" label="负责人" width="110">
-            <template #default="{ row }">{{ row.ownerName || '公海池' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('creatorName')"
-            prop="creatorName"
-            label="创建人"
-            width="110"
-          >
-            <template #default="{ row }">{{ row.creatorName || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('nextFollowTime')"
-            prop="nextFollowTime"
-            label="下次跟进"
-            width="160"
-            align="center"
-          >
-            <template #default="{ row }">
-              <span :class="{ 'overdue-text': isOverdue(row.nextFollowTime) }">
-                {{ row.nextFollowTime || '-' }}
-              </span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="140" align="center" fixed="right">
-            <template #default="{ row }">
-              <span class="annot-pending-assign-action-row-ops">
-                <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)"
-                  >详情</ElButton
-                >
-                <ElButton link type="primary" @click="handleAssign(row as Opportunity)"
-                  >分配</ElButton
-                >
-              </span>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 商机名称：链接跳详情 -->
+          <template #col:name="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
+              row.name
+            }}</ElButton>
+          </template>
+          <!-- 地域：由 regions 数组派生 -->
+          <template #col:regionsText="{ row }">{{ formatRegionsText(row as Opportunity) }}</template>
+          <!-- 商机金额：0 视作未填显示 '-'（保留原逻辑，非引擎 amount 的 "0"） -->
+          <template #col:budget="{ row }">{{
+            row.budget ? row.budget.toLocaleString() : '-'
+          }}</template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)"
+              >详情</ElButton
+            >
+            <ElButton link type="success" @click="openAssign(row as Opportunity)">分配</ElButton>
+          </template>
+        </DynamicTable>
       </div>
-
       <div class="pagination-container">
         <ElPagination
           v-model:current-page="pagination.page"
@@ -179,40 +81,50 @@
         />
       </div>
     </ElCard>
+    <!-- 分配负责人弹窗（单条/批量共用） -->
+    <ElDialog v-model="assignVisible" :title="isBatch ? '批量分配负责人' : '分配负责人'" width="420px" append-to-body>
+      <ElForm label-width="90px">
+        <ElFormItem :label="isBatch ? '已选商机' : '商机名称'">
+          <span class="assign-oppo-name">{{
+            isBatch ? `共 ${selectedRows.length} 条商机` : assignTarget?.name
+          }}</span>
+        </ElFormItem>
+        <ElFormItem label="负责人" required>
+          <ElSelect
+            v-model="assignOwnerId"
+            filterable
+            placeholder="请选择负责人"
+            style="width: 100%"
+          >
+            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
+          </ElSelect>
+        </ElFormItem>
+      </ElForm>
+      <template #footer>
+        <ElButton @click="assignVisible = false">取消</ElButton>
+        <ElButton type="primary" :loading="assigning" @click="handleAssign">确认分配</ElButton>
+      </template>
+    </ElDialog>
 
-    <!-- 分配弹窗 -->
-    <AssignDialog
-      v-model:open="assignVisible"
-      :ids="assignIds"
-      :first-name="assignFirstName"
-      :user-options="userOptions"
-      @success="handleAssignSuccess"
-    />
-    <!-- 详情抽屉：仅基本信息+编辑+操作日志，不含成本测算与跟进记录 -->
-    <PendingAssignDetailDrawer
-      v-model:open="detailVisible"
-      :opportunity-id="currentId"
-      @refresh="fetchList"
-    />
+    <!-- 商机详情抽屉 -->
+    <OpportunityDetail v-model:open="detailVisible" :opportunity-id="currentId" />
   </div>
 </template>
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Search, Promotion } from '@element-plus/icons-vue'
+  import { Search, Download } from '@element-plus/icons-vue'
   import {
     getPendingAssignList,
-    sourceMap,
-    stageTagMap,
-    projectTypeMap,
+    manualAssign,
+    batchAssign,
+    formatRegionsText,
     type Opportunity
   } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
-  import { useUserStore } from '@/store/modules/user'
-  import AssignDialog from './components/AssignDialog.vue'
-  import PendingAssignDetailDrawer from './components/PendingAssignDetailDrawer.vue'
-  import ColumnSettings from '@/components/ColumnSettings/index.vue'
-  import { useColumnSettings } from '@/composables/useColumnSettings'
+  import { usePendingAssignExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import OpportunityDetail from '../list/components/OpportunityDetail.vue'
 
   defineOptions({ name: 'OpportunityPendingAssign' })
 
@@ -220,26 +132,6 @@
     id: number
     name: string
   }
-
-  const userStore = useUserStore()
-
-  // 列显示配置：与商机列表保持一致（重要字段默认显示，其余默认隐藏）
-  const {
-    checkList,
-    isVisible,
-    reset: resetColumns
-  } = useColumnSettings('opportunity-pending-assign', [
-    { prop: 'customerName', label: '客户名称', defaultVisible: true },
-    { prop: 'stage', label: '商机状态', defaultVisible: true },
-    { prop: 'source', label: '商机来源', defaultVisible: true },
-    { prop: 'projectType', label: '项目性质', defaultVisible: false },
-    { prop: 'budget', label: '预算(万元)', defaultVisible: true },
-    { prop: 'projectCycle', label: '项目周期', defaultVisible: false },
-    { prop: 'expectedCloseDate', label: '预计签约时间', defaultVisible: true },
-    { prop: 'ownerName', label: '负责人', defaultVisible: true },
-    { prop: 'creatorName', label: '创建人', defaultVisible: true },
-    { prop: 'nextFollowTime', label: '下次跟进', defaultVisible: true }
-  ])
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
@@ -249,28 +141,30 @@
     customerName: '',
     creatorId: undefined as number | undefined
   })
-
   const userOptions = ref<UserOption[]>([])
-  const selectedRows = ref<Opportunity[]>([])
 
-  // 分配弹窗状态
-  const assignVisible = ref(false)
-  const assignIds = ref<number[]>([])
-  const assignFirstName = ref('')
-
-  // 详情抽屉状态
+  // 详情抽屉
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
 
-  /** 打开商机详情抽屉 */
-  function handleViewDetail(row: Opportunity) {
-    currentId.value = row.id
-    detailVisible.value = true
-  }
+  // 表格多选
+  const tableRef = ref()
+  const selectedRows = ref<Opportunity[]>([])
 
-  /** 判断下次跟进时间是否逾期 */
-  function isOverdue(time: string | null) {
-    return !!time && new Date(time).getTime() < Date.now()
+  // 导出：配置驱动主体列(跟随商机 basic_info 编排增删) + 固定前后列，按当前筛选拉全量
+  const { exporting, progressText, handleExport, loadExportColumns } =
+    usePendingAssignExport(filterForm)
+
+  // 分配弹窗（单条/批量共用，isBatch 区分）
+  const assignVisible = ref(false)
+  const assigning = ref(false)
+  const assignTarget = ref<Opportunity | null>(null)
+  const assignOwnerId = ref<number | undefined>(undefined)
+  const isBatch = ref(false)
+
+  /** 表格多选变化（DynamicTable 回传泛型行，断言为 Opportunity） */
+  function handleSelectionChange(rows: Record<string, unknown>[]) {
+    selectedRows.value = rows as unknown as Opportunity[]
   }
 
   /** 加载可分配的负责人选项 */
@@ -283,6 +177,7 @@
     }
   }
 
+  /** 拉取待分配商机列表 */
   async function fetchList() {
     loading.value = true
     try {
@@ -290,8 +185,6 @@
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
         creatorId: filterForm.creatorId,
-        // 按当前登录人过滤：仅看指派给自己待处理的商机
-        currentUserId: userStore.getUserInfo.id ?? undefined,
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -314,40 +207,69 @@
     handleSearch()
   }
 
-  /** 表格多选变化 */
-  function handleSelectionChange(rows: Opportunity[]) {
-    selectedRows.value = rows
+  /** 查看商机详情 */
+  function handleViewDetail(row: Opportunity) {
+    currentId.value = row.id
+    detailVisible.value = true
   }
 
-  /** 单条分配 */
-  function handleAssign(row: Opportunity) {
-    assignIds.value = [row.id]
-    assignFirstName.value = row.name
+  /** 打开单条分配弹窗 */
+  function openAssign(row: Opportunity) {
+    isBatch.value = false
+    assignTarget.value = row
+    assignOwnerId.value = undefined
     assignVisible.value = true
   }
 
-  /** 批量分配 */
-  function handleBatchAssign() {
+  /** 打开批量分配弹窗 */
+  function openBatchAssign() {
     if (selectedRows.value.length === 0) {
-      ElMessage.warning('请先选择要分配的商机')
+      ElMessage.warning('请先勾选待分配商机')
       return
     }
-    assignIds.value = selectedRows.value.map((r) => r.id)
-    assignFirstName.value = selectedRows.value[0]?.name || ''
+    isBatch.value = true
+    assignTarget.value = null
+    assignOwnerId.value = undefined
     assignVisible.value = true
   }
 
-  /** 分配成功后刷新列表 */
-  function handleAssignSuccess() {
-    fetchList()
+  /** 确认分配（单条/批量共用） */
+  async function handleAssign() {
+    if (!assignOwnerId.value) {
+      ElMessage.warning('请选择负责人')
+      return
+    }
+    const owner = userOptions.value.find((u) => u.id === assignOwnerId.value)
+    try {
+      assigning.value = true
+      if (isBatch.value) {
+        const ids = selectedRows.value.map((r) => r.id)
+        await batchAssign(ids, assignOwnerId.value, owner?.name || '')
+        ElMessage.success(`已分配 ${ids.length} 条商机`)
+      } else {
+        if (!assignTarget.value) return
+        await manualAssign(assignTarget.value.id, assignOwnerId.value, owner?.name || '')
+        ElMessage.success('分配成功')
+      }
+      assignVisible.value = false
+      // 分配成功后清空勾选态，避免旧行对象残留导致重复分配
+      tableRef.value?.clearSelection()
+      selectedRows.value = []
+      fetchList()
+    } catch (error: any) {
+      ElMessage.error(error.message || '分配失败')
+    } finally {
+      assigning.value = false
+    }
   }
 
   onMounted(() => {
     loadUsers()
     fetchList()
+    // 拉取配置驱动的导出主体列(跟随商机 basic_info 编排)
+    loadExportColumns()
   })
 </script>
-
 <style lang="scss" scoped>
   .pending-assign {
     height: 100%;
@@ -386,27 +308,17 @@
         flex-direction: column;
       }
 
-      .table-header {
+      .table-toolbar {
+        margin-bottom: 12px;
         flex-shrink: 0;
-        margin-bottom: 16px;
         display: flex;
-        justify-content: space-between;
-        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
 
-        .header-left {
-          display: flex;
-          align-items: center;
-          gap: 12px;
+        // flex 容器下清除 Element 相邻按钮默认 margin，间距统一由 gap 控制
+        :deep(.el-button + .el-button) {
+          margin-left: 0;
         }
-
-        .selected-tip {
-          font-size: 13px;
-          color: var(--el-text-color-secondary);
-        }
-      }
-
-      .overdue-text {
-        color: var(--el-color-danger);
       }
 
       .table-container {
@@ -420,6 +332,11 @@
         margin-top: 16px;
         flex-shrink: 0;
       }
+    }
+
+    .assign-oppo-name {
+      color: var(--el-text-color-primary);
+      font-weight: 500;
     }
   }
 </style>

@@ -7,48 +7,44 @@
       <!-- 操作栏 -->
       <div class="table-header">
         <ElButton type="primary" :icon="Plus" class="annot-oppo-conflict-action-add" @click="addVisible = true">添加冲突商机</ElButton>
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
       </div>
 
-      <!-- 冲突列表 -->
+      <!-- 冲突列表：列由「认领冲突处理/列表列」编排决定；涉及商机为数组拼接派生列走插槽 -->
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <DynamicTable
           class="annot-oppo-conflict-field-list"
+          menu="opportunity"
+          sub-page="opportunity_conflict"
+          sub-module="list_column"
           :data="conflictList"
-          border
-          stripe
+          :data-loading="loading"
           height="100%"
-          style="width: 100%"
           empty-text="暂无待处理冲突"
+          :action-width="190"
         >
-          <ElTableColumn
-            prop="primaryOpportunityName"
-            label="主商机"
-            min-width="220"
-            show-overflow-tooltip
-          />
-          <ElTableColumn label="涉及商机" min-width="240" show-overflow-tooltip>
-            <template #default="{ row }">
-              {{ (row as AssignConflict).opportunities.map((o) => o.opportunityName).join('、') }}
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="claimants" label="涉及负责人" min-width="160" show-overflow-tooltip />
-          <ElTableColumn prop="conflictTime" label="冲突时间" width="180" align="center" />
-          <ElTableColumn label="操作" width="190" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" class="annot-oppo-conflict-action-resolve" @click="handleResolve(row as AssignConflict)"
-                >裁决</ElButton
-              >
-              <ElButton
-                link
-                type="primary"
-                class="annot-oppo-conflict-action-history"
-                @click="openHistory((row as AssignConflict).primaryOpportunityId)"
-                >操作日志</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 涉及商机：opportunities 数组 → 名称拼接 -->
+          <template #col:opportunities="{ row }">
+            {{ (row as AssignConflict).opportunities.map((o) => o.opportunityName).join('、') }}
+          </template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton
+              link
+              type="primary"
+              class="annot-oppo-conflict-action-resolve"
+              @click="handleResolve(row as AssignConflict)"
+              >裁决</ElButton
+            >
+            <ElButton
+              link
+              type="primary"
+              class="annot-oppo-conflict-action-history"
+              @click="openHistory((row as AssignConflict).primaryOpportunityId)"
+              >操作日志</ElButton
+            >
+          </template>
+        </DynamicTable>
       </div>
     </ElCard>
 
@@ -75,12 +71,14 @@
 <script setup lang="ts">
   import { ref, onMounted } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Plus } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import { getAssignConflictList, type AssignConflict } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import AddConflictDialog from './components/AddConflictDialog.vue'
   import ResolveConflictDialog from './components/ResolveConflictDialog.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { useExcelExport } from '@/composables/useExcelExport'
 
   defineOptions({ name: 'OpportunityConflict' })
 
@@ -129,6 +127,32 @@
       loading.value = false
     }
   }
+
+  // 导出列定义：覆盖冲突实体全部字段，涉及商机数组拼接为名称串，状态转中文
+  const exportColumns = [
+    { prop: 'id', label: '冲突ID' },
+    { prop: 'primaryOpportunityName', label: '主商机' },
+    {
+      prop: 'opportunities',
+      label: '涉及商机',
+      formatter: (v: unknown) =>
+        Array.isArray(v) ? v.map((o) => o.opportunityName).join('、') : '-'
+    },
+    { prop: 'claimants', label: '涉及负责人' },
+    { prop: 'conflictTime', label: '冲突时间' },
+    // 冲突状态：1 待处理 / 2 已裁决
+    { prop: 'status', label: '状态', formatter: (v: unknown) => (v === 2 ? '已裁决' : '待处理') }
+  ]
+
+  // 导出：冲突列表接口直接返回数组，无分页参数
+  const { exporting, handleExport } = useExcelExport<AssignConflict>({
+    fetchAll: async () => {
+      const { data } = await getAssignConflictList()
+      return data || []
+    },
+    columns: exportColumns,
+    fileName: '认领冲突处理'
+  })
 
   /** 打开裁决弹窗 */
   function handleResolve(row: AssignConflict) {

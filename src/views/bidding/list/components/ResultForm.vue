@@ -14,6 +14,7 @@
             <ElSelect v-model="form.result" placeholder="请选择开标结果" style="width: 100%">
               <ElOption label="中标" :value="1" />
               <ElOption label="未中标" :value="2" />
+              <ElOption label="流标" :value="3" />
               <ElOption label="废标" :value="4" />
             </ElSelect>
           </ElFormItem>
@@ -32,6 +33,28 @@
         <ElCol :span="12">
           <ElFormItem label="开标地点">
             <ElInput v-model="form.openPlace" maxlength="100" placeholder="请输入开标地点" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="项目开始时间">
+            <ElDatePicker
+              v-model="form.projectStartTime"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="请选择项目开始时间"
+              style="width: 100%"
+            />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="项目结束时间">
+            <ElDatePicker
+              v-model="form.projectEndTime"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="请选择项目结束时间"
+              style="width: 100%"
+            />
           </ElFormItem>
         </ElCol>
         <ElCol :span="12">
@@ -127,15 +150,15 @@
         </ElCol>
         <ElCol :span="24">
           <ElFormItem
-            v-if="form.result === 2 || form.result === 4"
-            label="废标/未中标原因"
+            v-if="form.result === 2 || form.result === 3 || form.result === 4"
+            label="废标/流标原因"
           >
             <ElInput
               v-model="form.remark"
               type="textarea"
               :rows="2"
               maxlength="1000"
-              placeholder="请输入废标或未中标原因"
+              placeholder="请输入未中标、流标或废标原因"
             />
           </ElFormItem>
           <ElFormItem v-else label="结果说明">
@@ -171,10 +194,11 @@
   }>()
   const emit = defineEmits<{ 'update:open': [value: boolean]; success: [] }>()
 
-  // 由项目状态反推结果码：已中标→1、已流标→2(未中标)、已废标→4，其余未出结果→undefined
+  // 由项目状态反推结果码：已中标→1、未中标→2、已流标→3、已废标→4，其余未出结果→undefined
   function statusToResultCode(status?: string): number | undefined {
     if (status === '已中标') return 1
-    if (status === '已流标') return 2
+    if (status === '未中标') return 2
+    if (status === '已流标') return 3
     if (status === '已废标') return 4
     return undefined
   }
@@ -191,6 +215,8 @@
     score: undefined as number | undefined,
     remark: '',
     openTime: '',
+    projectStartTime: '',
+    projectEndTime: '',
     openPlace: '',
     participants: '',
     ourQuote: undefined as number | undefined,
@@ -231,6 +257,8 @@
           score: ed.score ?? undefined,
           remark: ed.resultRemark || '',
           openTime: or?.openTime || ed.openTime || '',
+          projectStartTime: or?.projectStartTime || '',
+          projectEndTime: or?.projectEndTime || '',
           openPlace: or?.openPlace || '',
           participants: or?.participants || '',
           ourQuote: or?.ourQuote ?? undefined,
@@ -257,6 +285,8 @@
         score: form.score,
         resultRemark: form.remark,
         openTime: form.openTime || undefined,
+        projectStartTime: form.projectStartTime || undefined,
+        projectEndTime: form.projectEndTime || undefined,
         openPlace: form.openPlace || undefined,
         participants: form.participants || undefined,
         ourQuote: form.ourQuote,

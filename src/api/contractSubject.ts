@@ -1,0 +1,86 @@
+import request from '@/utils/http'
+
+/** 合同主体（收入合同签订时选择的我方签订主体） */
+export interface ContractSubject {
+  /** 数据项ID（系统生成，前置固定列，不参与编排） */
+  id: number
+  /** 合同主体名称 */
+  subjectName: string
+  /** 注册地 */
+  registerPlace: string
+  /** 数据项代码 */
+  dataCode: string
+  /** 启用状态：1 启用 0 停用 */
+  status: number
+  /** 排序标识（数值越小越靠前） */
+  orderNum: number
+  /** 财务编码 */
+  financeCode: string
+  /** 备注 */
+  remark: string
+  /** 扩展属性 */
+  extAttr: string
+  /** 创建人 */
+  creatorName: string
+  createTime: string
+  /** 修改人 */
+  updaterName: string
+  updateTime: string
+}
+
+/** 合同主体列表查询参数 */
+export interface ContractSubjectListParams {
+  /** 数据项ID */
+  id?: number
+  /** 数据项名称（合同主体名称，模糊匹配） */
+  subjectName?: string
+  /** 启用状态 */
+  status?: number
+  page?: number
+  pageSize?: number
+}
+
+type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; total: number } }
+
+/**
+ * 获取合同主体列表（分页）
+ * GET /admin/crm/contract-subject/list
+ */
+export function getContractSubjectList(params?: ContractSubjectListParams) {
+  return request.get<PageData<ContractSubject>>({
+    url: '/admin/crm/contract-subject/list',
+    params
+  })
+}
+
+/**
+ * 新增合同主体
+ * POST /admin/crm/contract-subject/add
+ */
+export function addContractSubject(data: Partial<ContractSubject>) {
+  return request.post({ url: '/admin/crm/contract-subject/add', data })
+}
+
+/**
+ * 更新合同主体
+ * PUT /admin/crm/contract-subject/update
+ */
+export function updateContractSubject(data: Partial<ContractSubject> & { id: number }) {
+  return request.put({ url: '/admin/crm/contract-subject/update', data })
+}
+
+/**
+ * 启用/停用合同主体
+ * PUT /admin/crm/contract-subject/update-status
+ */
+export function updateContractSubjectStatus(id: number, status: number) {
+  return request.put({ url: '/admin/crm/contract-subject/update-status', data: { id, status } })
+}
+
+/**
+ * 删除合同主体
+ * DELETE /admin/crm/contract-subject/delete/:id
+ */
+export function deleteContractSubject(id: number) {
+  return request.del({ url: `/admin/crm/contract-subject/delete/${id}` })
+}

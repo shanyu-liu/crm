@@ -31,29 +31,30 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
       </div>
 
       <div class="table-container">
-        <ElTable v-loading="loading" :data="tableData" height="100%" style="width: 100%">
-          <ElTableColumn prop="id" label="ID" width="80" align="center" />
-          <ElTableColumn prop="name" label="名称" min-width="150" />
-          <ElTableColumn prop="label" label="标识" width="150" />
-          <ElTableColumn prop="remark" label="备注" min-width="200" show-overflow-tooltip />
-          <ElTableColumn prop="createTime" label="创建时间" width="180" />
-          <ElTableColumn label="操作" width="320" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleEdit(row as RoleItem)">编辑</ElButton>
-              <ElButton link type="primary" @click="handleAssignPermissions(row as RoleItem)"
-                >分配权限</ElButton
-              >
-              <ElButton link type="primary" @click="openHistory(row as RoleItem)"
-                >操作日志</ElButton
-              >
-              <ElButton link type="danger" @click="handleDelete(row as RoleItem)">删除</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+        <DynamicTable
+          menu="permission"
+          sub-page="perm_role"
+          sub-module="role_list"
+          :data="tableData"
+          :data-loading="loading"
+          :action-width="320"
+          height="100%"
+          empty-text="暂无角色数据"
+        >
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleEdit(row as RoleItem)">编辑</ElButton>
+            <ElButton link type="primary" @click="handleAssignPermissions(row as RoleItem)"
+              >分配权限</ElButton
+            >
+            <ElButton link type="primary" @click="openHistory(row as RoleItem)">操作日志</ElButton>
+            <ElButton link type="danger" @click="handleDelete(row as RoleItem)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
 
       <div class="pagination-container">
@@ -139,8 +140,9 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
+  import { useRoleExport } from './exportConfig'
   import {
     getRoleList,
     addRole,
@@ -151,6 +153,7 @@
     getMenuTree
   } from '@/api/permission'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'PermissionRole' })
 
@@ -226,6 +229,17 @@
     pagination.page = 1
     fetchRoleList()
   }
+
+  // 导出：配置驱动主体列(跟随「权限管理/角色信息」编排),按当前筛选拉全量
+  const { exporting, handleExport, loadExportColumns } = useRoleExport(async () => {
+    const { data } = await getRoleList({
+      keyword: filterForm.keyword || undefined,
+      status: filterForm.status,
+      page: 1,
+      pageSize: 99999
+    })
+    return (data?.list || []) as unknown as Record<string, unknown>[]
+  })
 
   const handleAdd = () => {
     dialogTitle.value = '新增角色'
@@ -379,6 +393,7 @@
 
   onMounted(() => {
     fetchRoleList()
+    loadExportColumns()
   })
 </script>
 
@@ -425,6 +440,7 @@
       .table-header {
         display: flex;
         align-items: center;
+        gap: 12px;
         margin-bottom: 16px;
       }
 

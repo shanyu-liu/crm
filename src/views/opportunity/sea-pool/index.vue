@@ -7,7 +7,7 @@
         <ElFormItem label="商机名称">
           <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
         </ElFormItem>
-        <ElFormItem label="商机来源">
+        <ElFormItem label="线索来源渠道">
           <ElSelect v-model="filterForm.source" placeholder="请选择" clearable>
             <ElOption
               v-for="s in SOURCE_OPTIONS"
@@ -26,52 +26,57 @@
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
+      <div class="table-header">
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
+      </div>
       <div class="table-container">
-        <ElTable
+        <!-- 配置驱动列表：列由「商机公海/列表列」编排决定；name/source映射/budget(0→-)走插槽 -->
+        <DynamicTable
           class="annot-sea-pool-field-list"
-          v-loading="loading"
+          menu="opportunity"
+          sub-page="opportunity_sea"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
           height="100%"
-          style="width: 100%"
           empty-text="暂无公海商机数据"
+          :action-width="210"
         >
-          <ElTableColumn prop="name" label="商机名称" min-width="220" show-overflow-tooltip>
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
-                row.name
-              }}</ElButton>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn prop="source" label="商机来源" width="120" align="center">
-            <template #default="{ row }">{{ sourceMap[row.source] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="budget" label="预算(万元)" width="120" align="right">
-            <template #default="{ row }">{{
-              row.budget ? row.budget.toLocaleString() : '-'
-            }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="expectedCloseDate" label="预计签约时间" width="120" align="center" />
-          <ElTableColumn prop="createTime" label="进入公海时间" width="160" align="center" />
-          <ElTableColumn label="操作" width="210" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" class="annot-sea-pool-action-detail" @click="handleViewDetail(row as Opportunity)"
-                >详情</ElButton
-              >
-              <ElButton link type="success" class="annot-sea-pool-action-claim" @click="handleClaim(row as Opportunity)">认领</ElButton>
-              <ElButton link type="primary" @click="openHistory((row as Opportunity).id)"
-                >操作日志</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 商机名称：链接跳详情 -->
+          <template #col:name="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
+              row.name
+            }}</ElButton>
+          </template>
+          <!-- 线索来源渠道：sourceMap 映射 -->
+          <template #col:source="{ row }">{{ sourceMap[row.source] || '-' }}</template>
+          <!-- 商机金额：0 视作未填显示 '-'（保留原逻辑） -->
+          <template #col:budget="{ row }">{{
+            row.budget ? row.budget.toLocaleString() : '-'
+          }}</template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton
+              link
+              type="primary"
+              class="annot-sea-pool-action-detail"
+              @click="handleViewDetail(row as Opportunity)"
+              >详情</ElButton
+            >
+            <ElButton
+              link
+              type="success"
+              class="annot-sea-pool-action-claim"
+              @click="handleClaim(row as Opportunity)"
+              >认领</ElButton
+            >
+            <ElButton link type="primary" @click="openHistory((row as Opportunity).id)"
+              >操作日志</ElButton
+            >
+          </template>
+        </DynamicTable>
       </div>
 
       <div class="pagination-container">
@@ -102,7 +107,7 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search } from '@element-plus/icons-vue'
+  import { Search, Document } from '@element-plus/icons-vue'
   import {
     getSeaPoolList,
     claimOpportunity,
@@ -110,6 +115,8 @@
     sourceMap,
     type Opportunity
   } from '@/api/opportunity'
+  import { useSeaPoolExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import SeaPoolDetailDrawer from './components/SeaPoolDetailDrawer.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
 
@@ -151,6 +158,10 @@
     }
   }
 
+  // 导出：配置驱动主体列(跟随商机 basic_info 编排增删) + 固定前后列 + 跟进记录子明细
+  const { exporting, progressText, handleExport, loadExportColumns } =
+    useSeaPoolExport(filterForm)
+
   function handleSearch() {
     pagination.page = 1
     fetchList()
@@ -180,7 +191,11 @@
     }
   }
 
-  onMounted(fetchList)
+  onMounted(() => {
+    fetchList()
+    // 拉取配置驱动的导出主体列(跟随商机 basic_info 编排)
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -219,6 +234,13 @@
         height: 100%;
         display: flex;
         flex-direction: column;
+      }
+
+      .table-header {
+        flex-shrink: 0;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: flex-end;
       }
 
       .table-container {

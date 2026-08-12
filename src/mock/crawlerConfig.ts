@@ -1,7 +1,8 @@
 // @ts-nocheck
 /**
  * 爬虫平台配置 Mock 数据
- * 字段：id/name/url/account/password/keywords/regions/frequency/crawlTime/status/createTime/updateTime
+ * 字段：id/name/url/account/password/keywords/frequency/crawlTimes/status/createTime/updateTime
+ * - crawlTimes：抓取时间点数组，格式 HH:mm，支持多个同时生效
  * - frequency：daily 每天 / weekly 每周
  * - status：1 启用 0 停用
  * - 列表返回时 password 脱敏为 ****；列表统一返回 { list, pagination }
@@ -19,7 +20,7 @@ registerEntityFields(
     account: '账号',
     keywords: '采集关键词',
     frequency: '采集频率',
-    crawlTime: '采集时间',
+    crawlTimes: '采集时间',
     status: '状态'
   },
   { enumMaps: { status: { 0: '停用', 1: '启用' } } }
@@ -33,9 +34,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_001',
     password: 'mock_password_001',
     keywords: '智慧城市,数字化平台,大数据',
-    regions: ['北京市', '上海市', '江苏省'],
     frequency: 'daily',
-    crawlTime: '02:00',
+    crawlTimes: ['02:00', '08:00', '14:00'],
     status: 1,
     createTime: '2026-05-10 10:00:00',
     updateTime: '2026-06-20 15:00:00'
@@ -47,9 +47,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_002',
     password: 'mock_password_002',
     keywords: '电子政务,信息化,系统集成',
-    regions: ['广东省', '浙江省'],
     frequency: 'weekly',
-    crawlTime: '03:30',
+    crawlTimes: ['03:30', '15:30'],
     status: 1,
     createTime: '2026-05-12 09:00:00',
     updateTime: '2026-06-18 11:00:00'
@@ -61,9 +60,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_003',
     password: 'mock_password_003',
     keywords: '智慧园区,运维服务',
-    regions: ['江苏省'],
     frequency: 'daily',
-    crawlTime: '01:00',
+    crawlTimes: ['01:00'],
     status: 0,
     createTime: '2026-05-15 14:00:00',
     updateTime: '2026-06-10 16:00:00'
@@ -75,9 +73,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_004',
     password: 'mock_password_004',
     keywords: '电网建设,变电站,输配电工程',
-    regions: ['北京市', '河北省', '天津市'],
     frequency: 'daily',
-    crawlTime: '00:30',
+    crawlTimes: ['00:30'],
     status: 1,
     createTime: '2026-05-16 10:00:00',
     updateTime: '2026-06-21 09:00:00'
@@ -89,9 +86,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_005',
     password: 'mock_password_005',
     keywords: '智能电表,配电自动化,电力物资',
-    regions: ['山东省', '河南省', '陕西省'],
     frequency: 'weekly',
-    crawlTime: '04:00',
+    crawlTimes: ['04:00'],
     status: 1,
     createTime: '2026-05-18 11:00:00',
     updateTime: '2026-06-22 10:00:00'
@@ -103,9 +99,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_006',
     password: 'mock_password_006',
     keywords: '电缆采购,箱式变电站,继电保护',
-    regions: ['广东省', '广西壮族自治区', '云南省'],
     frequency: 'daily',
-    crawlTime: '02:30',
+    crawlTimes: ['02:30'],
     status: 1,
     createTime: '2026-05-20 09:30:00',
     updateTime: '2026-06-19 14:00:00'
@@ -117,9 +112,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_007',
     password: 'mock_password_007',
     keywords: '火电检修,脱硫脱硝,汽轮机改造',
-    regions: ['内蒙古自治区', '山西省'],
     frequency: 'weekly',
-    crawlTime: '05:00',
+    crawlTimes: ['05:00'],
     status: 0,
     createTime: '2026-05-22 15:00:00',
     updateTime: '2026-06-15 16:30:00'
@@ -131,9 +125,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_008',
     password: 'mock_password_008',
     keywords: '风电机组,光伏组件,储能系统',
-    regions: ['甘肃省', '宁夏回族自治区', '青海省'],
     frequency: 'daily',
-    crawlTime: '01:30',
+    crawlTimes: ['01:30'],
     status: 1,
     createTime: '2026-05-24 10:00:00',
     updateTime: '2026-06-23 11:00:00'
@@ -145,9 +138,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_009',
     password: 'mock_password_009',
     keywords: '煤电一体化,输煤系统,除尘设备',
-    regions: ['新疆维吾尔自治区', '陕西省'],
     frequency: 'weekly',
-    crawlTime: '03:00',
+    crawlTimes: ['03:00'],
     status: 0,
     createTime: '2026-05-26 13:00:00',
     updateTime: '2026-06-12 09:30:00'
@@ -159,9 +151,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_010',
     password: 'mock_password_010',
     keywords: '智慧能源,微电网,充电桩',
-    regions: ['浙江省'],
     frequency: 'daily',
-    crawlTime: '02:00',
+    crawlTimes: ['02:00'],
     status: 1,
     createTime: '2026-05-28 09:00:00',
     updateTime: '2026-06-24 10:00:00'
@@ -173,9 +164,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_011',
     password: 'mock_password_011',
     keywords: '水电站,输变电,电力设计',
-    regions: ['四川省', '重庆市'],
     frequency: 'weekly',
-    crawlTime: '04:30',
+    crawlTimes: ['04:30'],
     status: 1,
     createTime: '2026-05-30 14:00:00',
     updateTime: '2026-06-25 15:00:00'
@@ -187,9 +177,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_012',
     password: 'mock_password_012',
     keywords: '电力试验,继电保护,状态检修',
-    regions: ['湖北省', '湖南省', '江西省'],
     frequency: 'daily',
-    crawlTime: '00:00',
+    crawlTimes: ['00:00'],
     status: 0,
     createTime: '2026-06-01 10:30:00',
     updateTime: '2026-06-11 16:00:00'
@@ -201,9 +190,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_013',
     password: 'mock_password_013',
     keywords: '海上风电,升压站,海缆敷设',
-    regions: ['广东省', '海南省'],
     frequency: 'weekly',
-    crawlTime: '05:30',
+    crawlTimes: ['05:30'],
     status: 1,
     createTime: '2026-06-03 09:00:00',
     updateTime: '2026-06-26 11:00:00'
@@ -215,9 +203,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_014',
     password: 'mock_password_014',
     keywords: '燃气轮机,热电联产,余热回收',
-    regions: ['山东省'],
     frequency: 'daily',
-    crawlTime: '01:00',
+    crawlTimes: ['01:00'],
     status: 1,
     createTime: '2026-06-05 13:00:00',
     updateTime: '2026-06-27 09:30:00'
@@ -229,9 +216,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_015',
     password: 'mock_password_015',
     keywords: '核电辅助,应急电源,防辐射工程',
-    regions: ['福建省', '辽宁省'],
     frequency: 'weekly',
-    crawlTime: '06:00',
+    crawlTimes: ['06:00'],
     status: 0,
     createTime: '2026-06-07 10:00:00',
     updateTime: '2026-06-13 15:00:00'
@@ -243,9 +229,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_016',
     password: 'mock_password_016',
     keywords: '抽水蓄能,水轮发电机,大坝监测',
-    regions: ['湖北省', '重庆市', '贵州省'],
     frequency: 'daily',
-    crawlTime: '02:00',
+    crawlTimes: ['02:00'],
     status: 1,
     createTime: '2026-06-09 09:00:00',
     updateTime: '2026-06-28 14:00:00'
@@ -257,9 +242,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_017',
     password: 'mock_password_017',
     keywords: '配网工程,电力通信,智能运维',
-    regions: ['安徽省'],
     frequency: 'weekly',
-    crawlTime: '03:30',
+    crawlTimes: ['03:30'],
     status: 0,
     createTime: '2026-06-11 11:00:00',
     updateTime: '2026-06-14 10:00:00'
@@ -271,9 +255,8 @@ const mockCrawlerPlatforms = [
     account: 'mock_account_018',
     password: 'mock_password_018',
     keywords: '总承包工程,勘察设计,电力施工',
-    regions: ['北京市', '江苏省', '广东省'],
     frequency: 'daily',
-    crawlTime: '00:30',
+    crawlTimes: ['00:30'],
     status: 1,
     createTime: '2026-06-13 10:30:00',
     updateTime: '2026-06-29 16:00:00'
@@ -312,6 +295,18 @@ function desensitize(item) {
   return { ...item, password: item.password ? '****' : '' }
 }
 
+/**
+ * 归一化抓取时间为数组：兼容数组入参与历史单值字符串，去空去重
+ * @param value 抓取时间入参（数组或单个 HH:mm 字符串）
+ */
+function normalizeCrawlTimes(value) {
+  const arr = Array.isArray(value) ? value : value ? [value] : []
+  // 去空去重后按时间升序排列（HH:mm 字典序即时间序）：存储有序，避免顺序变化被误判为审计变更，展示也更直觉
+  const cleaned = [...new Set(arr.map((t) => String(t).trim()).filter(Boolean))].sort()
+  // 空则回落到默认时间，保证至少有一个生效时间点
+  return cleaned.length ? cleaned : ['02:00']
+}
+
 // ==================== Mock 函数 ====================
 
 /** 获取爬虫平台配置列表（分页，密码脱敏） */
@@ -333,6 +328,21 @@ export function getCrawlerPlatformListMock(params = {}) {
   }
 }
 
+/** 获取指定平台登录密码明文（敏感操作，记录查看审计日志） */
+export function getCrawlerPlatformPasswordMock(id) {
+  const platform = mockCrawlerPlatforms.find((p) => p.id === id)
+  if (!platform) throw new Error('平台配置不存在')
+  // 查看凭证明文属敏感操作，留痕以备追溯
+  recordAudit({
+    entityType: 'crawlerPlatform',
+    entityId: id,
+    entityName: platform.name,
+    action: 'action',
+    summary: `查看平台「${platform.name}」登录密码明文`
+  })
+  return { password: platform.password || '' }
+}
+
 /** 新增爬虫平台配置 */
 export function addCrawlerPlatformMock(data) {
   const now = new Date().toLocaleString('zh-CN')
@@ -343,9 +353,8 @@ export function addCrawlerPlatformMock(data) {
     account: data.account || '',
     password: data.password || '',
     keywords: data.keywords || '',
-    regions: Array.isArray(data.regions) ? data.regions : [],
     frequency: data.frequency || 'daily',
-    crawlTime: data.crawlTime || '02:00',
+    crawlTimes: normalizeCrawlTimes(data.crawlTimes),
     status: data.status ?? 1,
     createTime: now,
     updateTime: now
@@ -367,6 +376,8 @@ export function updateCrawlerPlatformMock(id, data) {
   const index = mockCrawlerPlatforms.findIndex((p) => p.id === id)
   if (index === -1) throw new Error('平台配置不存在')
   const { password, ...rest } = data || {}
+  // crawlTimes 若参与更新，与新增路径保持一致做归一化，避免绕过表单的调用写入空/重复/无序脏数据
+  if ('crawlTimes' in rest) rest.crawlTimes = normalizeCrawlTimes(rest.crawlTimes)
   const merged = {
     ...mockCrawlerPlatforms[index],
     ...rest,

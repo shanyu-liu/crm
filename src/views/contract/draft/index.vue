@@ -6,10 +6,31 @@
       <div v-if="!isEdit" class="mode-bar">
         <span class="mode-label">起拟方式</span>
         <ElRadioGroup v-model="mode" @change="onModeChange">
-          <ElRadioButton value="blank">无合同起拟</ElRadioButton>
+          <ElRadioButton value="blank">无合同报备</ElRadioButton>
           <ElRadioButton value="ocr">有合同起拟（OCR）</ElRadioButton>
           <ElRadioButton value="batch">批量起拟</ElRadioButton>
         </ElRadioGroup>
+      </div>
+
+      <!-- 无合同报备：必须关联一条已通过的无合同报备审批，方可提交合同审批 -->
+      <BlankDraftApprovalSelector
+        v-if="!isEdit && mode === 'blank'"
+        v-model="blankApprovalId"
+        :approved-list="approvedBlankList"
+        class="blank-approval-block"
+        @go-apply="goApply"
+      />
+
+      <!-- 无合同报备起拟：填写合同预计签订时间，用于后续到期提醒补齐正式合同 -->
+      <div v-if="!isEdit && mode === 'blank'" class="expected-sign-row">
+        <span class="es-label">合同预计签订时间</span>
+        <ElDatePicker
+          v-model="form.expectedSignDate"
+          type="date"
+          placeholder="请选择合同预计签订时间"
+          value-format="YYYY-MM-DD"
+          style="width: 260px"
+        />
       </div>
 
       <!-- 有合同起拟：上传文件触发 OCR 预填 -->
@@ -43,22 +64,11 @@
           type="info"
           :closable="false"
           show-icon
-          title="下载模板后批量导入合同信息，导入完成后进入收入合同管理集中维护"
+          title="下载模板后批量导入合同信息，校验通过并确认后以草稿保存，可在收入合同管理集中维护"
         />
         <div class="batch-actions">
-          <ElButton :icon="Download" @click="downloadTemplate">下载导入模板</ElButton>
-          <ElInput
-            v-model="batchFileName"
-            placeholder="请输入导入文件名（Excel）"
-            clearable
-            style="max-width: 320px"
-          >
-            <template #prepend
-              ><ElIcon><Document /></ElIcon
-            ></template>
-          </ElInput>
-          <ElButton type="primary" :disabled="!batchFileName.trim()" @click="runBatchImport"
-            >导入</ElButton
+          <ElButton type="primary" :icon="Upload" @click="importVisible = true"
+            >批量导入合同</ElButton
           >
         </div>
       </div>
@@ -121,6 +131,25 @@
                 style="width: 100%"
                 @change="onCustomerChange"
               />
+            </ElFormItem>
+          </ElCol>
+          <ElCol :span="12">
+            <ElFormItem label="签订主体" prop="signSubjectId">
+              <ElSelect
+                v-model="form.signSubjectId"
+                placeholder="请选择我方签订主体"
+                filterable
+                clearable
+                style="width: 100%"
+                @change="onSignSubjectChange"
+              >
+                <ElOption
+                  v-for="s in signSubjectOptions"
+                  :key="s.id"
+                  :label="s.subjectName"
+                  :value="s.id"
+                />
+              </ElSelect>
             </ElFormItem>
           </ElCol>
           <ElCol v-if="isSubContract" :span="12">
@@ -266,6 +295,17 @@
           >保存并提交审批</ElButton
         >
       </div>
+
+      <!-- 批量导入对话框 -->
+      <ImportDialog
+        v-model="importVisible"
+        object-name="合同"
+        :fields="CONTRACT_IMPORT_FIELDS"
+        :preload="preloadContractRefs"
+        :enrich="enrichContractRow"
+        :submit-row="submitContractRow"
+        @success="handleImportSuccess"
+      />
     </ElCard>
   </div>
 </template>
@@ -274,7 +314,7 @@
   import { ref, reactive, computed, watch, nextTick } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { Document, Download } from '@element-plus/icons-vue'
+  import { Document, Upload } from '@element-plus/icons-vue'
   import {
     addContract,
     updateContract,
@@ -282,11 +322,24 @@
     getContractList,
     type Contract
   } from '@/api/contract'
+  import ImportDialog from '@/components/ImportDialog/index.vue'
+  import {
+    CONTRACT_IMPORT_FIELDS,
+    preloadContractRefs,
+    enrichContractRow,
+    submitContractRow
+  } from './importConfig'
   import { submitApproval } from '@/api/contractFlow'
+  import {
+    getApprovedBlankDraftList,
+    type BlankDraftApproval
+  } from '@/api/blankDraftApproval'
   import { getCustomerTree, type Customer } from '@/api/customer'
   import { getBiddingList, type Bidding } from '@/api/bidding'
+  import { getContractSubjectList, type ContractSubject } from '@/api/contractSubject'
   import DeliveryInfoForm from './components/DeliveryInfoForm.vue'
   import type { DeliveryFormData } from './components/deliveryInfoSchema'
+  import BlankDraftApprovalSelector from '@/views/contract/components/BlankDraftApprovalSelector.vue'
 
   defineOptions({ name: 'ContractDraft' })
 
@@ -303,7 +356,12 @@
 
   const mode = ref<'blank' | 'ocr' | 'batch'>('blank')
   const ocrFileName = ref('')
-  const batchFileName = ref('')
+  // 批量导入对话框显隐
+  const importVisible = ref(false)
+
+  // 无合同报备关联的「无合同报备审批」
+  const blankApprovalId = ref<number | undefined>(undefined)
+  const approvedBlankList = ref<BlankDraftApproval[]>([])
 
   const route = useRoute()
   const router = useRouter()
@@ -321,6 +379,8 @@
   const customerTree = ref<Customer[]>([])
   const biddingOptions = ref<Bidding[]>([])
   const frameContracts = ref<Contract[]>([])
+  // 我方签订主体选项（仅启用状态，来自合同主体配置）
+  const signSubjectOptions = ref<ContractSubject[]>([])
 
   const initialForm = () => ({
     contractType: undefined as number | undefined,
@@ -328,6 +388,9 @@
     renewFlag: '新签',
     customerId: null as number | null,
     customerName: '',
+    // 我方签订主体（收入合同签订时选择的我方主体）
+    signSubjectId: undefined as number | undefined,
+    signSubjectName: '',
     parentId: undefined as number | undefined,
     biddingId: undefined as number | undefined,
     amount: undefined as number | undefined,
@@ -337,7 +400,9 @@
     deliveryCategory: '',
     archiveOriginal: '否',
     legalReview: false,
-    terms: ''
+    terms: '',
+    // 无合同报备起拟时填写，用于后续到期提醒补齐正式合同
+    expectedSignDate: ''
   })
   const form = reactive(initialForm())
 
@@ -348,6 +413,13 @@
       deliveryInfo.value = {}
     }
   )
+
+  // 选中已通过的无合同报备后，自动带出该报备承诺的合同预计签订时间
+  watch(blankApprovalId, (id) => {
+    if (!id) return
+    const matched = approvedBlankList.value.find((a) => a.id === id)
+    if (matched?.expectedSignDate) form.expectedSignDate = matched.expectedSignDate
+  })
 
   // 子合同/备忘录需关联主合同
   const isSubContract = computed(() => form.contractType === 5 || form.contractType === 6)
@@ -381,14 +453,19 @@
 
   async function loadOptions() {
     try {
-      const [custRes, bidRes, contractRes] = await Promise.all([
+      const [custRes, bidRes, contractRes, blankRes, subjectRes] = await Promise.all([
         getCustomerTree(),
         getBiddingList({ page: 1, pageSize: 200 }),
-        getContractList({ contractType: 1, page: 1, pageSize: 200 })
+        getContractList({ contractType: 1, page: 1, pageSize: 200 }),
+        getApprovedBlankDraftList(),
+        // 仅拉取启用状态的合同主体作为签订主体候选
+        getContractSubjectList({ status: 1, page: 1, pageSize: 200 })
       ])
       customerTree.value = custRes.data || []
       biddingOptions.value = bidRes.data?.list || []
       frameContracts.value = contractRes.data?.list || []
+      approvedBlankList.value = blankRes.data || []
+      signSubjectOptions.value = subjectRes.data?.list || []
     } catch {
       // 选项加载失败不阻断填写
     }
@@ -410,9 +487,14 @@
     form.customerName = findCustomer(customerTree.value, id)?.name || ''
   }
 
+  // 选择签订主体时冗余记录主体名称，便于提交后列表/详情直接展示
+  function onSignSubjectChange(id: number | undefined) {
+    form.signSubjectName = signSubjectOptions.value.find((s) => s.id === id)?.subjectName || ''
+  }
+
   function onModeChange() {
     ocrFileName.value = ''
-    batchFileName.value = ''
+    blankApprovalId.value = undefined
   }
 
   // OCR 识别预填（原型模拟：填充部分字段）
@@ -423,16 +505,24 @@
     ElMessage.success('OCR识别完成，请人工核对补充')
   }
 
-  function downloadTemplate() {
-    ElMessage.info('已生成导入模板下载（原型占位）')
-  }
-  function runBatchImport() {
-    ElMessage.success('批量导入完成，请前往收入合同管理查看')
-    batchFileName.value = ''
+  /** 批量导入完成后提示前往合同管理查看 */
+  function handleImportSuccess(okCount: number) {
+    if (okCount > 0) ElMessage.success(`已导入 ${okCount} 条合同草稿，请前往收入合同管理查看`)
   }
 
   async function handleSave(action: 'draft' | 'submit') {
     try {
+      // 无合同报备提交审批前，必须关联审批并填写合同预计签订时间
+      if (action === 'submit' && mode.value === 'blank') {
+        if (!blankApprovalId.value) {
+          ElMessage.warning('请先关联已通过的无合同报备审批，方可提交合同审批')
+          return
+        }
+        if (!form.expectedSignDate) {
+          ElMessage.warning('请填写合同预计签订时间')
+          return
+        }
+      }
       await formRef.value?.validate()
       // 交付信息表单同步校验（含条件必填），任一不通过则阻断
       const deliveryValid = await deliveryFormRef.value?.validate()
@@ -443,6 +533,8 @@
         name: form.name,
         customerId: form.customerId,
         customerName: form.customerName,
+        signSubjectId: form.signSubjectId ?? null,
+        signSubjectName: form.signSubjectName,
         parentId: form.parentId ?? null,
         amount: form.amount,
         signDate: form.dateRange[0] || '',
@@ -451,12 +543,23 @@
         legalReview: form.legalReview,
         terms: form.terms,
         deliveryCategory: form.deliveryCategory,
-        deliveryInfo: { ...deliveryInfo.value }
+        deliveryInfo: { ...deliveryInfo.value },
+        // 无合同报备起拟携带合同预计签订时间，供后续到期提醒
+        expectedSignDate: mode.value === 'blank' ? form.expectedSignDate : undefined,
+        // 持久化起拟方式：blank 无合同报备（初始未签订）；ocr 有合同起拟归为 existing（已签订）
+        draftMode: mode.value === 'blank' ? 'blank' : 'existing'
       }
       const res: any = await addContract(payload)
       const newId = res?.data?.id
       if (action === 'submit' && newId) {
-        await submitApproval(newId, { legalReview: form.legalReview })
+        await submitApproval(newId, {
+          legalReview: form.legalReview,
+          // 携带起拟方式与无合同报备关联的审批 ID，供服务端强制校验
+          draftMode: mode.value,
+          blankDraftApprovalId: mode.value === 'blank' ? blankApprovalId.value : undefined,
+          // 无合同报备携带合同预计签订时间，服务端据此生成补齐合同到期提醒
+          expectedSignDate: mode.value === 'blank' ? form.expectedSignDate : undefined
+        })
         ElMessage.success('合同已提交审批')
       } else {
         ElMessage.success('合同起拟成功，已保存草稿')
@@ -473,6 +576,12 @@
     formRef.value?.resetFields()
     Object.assign(form, initialForm())
     deliveryInfo.value = {}
+    blankApprovalId.value = undefined
+  }
+
+  // 跳转到无合同报备审批管理页发起审批
+  function goApply() {
+    router.push('/contract/blank-draft-approval')
   }
 
   // 编辑模式：加载合同详情回填表单（含交付信息）
@@ -486,6 +595,8 @@
         renewFlag: data.renewFlag || '新签',
         customerId: data.customerId,
         customerName: data.customerName,
+        signSubjectId: data.signSubjectId ?? undefined,
+        signSubjectName: data.signSubjectName || '',
         parentId: data.parentId ?? undefined,
         biddingId: data.biddingId ?? undefined,
         amount: data.amount,
@@ -520,6 +631,8 @@
         renewFlag: form.renewFlag,
         customerId: form.customerId,
         customerName: form.customerName,
+        signSubjectId: form.signSubjectId ?? null,
+        signSubjectName: form.signSubjectName,
         parentId: form.parentId ?? null,
         biddingId: form.biddingId ?? null,
         amount: form.amount,
@@ -607,6 +720,25 @@
         gap: 12px;
         align-items: center;
         flex-wrap: wrap;
+      }
+    }
+
+    .blank-approval-block {
+      max-width: 900px;
+    }
+
+    .expected-sign-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 900px;
+      margin-bottom: 16px;
+
+      .es-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--el-text-color-primary);
+        white-space: nowrap;
       }
     }
 

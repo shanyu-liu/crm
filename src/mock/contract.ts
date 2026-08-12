@@ -10,6 +10,12 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { runConversion } from './conversion/engine'
+import { getEntityFields } from './conversion/entityCatalog'
+import { getEnabledConversionMock } from './entityConversion'
+import { addSystemClueMock } from './clue'
+import { getCustomerDetailMock } from './customer'
+import { getExpiryClueRuleMock } from './contractExpiryClue'
 
 // 注册合同实体的审计字段中文名与状态枚举（供操作日志字段级差异展示）
 registerEntityFields(
@@ -18,6 +24,7 @@ registerEntityFields(
     name: '合同名称',
     code: '合同编号',
     customerName: '客户名称',
+    signSubjectName: '签订主体',
     contractType: '合同类型',
     contractRelation: '合同关系',
     amount: '合同金额(万元)',
@@ -34,7 +41,9 @@ registerEntityFields(
     renewFlag: '续签标志',
     renewMode: '续签方式',
     archiveOriginal: '是否有正本',
-    deliveryCategory: '交付类别'
+    deliveryCategory: '交付类别',
+    draftMode: '起拟方式',
+    signStatus: '签订状态'
   },
   {
     enumMaps: {
@@ -46,6 +55,11 @@ registerEntityFields(
         5: '子合同',
         6: '备忘录',
         7: '终止合同'
+      },
+      draftMode: {
+        existing: '有合同起拟',
+        blank: '无合同报备',
+        batch: '批量导入'
       }
     }
   }
@@ -62,6 +76,8 @@ export const mockContracts = [
     name: '中石化华东智慧管网数字化服务框架合同',
     customerId: 2,
     customerName: '中石化华东分公司',
+    signSubjectId: 5013381,
+    signSubjectName: '中城工联上海',
     contractType: 1,
     contractRelation: '主合同',
     parentId: null,
@@ -108,6 +124,8 @@ export const mockContracts = [
     name: '国网江苏电力营销系统升级订单合同',
     customerId: 3,
     customerName: '国家电网江苏电力公司',
+    signSubjectId: 5013405,
+    signSubjectName: '杭州佐依',
     contractType: 3,
     contractRelation: '主合同',
     parentId: null,
@@ -144,6 +162,8 @@ export const mockContracts = [
     name: '南方电网广东配网自动化建设框架合同',
     customerId: 4,
     customerName: '南方电网广东电网公司',
+    signSubjectId: 5013376,
+    signSubjectName: '中城工联佛山',
     contractType: 2,
     contractRelation: '主合同',
     parentId: null,
@@ -408,6 +428,9 @@ export const mockContracts = [
     renewFlag: '新签',
     grossProfit: 95,
     renewMode: '一次性合同',
+    // 已由合同到期生成过跟进线索（对应线索种子 id=6），标记幂等避免扫描重复生成
+    clueGenerated: true,
+    generatedClueId: 6,
     biddingId: null,
     archiveOriginal: '是',
     deliveryCategory: '紧密型',
@@ -1325,7 +1348,144 @@ mockContracts.push({
   updateTime: '2026-07-10 16:00:00'
 })
 
-let nextContractId = 47
+// 存量合同统一补默认起拟方式与签订状态：均视为「有合同起拟」且已签订正式合同
+// （scenario 数据由 mockContracts[index%15] 展开继承，id46 也在内，故在此统一兜底）
+mockContracts.forEach((c) => {
+  if (!c.draftMode) c.draftMode = 'existing'
+  if (!c.signStatus) c.signStatus = '已签订'
+})
+
+// 无合同报备起拟合同种子：先报备审批通过后起拟，正式合同后补
+// 未签订（signStatus=未签订）= 尚未补齐正式合同；已签订 = 已登记补签
+mockContracts.push(
+  {
+    id: 47,
+    code: 'CT2026047',
+    name: '国网江苏应急抢修服务无合同报备合同',
+    customerId: 3,
+    customerName: '国家电网江苏电力公司',
+    contractType: 4,
+    contractRelation: '主合同',
+    parentId: null,
+    amount: 180,
+    signDate: '',
+    effectiveDate: '',
+    expiryDate: '',
+    status: '审批中',
+    archiveStatus: '待归档',
+    ownerId: 1,
+    ownerName: '超级管理员',
+    paymentAccount: '',
+    subject: '迎峰度夏应急抢修先行服务',
+    terms: '正式合同签订后补充条款',
+    legalReview: false,
+    renewFlag: '新签',
+    grossProfit: 45,
+    renewMode: '一次性合同',
+    biddingId: null,
+    archiveOriginal: '否',
+    deliveryCategory: '支撑型/自营型',
+    deliveryInfo: {
+      businessType: '服务外包（自营）',
+      residentService: '需要',
+      residentServiceDesc: '应急驻点3人',
+      settleCycle: '一次结清',
+      mgmtFeeStandard: '按开票金额6%收取',
+      socialInsurance: '是',
+      housingFund: '否',
+      disabilityFund: '否'
+    },
+    draftMode: 'blank',
+    signStatus: '未签订',
+    expectedSignDate: '2026-09-30',
+    createTime: '2026-07-20 10:00:00',
+    updateTime: '2026-07-20 10:00:00'
+  },
+  {
+    id: 48,
+    code: 'CT2026048',
+    name: '大唐甘肃风电抢险先行服务无合同报备合同',
+    customerId: 17,
+    customerName: '大唐甘肃发电有限公司',
+    contractType: 4,
+    contractRelation: '主合同',
+    parentId: null,
+    amount: 96,
+    signDate: '',
+    effectiveDate: '',
+    expiryDate: '',
+    status: '已生效',
+    archiveStatus: '待归档',
+    ownerId: 3,
+    ownerName: '李慧敏',
+    paymentAccount: '',
+    subject: '风电场汛期抢险先行服务',
+    terms: '正式合同签订后补充条款',
+    legalReview: true,
+    renewFlag: '新签',
+    grossProfit: 24,
+    renewMode: '一次性合同',
+    biddingId: null,
+    archiveOriginal: '否',
+    deliveryCategory: '紧密型',
+    deliveryInfo: {
+      businessType: '业务分包（紧密型）',
+      settleCycle: '一次结清',
+      mgmtFeeStandard: '回款金额（含税）',
+      mgmtFeeRate: '5'
+    },
+    draftMode: 'blank',
+    signStatus: '未签订',
+    expectedSignDate: '2026-08-31',
+    createTime: '2026-07-15 09:00:00',
+    updateTime: '2026-07-18 16:00:00'
+  },
+  {
+    id: 49,
+    code: 'CT2026049',
+    name: '华能山东运维应急支撑无合同报备合同',
+    customerId: 6,
+    customerName: '华能山东发电有限公司',
+    contractType: 4,
+    contractRelation: '主合同',
+    parentId: null,
+    amount: 210,
+    signDate: '2026-07-10',
+    effectiveDate: '2026-07-10',
+    expiryDate: '2027-07-09',
+    status: '已生效',
+    archiveStatus: '已归档',
+    ownerId: 2,
+    ownerName: '王建国',
+    paymentAccount: '华能山东指定账户',
+    subject: '风电机组运维应急支撑服务',
+    terms: '按月结算',
+    legalReview: true,
+    renewFlag: '新签',
+    grossProfit: 52,
+    renewMode: '一次性合同',
+    biddingId: null,
+    archiveOriginal: '是',
+    deliveryCategory: '支撑型/自营型',
+    deliveryInfo: {
+      businessType: '人力支撑',
+      residentService: '需要',
+      residentServiceDesc: '现场驻点2人',
+      settleCycle: '月结',
+      mgmtFeeStandard: '按开票金额8%收取',
+      socialInsurance: '是',
+      housingFund: '是',
+      disabilityFund: '否'
+    },
+    draftMode: 'blank',
+    signStatus: '已签订',
+    expectedSignDate: '2026-07-10',
+    createTime: '2026-06-25 10:00:00',
+    updateTime: '2026-07-10 16:00:00'
+  }
+)
+
+let nextContractId = 50
 
 // 收款计划（status：待收款/已收款/已逾期）
 export const mockPayments = [
@@ -1628,6 +1788,8 @@ function paginate(list, page = 1, pageSize = 20) {
 // ==================== 合同 Mock 函数 ====================
 
 export function getContractListMock(params = {}) {
+  // 前端无定时任务：每次拉取列表前按规则惰性扫描，自动补齐到期跟进线索
+  scanExpiryContractClueMock()
   const {
     code,
     name,
@@ -1635,6 +1797,8 @@ export function getContractListMock(params = {}) {
     contractType,
     status,
     archiveStatus,
+    draftMode,
+    signStatus,
     page = 1,
     pageSize = 20
   } = params || {}
@@ -1645,6 +1809,8 @@ export function getContractListMock(params = {}) {
   if (contractType) list = list.filter((c) => c.contractType === Number(contractType))
   if (status) list = list.filter((c) => c.status === status)
   if (archiveStatus) list = list.filter((c) => c.archiveStatus === archiveStatus)
+  if (draftMode) list = list.filter((c) => c.draftMode === draftMode)
+  if (signStatus) list = list.filter((c) => c.signStatus === signStatus)
   return paginate(list, page, pageSize)
 }
 
@@ -1666,6 +1832,8 @@ export function addContractMock(data) {
     name: data.name || '',
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
+    signSubjectId: data.signSubjectId ?? null,
+    signSubjectName: data.signSubjectName || '',
     contractType: data.contractType ?? 1,
     contractRelation: data.contractRelation || '主合同',
     parentId: data.parentId ?? null,
@@ -1688,6 +1856,10 @@ export function addContractMock(data) {
     archiveOriginal: data.archiveOriginal || '否',
     deliveryCategory: data.deliveryCategory || '',
     deliveryInfo: data.deliveryInfo || {},
+    expectedSignDate: data.expectedSignDate || '',
+    // 起拟方式：默认有合同起拟；无合同报备(blank)起拟初始未签订，其余视为已签订
+    draftMode: data.draftMode || 'existing',
+    signStatus: data.signStatus || (data.draftMode === 'blank' ? '未签订' : '已签订'),
     createTime: new Date().toLocaleString('zh-CN'),
     updateTime: new Date().toLocaleString('zh-CN')
   }
@@ -1730,6 +1902,32 @@ export function deleteContractMock(id) {
     entityName: removed.name,
     action: 'delete',
     summary: `删除合同「${removed.name}」`
+  })
+  return true
+}
+
+/**
+ * 登记正式合同签订（无合同报备起拟合同补齐正式合同）
+ * 将 signStatus 置为「已签订」并回填签订日期，同时补齐生效日期（若为空）
+ */
+export function registerContractSignMock(id, data = {}) {
+  const contract = mockContracts.find((c) => c.id === id)
+  if (!contract) throw new Error('合同不存在')
+  if (contract.draftMode !== 'blank') throw new Error('仅无合同报备起拟的合同需要登记正式合同签订')
+  if (contract.signStatus === '已签订') throw new Error('该合同正式合同已登记签订')
+  const signDate = data.signDate || ''
+  if (!signDate) throw new Error('请填写正式合同签订日期')
+  contract.signStatus = '已签订'
+  contract.signDate = signDate
+  if (!contract.effectiveDate) contract.effectiveDate = signDate
+  contract.updateTime = new Date().toLocaleString('zh-CN')
+  // 记录登记签订操作日志
+  recordAudit({
+    entityType: 'contract',
+    entityId: id,
+    entityName: contract.name,
+    action: 'action',
+    summary: `登记正式合同签订：签订日期 ${signDate}`
   })
   return true
 }
@@ -1810,4 +2008,109 @@ export function addInvoiceMock(data) {
     summary: `开具发票：发票号 ${newInvoice.invoiceNo || '空'}，金额 ${newInvoice.amount} 万元`
   })
   return newInvoice
+}
+
+// ==================== 合同到期 → 跟进线索（字段转换引擎接入点） ====================
+
+// 转换引擎跨实体查询上下文：合同 lookup customerId → 客户档案取省市
+const conversionCtx = {
+  getRecord(entity, id) {
+    if (entity === 'customer') {
+      try {
+        return getCustomerDetailMock(Number(id))
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+}
+
+/**
+ * 为单个合同生成到期跟进线索（走字段转换引擎，幂等）
+ * 取启用中的「合同到期→线索」转换配置，用 runConversion 组装线索字段后落库。
+ * @param {number} id 合同 ID
+ * @returns {{clueId:number}} 生成的线索 ID
+ */
+export function generateClueFromContractMock(id) {
+  const contract = mockContracts.find((c) => c.id === id)
+  if (!contract) throw new Error('合同不存在')
+  if (contract.clueGenerated) throw new Error('该合同已生成过跟进线索，请勿重复生成')
+  const config = getEnabledConversionMock('contract', 'expiry', 'clue')
+  if (!config) throw new Error('未配置启用中的「合同到期→线索」转换规则')
+  // 执行转换：组装线索字段
+  const { result, hasEmptyRequired, emptyFields } = runConversion(config, contract, conversionCtx)
+  // 空值策略 skip：存在必填空值则不落库，抛错由调用方按场景处理（单条提示、批量静默跳过）
+  if (config.emptyStrategy === 'skip' && hasEmptyRequired) {
+    // 把目标字段 key 映射成中文标签，避免向用户暴露 regionPath 等原始字段名
+    const labelMap = Object.fromEntries(getEntityFields('clue').map((f) => [f.key, f.label]))
+    const names = emptyFields.map((k) => labelMap[k] || k)
+    throw new Error(`必填字段缺失（${names.join('、')}），按空值策略「跳过」未生成线索`)
+  }
+  const clue = addSystemClueMock(
+    { ...result, customerId: contract.customerId },
+    {
+      source: '合同到期',
+      sourceType: 3,
+      sourceTypeText: '合同到期',
+      sourceRefId: contract.id,
+      sourceRefName: contract.name
+    }
+  )
+  // 幂等标记回写
+  contract.clueGenerated = true
+  contract.generatedClueId = clue.id
+  contract.updateTime = new Date().toLocaleString('zh-CN')
+  recordAudit({
+    entityType: 'contract',
+    entityId: contract.id,
+    entityName: contract.name,
+    action: 'action',
+    summary: `合同到期生成跟进线索「${clue.customerName}」`
+  })
+  return { clueId: clue.id }
+}
+
+/**
+ * 计算目标日期距今天的天数（正数=未来还剩 N 天，负数=已过去 N 天）
+ * 两侧归一到零点比较，避免时分秒干扰。
+ * @param {string} dateStr YYYY-MM-DD
+ * @returns {number|null} 天数差；日期非法返回 null
+ */
+function daysUntil(dateStr) {
+  if (!dateStr) return null
+  const target = new Date(dateStr)
+  if (Number.isNaN(target.getTime())) return null
+  const today = new Date()
+  target.setHours(0, 0, 0, 0)
+  today.setHours(0, 0, 0, 0)
+  return Math.round((target.getTime() - today.getTime()) / 86400000)
+}
+
+/**
+ * 按「合同到期线索生成规则」自动扫描并生成跟进线索
+ * 触发条件：规则启用 && 未生成过线索 && expiryDate 有效 && 合同未终止
+ *          && 距到期天数 <= 提前天数（即已进入「到期前 N 天」窗口，含已过期）。
+ * 前端无定时任务，改由合同列表加载时惰性调用；单条失败不阻断整体。
+ * @returns {{generated:number, scanned:number}}
+ */
+export function scanExpiryContractClueMock() {
+  const rule = getExpiryClueRuleMock()
+  if (!rule.enabled) return { generated: 0, scanned: 0 }
+  const candidates = mockContracts.filter((c) => {
+    if (c.clueGenerated || c.status === '已终止' || !c.expiryDate) return false
+    const days = daysUntil(c.expiryDate)
+    // days 为 null（日期非法）跳过；进入提前窗口（含已到期，days<=advanceDays）才生成
+    return days != null && days <= rule.advanceDays
+  })
+  let generated = 0
+  for (const contract of candidates) {
+    try {
+      generateClueFromContractMock(contract.id)
+      generated++
+    } catch {
+      // 单条失败（如未配转换规则、必填空值按 skip 策略）不阻断整体扫描
+    }
+  }
+  return { generated, scanned: candidates.length }
 }

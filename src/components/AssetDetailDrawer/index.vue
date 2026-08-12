@@ -6,21 +6,87 @@
     size="620px"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
   >
+    <!-- 标题栏右侧操作区（可选）：仅当父组件传入 #actions 插槽时渲染，不传则保持原有只读展现 -->
+    <template v-if="$slots.actions" #header="{ titleId, titleClass }">
+      <div class="drawer-header">
+        <span :id="titleId" role="heading" :aria-level="2" :class="titleClass">{{ title }}</span>
+        <div class="drawer-header-actions">
+          <slot name="actions" />
+        </div>
+      </div>
+    </template>
+
     <div class="asset-detail">
       <!-- 字段信息 -->
-      <ElDescriptions :column="2" border class="detail-descriptions">
-        <ElDescriptionsItem
-          v-for="(field, index) in fields"
-          :key="index"
-          :label="field.label"
-          :span="field.span || 1"
+      <DetailSection title="基本信息" class="detail-descriptions">
+        <!-- 配置驱动模式：传入 fieldLocation 时字段区改由 DynamicDetail 读「页面字段编排」渲染，与画布同源；派生字段走透传的 #detail:* 插槽 -->
+        <DynamicDetail
+          v-if="fieldLocation"
+          :menu="fieldLocation.menu"
+          :sub-page="fieldLocation.subPage"
+          :sub-module="fieldLocation.subModule"
+          :entity="entity || {}"
+          :column="detailColumn"
+          :tag-maps="fieldTagMaps"
+          :value-maps="fieldValueMaps"
         >
-          {{ displayValue(field.value) }}
-        </ElDescriptionsItem>
-      </ElDescriptions>
+          <!-- 把父级所有 #detail:* 插槽透传给 DynamicDetail（派生字段逃生舱，样板无派生不触发） -->
+          <template v-for="name in detailSlotNames" :key="name" #[name]="scope">
+            <slot :name="name" v-bind="scope" />
+          </template>
+        </DynamicDetail>
+        <!-- 兼容模式：未传 fieldLocation 时维持原有 fields 硬渲染，未改造页零影响 -->
+        <ElDescriptions v-else :column="2" border>
+          <ElDescriptionsItem
+            v-for="(field, index) in fields"
+            :key="index"
+            :label="field.label"
+            :span="field.span || 1"
+          >
+            {{ displayValue(field.value) }}
+          </ElDescriptionsItem>
+        </ElDescriptions>
+      </DetailSection>
 
-      <!-- 明细子表（可选，如分支机构清单，支持导出） -->
-      <div v-for="(table, tIndex) in detailTables || []" :key="tIndex" class="detail-table-block">
+      <!-- 配置驱动明细子表：传入 tableConfigs 时列由「页面字段编排」驱动（DynamicTable），导出列同源（收集运行时列） -->
+      <template v-if="tableConfigs">
+        <div
+          v-for="(cfg, cIndex) in tableConfigs"
+          :key="`cfg-${cIndex}`"
+          class="detail-table-block"
+        >
+          <div class="detail-table-head">
+            <span class="detail-table-title">{{ cfg.title }}（{{ cfg.rows.length }}）</span>
+            <ElButton
+              v-if="cfg.rows.length"
+              type="primary"
+              size="small"
+              :icon="Download"
+              @click="handleExportConfigTable(cfg, cIndex)"
+            >
+              导出 Excel
+            </ElButton>
+          </div>
+          <DynamicTable
+            v-if="cfg.rows.length"
+            :menu="cfg.location.menu"
+            :sub-page="cfg.location.subPage"
+            :sub-module="cfg.location.subModule"
+            :data="cfg.rows"
+            size="small"
+            :stripe="false"
+            @columns-loaded="(cols) => onConfigColumnsLoaded(cIndex, cols)"
+          />
+          <ElEmpty v-else :image-size="60" description="暂无明细" />
+        </div>
+      </template>
+
+      <!-- 兼容模式：未传 tableConfigs 时维持原有 detailTables 硬渲染 -->
+      <div
+        v-for="(table, tIndex) in tableConfigs ? [] : detailTables || []"
+        :key="tIndex"
+        class="detail-table-block"
+      >
         <div class="detail-table-head">
           <span class="detail-table-title">{{ table.title }}（{{ table.rows.length }}）</span>
           <ElButton
@@ -97,10 +163,14 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed } from 'vue'
+  import { ref, computed, useSlots } from 'vue'
   import { ElMessage } from 'element-plus'
   import { Download, View, Files } from '@element-plus/icons-vue'
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
+  import DetailSection from '@/components/business/DetailSection/index.vue'
+  import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import {
     getFileKind,
     isPreviewable,
@@ -138,18 +208,71 @@
     exportFileName?: string
   }
 
-  const props = defineProps<{
-    modelValue: boolean
+  /** 位置三级定位（配置驱动模式用） */
+  export interface DetailLocation {
+    menu: string
+    subPage: string
+    subModule: string
+  }
+
+  /** 配置驱动明细子表：列由「页面字段编排」驱动，仅需提供位置 + 行数据 */
+  export interface DetailTableConfig {
+    /** 表标题 */
     title: string
-    fields: DetailField[]
-    attachments?: DetailAttachment[]
-    detailTables?: DetailTable[]
-  }>()
+    /** 列配置位置（对应一个 nodeKind=list 的编排节点） */
+    location: DetailLocation
+    /** 行数据 */
+    rows: Record<string, unknown>[]
+    /** 导出文件名（缺省用 title） */
+    exportFileName?: string
+  }
+
+  const props = withDefaults(
+    defineProps<{
+      modelValue: boolean
+      title: string
+      /** 兼容模式字段（未传 fieldLocation 时生效） */
+      fields?: DetailField[]
+      attachments?: DetailAttachment[]
+      /** 兼容模式子表（未传 tableConfigs 时生效） */
+      detailTables?: DetailTable[]
+      /** 配置驱动：字段区位置，传了则字段走 DynamicDetail 读编排配置 */
+      fieldLocation?: DetailLocation
+      /** 配置驱动：DynamicDetail 取值源实体 */
+      entity?: Record<string, unknown> | null
+      /** 配置驱动：字段区每行列数，对齐原 ElDescriptions 的两列 */
+      detailColumn?: number
+      /** 配置驱动：透传 DynamicDetail 的标签配色映射 */
+      fieldTagMaps?: Record<string, Record<string, { label?: string; type?: string; tagType?: string }>>
+      /** 配置驱动：透传 DynamicDetail 的编码→文案映射 */
+      fieldValueMaps?: Record<string, Record<string, string>>
+      /** 配置驱动：明细子表列表，传了则子表走 DynamicTable 读编排配置 */
+      tableConfigs?: DetailTableConfig[]
+    }>(),
+    {
+      fields: () => [],
+      detailColumn: 2,
+      entity: null,
+      fieldTagMaps: () => ({}),
+      fieldValueMaps: () => ({})
+    }
+  )
 
   const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
   const previewVisible = ref(false)
   const previewFile = ref<string | undefined>(undefined)
+
+  const slots = useSlots()
+  // 父级传入的 #detail:* 插槽名，透传给 DynamicDetail 作派生字段逃生舱
+  const detailSlotNames = computed(() =>
+    Object.keys(slots).filter((n) => n.startsWith('detail:'))
+  )
+  // 各配置子表运行时列（DynamicTable columns-loaded 收集），供导出与渲染同源
+  const configColumns = ref<Record<number, PlacementFieldItem[]>>({})
+  function onConfigColumnsLoaded(index: number, cols: PlacementFieldItem[]) {
+    configColumns.value = { ...configColumns.value, [index]: cols }
+  }
 
   /** 仅保留有文件名的附件 */
   const validAttachments = computed(() => (props.attachments || []).filter((a) => !!a.fileName))
@@ -178,6 +301,21 @@
     ElMessage.success(`已开始下载 ${count} 个附件`)
   }
 
+  /** 配置驱动子表导出：列取运行时收集的编排列（与表格渲染同源），保证导出随编排动态变 */
+  function handleExportConfigTable(cfg: DetailTableConfig, index: number) {
+    if (!cfg.rows.length) {
+      ElMessage.warning('当前明细暂无可导出的数据')
+      return
+    }
+    const cols = configColumns.value[index] || []
+    const exportCols = cols.map((c) => ({
+      prop: c.dictCode,
+      label: c.columnLabel || c.dictName || c.dictCode
+    }))
+    exportRowsToExcel(cfg.exportFileName || cfg.title, exportCols, cfg.rows)
+    ElMessage.success('已开始导出')
+  }
+
   function handleExportTable(table: DetailTable) {
     if (!table.rows.length) {
       ElMessage.warning('当前明细暂无可导出的数据')
@@ -189,6 +327,19 @@
 </script>
 
 <style lang="scss" scoped>
+  // 标题栏：标题 + 右侧操作区两端对齐
+  .drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    .drawer-header-actions {
+      display: flex;
+      gap: 8px;
+    }
+  }
+
   .asset-detail {
     .detail-descriptions {
       margin-bottom: 20px;

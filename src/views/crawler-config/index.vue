@@ -36,53 +36,43 @@
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
         <span class="card-title">爬虫平台配置</span>
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增平台配置</ElButton>
+        <div class="header-actions">
+          <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
+          <ElButton type="primary" :icon="Plus" @click="handleAdd">新增平台配置</ElButton>
+        </div>
       </div>
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <DynamicTable
+          menu="system_config"
+          sub-page="sys_crawler"
+          sub-module="crawler_list"
           :data="list"
-          border
-          stripe
+          :data-loading="loading"
+          :tag-maps="crawlerTagMaps"
+          :action-width="300"
           height="100%"
           empty-text="暂无平台配置"
         >
-          <ElTableColumn prop="name" label="平台名称" min-width="180" show-overflow-tooltip />
-          <ElTableColumn prop="url" label="平台URL" min-width="200" show-overflow-tooltip />
-          <ElTableColumn prop="keywords" label="抓取关键词" min-width="180" show-overflow-tooltip />
-          <ElTableColumn label="抓取频率" width="100" align="center">
-            <template #default="{ row }">{{ FREQUENCY_MAP[row.frequency] || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="crawlTime" label="抓取时间" width="100" align="center" />
-          <ElTableColumn prop="account" label="登录账号" min-width="130" show-overflow-tooltip />
-          <ElTableColumn label="登录密码" width="100" align="center">
-            <template #default>****</template>
-          </ElTableColumn>
-          <ElTableColumn label="状态" width="90" align="center">
-            <template #default="{ row }">
-              <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small" disable-transitions>
-                {{ row.status === 1 ? '启用' : '停用' }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="updateTime" label="更新时间" width="170" align="center" />
-          <ElTableColumn label="操作" width="250" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleEdit(row as CrawlerPlatform)"
-                >编辑</ElButton
-              >
-              <ElButton link type="primary" @click="handleToggleStatus(row as CrawlerPlatform)">
-                {{ row.status === 1 ? '停用' : '启用' }}
-              </ElButton>
-              <ElButton link type="primary" @click="openHistory(row as CrawlerPlatform)"
-                >操作日志</ElButton
-              >
-              <ElButton link type="danger" @click="handleDelete(row as CrawlerPlatform)"
-                >删除</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 抓取频率：枚举映射为中文 -->
+          <template #col:frequency="{ row }">{{ FREQUENCY_MAP[row.frequency] || '-' }}</template>
+          <!-- 抓取时间：多时间点拼接 -->
+          <template #col:crawlTimes="{ row }">{{ formatCrawlTimes(row.crawlTimes) }}</template>
+          <!-- 登录密码：脱敏展示 -->
+          <template #col:password>****</template>
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleViewDetail(row as CrawlerPlatform)"
+              >详情</ElButton
+            >
+            <ElButton link type="primary" @click="handleEdit(row as CrawlerPlatform)">编辑</ElButton>
+            <ElButton link type="primary" @click="handleToggleStatus(row as CrawlerPlatform)">
+              {{ row.status === 1 ? '停用' : '启用' }}
+            </ElButton>
+            <ElButton link type="primary" @click="openHistory(row as CrawlerPlatform)"
+              >操作日志</ElButton
+            >
+            <ElButton link type="danger" @click="handleDelete(row as CrawlerPlatform)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
       <div class="pagination-container">
         <ElPagination
@@ -104,6 +94,9 @@
       @success="fetchList"
     />
 
+    <!-- 详情抽屉 -->
+    <PlatformDetailDrawer v-model:open="detailVisible" :detail="detailPlatform" />
+
     <!-- 操作日志抽屉 -->
     <OperationHistoryDrawer
       v-model:open="historyVisible"
@@ -117,15 +110,18 @@
   import { ref, reactive, onMounted } from 'vue'
   import { useDebounceFn } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Plus, Search, RefreshLeft } from '@element-plus/icons-vue'
+  import { Plus, Search, RefreshLeft, Document } from '@element-plus/icons-vue'
   import {
     getCrawlerPlatformList,
     updateCrawlerPlatformStatus,
     deleteCrawlerPlatform,
     type CrawlerPlatform
   } from '@/api/crawlerConfig'
+  import { useCrawlerExport } from './exportConfig'
   import PlatformFormDialog from './components/PlatformFormDialog.vue'
+  import PlatformDetailDrawer from './components/PlatformDetailDrawer.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'CrawlerConfig' })
 
@@ -142,6 +138,21 @@
   // 抓取频率枚举映射
   const FREQUENCY_MAP: Record<string, string> = { daily: '每天', weekly: '每周' }
 
+  // 列表 tag 列配色：状态启用/停用（沿用页面既有绿色/灰色规则，注入 DynamicTable）
+  const crawlerTagMaps = {
+    status: {
+      '1': { tagType: 'success' as const, label: '启用' },
+      '0': { tagType: 'info' as const, label: '停用' }
+    }
+  }
+
+  // 多个抓取时间点以逗号拼接展示，兼容历史单值字符串
+  function formatCrawlTimes(times: string[] | string | undefined): string {
+    const arr = Array.isArray(times) ? times : times ? [times] : []
+    const cleaned = arr.map((t) => String(t).trim()).filter(Boolean)
+    return cleaned.length ? cleaned.join('，') : '-'
+  }
+
   const loading = ref(false)
   const list = ref<CrawlerPlatform[]>([])
   const filter = reactive<{ name: string; status: number | '' }>({ name: '', status: '' })
@@ -150,6 +161,16 @@
   // 弹窗状态
   const dialogVisible = ref(false)
   const editingPlatform = ref<CrawlerPlatform | null>(null)
+
+  // 详情抽屉状态
+  const detailVisible = ref(false)
+  const detailPlatform = ref<CrawlerPlatform | null>(null)
+
+  /** 打开某平台配置的详情抽屉 */
+  function handleViewDetail(row: CrawlerPlatform) {
+    detailPlatform.value = row
+    detailVisible.value = true
+  }
 
   /** 加载平台配置列表 */
   async function fetchList() {
@@ -169,6 +190,17 @@
       loading.value = false
     }
   }
+
+  // 导出：配置驱动主体列(跟随「系统配置/爬虫平台信息」编排),按当前筛选拉全量
+  const { exporting, handleExport, loadExportColumns } = useCrawlerExport(async () => {
+    const { data } = await getCrawlerPlatformList({
+      name: filter.name || undefined,
+      status: filter.status === '' ? undefined : filter.status,
+      page: 1,
+      pageSize: 99999
+    })
+    return data?.list || []
+  })
 
   function handleSearch() {
     pagination.page = 1
@@ -223,7 +255,10 @@
     }
   }
 
-  onMounted(fetchList)
+  onMounted(() => {
+    fetchList()
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -271,6 +306,11 @@
           font-size: 15px;
           font-weight: 600;
           color: var(--el-text-color-primary);
+        }
+
+        .header-actions {
+          display: flex;
+          gap: 12px;
         }
       }
 

@@ -17,52 +17,40 @@
     </ElCard>
 
     <ElCard shadow="never" class="table-card">
+      <div class="table-header">
+        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
+      </div>
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <!-- 配置驱动列表：列由「合同审批/列表列」编排决定；currentNode 默认标签走插槽 -->
+        <DynamicTable
+          menu="contract"
+          sub-page="contract_approval"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
           height="100%"
           empty-text="暂无待审批合同"
+          :action-width="220"
         >
-          <ElTableColumn prop="contractCode" label="合同编号" width="140" show-overflow-tooltip />
-          <ElTableColumn
-            prop="contractName"
-            label="合同名称"
-            min-width="220"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn prop="amount" label="合同金额(万元)" width="130" align="right">
-            <template #default="{ row }">{{ row.amount.toLocaleString() }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="initiator" label="发起人" width="110" />
-          <ElTableColumn prop="initiateTime" label="发起时间" width="160" align="center" />
-          <ElTableColumn prop="currentNode" label="当前审批节点" width="120" align="center">
-            <template #default="{ row }">
-              <ElTag size="small" disable-transitions>{{ row.currentNode }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="220" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="success" @click="openApprove(row as ApprovalTask, '通过')"
-                >通过</ElButton
-              >
-              <ElButton link type="danger" @click="openApprove(row as ApprovalTask, '退回')"
-                >退回</ElButton
-              >
-              <ElButton link type="primary" @click="openHistory(row as ApprovalTask)"
-                >审批历史</ElButton
-              >
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 当前审批节点：默认色标签 -->
+          <template #col:currentNode="{ row }">
+            <ElTag size="small" disable-transitions>{{ row.currentNode }}</ElTag>
+          </template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton link type="success" @click="openApprove(row as ApprovalTask, '通过')"
+              >通过</ElButton
+            >
+            <ElButton link type="danger" @click="openApprove(row as ApprovalTask, '退回')"
+              >退回</ElButton
+            >
+            <ElButton link type="primary" @click="openHistory(row as ApprovalTask)"
+              >审批历史</ElButton
+            >
+          </template>
+        </DynamicTable>
       </div>
       <div class="pagination-container">
         <ElPagination
@@ -106,26 +94,22 @@
 
     <!-- 审批历史弹窗 -->
     <ElDialog v-model="historyVisible" title="审批流转历史" width="640px">
-      <ElTable :data="historyList" border size="small" empty-text="暂无审批记录">
-        <ElTableColumn prop="seq" label="序号" width="60" align="center" />
-        <ElTableColumn prop="node" label="审批节点" width="110" align="center" />
-        <ElTableColumn prop="approver" label="审批人" width="110">
-          <template #default="{ row }">{{ row.approver || '-' }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="result" label="审批结果" width="100" align="center">
-          <template #default="{ row }">
-            <ElTag :type="historyTag(row.result)" size="small" disable-transitions>{{
-              row.result
-            }}</ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn prop="comment" label="审批意见" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.comment || '-' }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="approveTime" label="审批时间" width="160" align="center">
-          <template #default="{ row }">{{ row.approveTime || '-' }}</template>
-        </ElTableColumn>
-      </ElTable>
+      <!-- 审批流转历史表：列走配置驱动,result条件色走插槽,空值走引擎兜底 -->
+      <DynamicTable
+        menu="contract"
+        sub-page="contract_approval"
+        sub-module="approval_history_column"
+        :data="historyList as unknown as Record<string, unknown>[]"
+        size="small"
+        :stripe="false"
+        empty-text="暂无审批记录"
+      >
+        <template #col:result="{ row }">
+          <ElTag :type="historyTag(row.result as string)" size="small" disable-transitions>{{
+            row.result
+          }}</ElTag>
+        </template>
+      </DynamicTable>
     </ElDialog>
   </div>
 </template>
@@ -133,7 +117,7 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { Search } from '@element-plus/icons-vue'
+  import { Search, Download } from '@element-plus/icons-vue'
   import {
     getApprovalList,
     handleApproval,
@@ -141,6 +125,8 @@
     type ApprovalTask,
     type ApprovalHistory
   } from '@/api/contractFlow'
+  import { useApprovalExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'ContractApproval' })
 
@@ -181,6 +167,17 @@
     Object.assign(filterForm, { contractName: '', customerName: '' })
     handleSearch()
   }
+
+  // 导出：配置驱动主体列(跟随「合同管理/待审批信息」编排),审批历史子表随附
+  const { exporting, progressText, handleExport, loadExportColumns } = useApprovalExport(async () => {
+    const { data } = await getApprovalList({
+      contractName: filterForm.contractName || undefined,
+      customerName: filterForm.customerName || undefined,
+      page: 1,
+      pageSize: 99999
+    })
+    return data?.list || []
+  })
 
   // 审批操作
   const approveVisible = ref(false)
@@ -248,7 +245,10 @@
     }
   }
 
-  onMounted(fetchList)
+  onMounted(() => {
+    fetchList()
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -287,6 +287,13 @@
         height: 100%;
         display: flex;
         flex-direction: column;
+      }
+
+      .table-header {
+        flex-shrink: 0;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: flex-end;
       }
 
       .table-container {

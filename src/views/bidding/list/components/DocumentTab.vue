@@ -9,26 +9,29 @@
         <ElButton link type="primary" @click="uploadVisible = true">上传招标文件</ElButton>
       </div>
     </div>
-    <ElTable :data="documents" border size="small" empty-text="暂无招标文件">
-      <ElTableColumn prop="docType" label="文件类型" width="110" />
-      <ElTableColumn prop="fileName" label="文件名" min-width="200" show-overflow-tooltip />
-      <ElTableColumn prop="ocrConfidence" label="OCR置信度" width="110" align="center">
-        <template #default="{ row }">{{ (row.ocrConfidence * 100).toFixed(0) }}%</template>
-      </ElTableColumn>
-      <ElTableColumn prop="uploadTime" label="上传时间" width="160" align="center" />
-      <ElTableColumn label="操作" width="120" align="center" fixed="right">
-        <template #default="{ row }">
-          <ElButton
-            v-if="isPreviewable(row.fileName)"
-            link
-            type="primary"
-            @click="handlePreview(row.fileName)"
-            >预览</ElButton
-          >
-          <ElButton link type="primary" @click="downloadFile(row.fileName)">下载</ElButton>
-        </template>
-      </ElTableColumn>
-    </ElTable>
+    <!-- 招标文件表：列走配置驱动,ocrConfidence派生百分比走插槽,操作走#actions -->
+    <DynamicTable
+      menu="bidding"
+      sub-page="bidding_detail"
+      sub-module="document_column"
+      :data="documents as unknown as Record<string, unknown>[]"
+      size="small"
+      :stripe="false"
+      :action-width="120"
+      empty-text="暂无招标文件"
+    >
+      <template #col:ocrConfidence="{ row }">{{ ((row.ocrConfidence as number) * 100).toFixed(0) }}%</template>
+      <template #actions="{ row }">
+        <ElButton
+          v-if="isPreviewable(row.fileName as string)"
+          link
+          type="primary"
+          @click="handlePreview(row.fileName as string)"
+          >预览</ElButton
+        >
+        <ElButton link type="primary" @click="downloadFile(row.fileName as string)">下载</ElButton>
+      </template>
+    </DynamicTable>
 
     <!-- 文件预览弹窗 -->
     <FilePreviewDialog v-model="previewVisible" :file-name="previewFile" />
@@ -104,10 +107,13 @@
   import { getDocumentList, uploadDocument, type BiddingDocument } from '@/api/bidding'
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import { downloadFile, isPreviewable } from '@/utils/fileAsset'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'DocumentTab' })
 
   const props = defineProps<{ biddingId: number | null }>()
+  // 向父级上报招标文件条数，供详情抽屉 Tab 标题显示括号数字
+  const emit = defineEmits<{ 'count-change': [count: number] }>()
 
   const documents = ref<BiddingDocument[]>([])
 
@@ -193,6 +199,13 @@
 
   // biddingId 变化时（切换项目/打开详情）重新拉取文件列表
   watch(() => props.biddingId, loadDocuments, { immediate: true })
+
+  // 列表条数变化时上报父级（Tab 标题括号数字）
+  watch(
+    () => documents.value.length,
+    (count) => emit('count-change', count),
+    { immediate: true }
+  )
 
   // 暴露刷新方法，供父组件在重新加载详情时主动同步
   defineExpose({ reload: loadDocuments })

@@ -4,15 +4,13 @@ import request from '@/utils/http'
 export interface Bidding {
   id: number
   opportunityId: number | null
-  customerId: number | null
-  customerName: string
   name: string
   bidUnit: string
   createType: string
   budget: number | null
   bidDeadline: string
   openTime: string | null
-  /** 投标状态（单字段七值）：待立项/编标中/审核中/已投标/已中标/已废标/已流标 */
+  /** 投标状态（单字段十一值）：待审核/已立项/编标中/标书审核中/标书定稿/已投标/已中标/未中标/已流标/已废标/项目作废 */
   status: string
   /** 是否已被合并（合并态从状态维度剥离，不占用 status 值） */
   merged: boolean
@@ -45,7 +43,10 @@ export interface Bidding {
   failReason: string
   /** 关联合同 ID（中标后打通业绩归档） */
   contractId: number | null
-  description: string
+  /** 所属行业线（枚举与客户/商机一致，商机转化立项时自动带出源商机行业线） */
+  industryLine: string
+  /** 关联招标信息（手填招标公告标题/链接等文本，系统暂无独立招标公告库） */
+  announcementInfo: string
   ownerId: number
   ownerName: string
   createTime: string
@@ -62,59 +63,6 @@ export interface BiddingDocument {
   description: string
   ocrConfidence: number
   uploadTime: string
-}
-
-/** 标书材料 */
-export interface BiddingMaterial {
-  id: number
-  biddingId: number | null
-  name: string
-  materialType: string
-  fileFormat: string
-  fileSize: number
-  description: string
-  uploader: string
-  uploadTime: string
-}
-
-/** 投标文件版本（人工上传，历史版本永久留存） */
-export interface BidFile {
-  id: number
-  biddingId: number
-  /** 文件类型：技术标/商务标/资格标/完整投标文件 */
-  fileType: string
-  fileName: string
-  fileSize: number
-  /** 版本号，同一项目内递增 */
-  version: number
-  /** 版本说明 */
-  remark: string
-  /** 审核状态：草稿/待审核/已通过/已驳回 */
-  reviewStatus: string
-  /** 审核意见（驳回时必填） */
-  reviewComment: string
-  /** 审核人 */
-  reviewer: string
-  /** 审核时间 */
-  reviewTime: string
-  uploader: string
-  uploadTime: string
-}
-
-/** 投标文件操作日志（上传/送审/审核等操作全留存） */
-export interface BidFileLog {
-  id: number
-  biddingId: number
-  /** 操作类型：上传/送审/审核通过/审核驳回 */
-  action: string
-  /** 关联文件名 */
-  fileName: string
-  /** 版本号 */
-  version: number
-  /** 操作详情 */
-  detail: string
-  operator: string
-  createTime: string
 }
 
 /** 竞对信息 */
@@ -134,7 +82,6 @@ type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; to
 /** 招投标列表查询参数 */
 export interface BiddingListParams {
   name?: string
-  customerName?: string
   /** 招标单位 */
   bidUnit?: string
   /** 负责人姓名 */
@@ -191,17 +138,6 @@ export function deleteBidding(id: number) {
 }
 
 /**
- * 项目合并
- * POST /admin/crm/bidding/merge
- */
-export function mergeBiddings(mainId: number, mergeIds: number[]) {
-  return request.post<{ count: number }>({
-    url: '/admin/crm/bidding/merge',
-    data: { mainId, mergeIds }
-  })
-}
-
-/**
  * 获取招标文件列表
  * GET /admin/crm/bidding/document/list/:id
  */
@@ -226,51 +162,14 @@ export function uploadDocument(data: {
   })
 }
 
-/**
- * 获取标书材料列表（分页）
- * GET /admin/crm/bidding/material/list
- */
-export function getMaterialList(params?: {
-  materialType?: string
-  name?: string
-  biddingId?: number
-  page?: number
-  pageSize?: number
-}) {
-  return request.get<PageData<BiddingMaterial>>({ url: '/admin/crm/bidding/material/list', params })
-}
-
-/**
- * 上传标书材料
- * POST /admin/crm/bidding/material/upload
- */
-export function uploadMaterial(data: Partial<BiddingMaterial>) {
-  return request.post({ url: '/admin/crm/bidding/material/upload', data })
-}
-
-/**
- * 删除标书材料
- * DELETE /admin/crm/bidding/material/delete/:id
- */
-export function deleteMaterial(id: number) {
-  return request.del({ url: `/admin/crm/bidding/material/delete/${id}` })
-}
-
-/**
- * 复用历史材料到目标项目
- * POST /admin/crm/bidding/material/reuse
- */
-export function reuseMaterials(biddingId: number | null, ids: number[]) {
-  return request.post<{ count: number }>({
-    url: '/admin/crm/bidding/material/reuse',
-    data: { biddingId, ids }
-  })
-}
-
 /** 开标结果模块完整信息（独立于项目基础信息的开标登记明细） */
 export interface OpenResult {
   /** 开标时间 */
   openTime: string | null
+  /** 项目开始时间（中标方将执行的项目周期起点） */
+  projectStartTime: string | null
+  /** 项目结束时间（中标方将执行的项目周期终点，未中标线索按此判定生成窗口） */
+  projectEndTime: string | null
   /** 开标地点 */
   openPlace: string
   /** 参与单位（多家，换行或顿号分隔） */
@@ -315,6 +214,8 @@ export interface ResultPayload {
   resultRemark?: string
   /** 开标结果模块明细字段 */
   openTime?: string
+  projectStartTime?: string
+  projectEndTime?: string
   openPlace?: string
   participants?: string
   ourQuote?: number
@@ -377,50 +278,3 @@ export function saveReview(id: number, data: Record<string, unknown>) {
   return request.post({ url: `/admin/crm/bidding/review/${id}`, data })
 }
 
-// ==================== 投标文件（人工上传 + 审核 + 历史留存） ====================
-
-/**
- * 获取投标文件版本列表（含全部历史版本）
- * GET /admin/crm/bidding/bid-file/list/:id
- */
-export function getBidFileList(biddingId: number) {
-  return request.get<BidFile[]>({ url: `/admin/crm/bidding/bid-file/list/${biddingId}` })
-}
-
-/**
- * 上传投标文件（生成递增版本，初始状态为草稿）
- * POST /admin/crm/bidding/bid-file/upload
- */
-export function uploadBidFile(data: {
-  biddingId: number
-  fileType: string
-  fileName: string
-  fileSize: number
-  remark?: string
-}) {
-  return request.post<BidFile>({ url: '/admin/crm/bidding/bid-file/upload', data })
-}
-
-/**
- * 提交投标文件送审（草稿 → 待审核，生成审核待办）
- * POST /admin/crm/bidding/bid-file/submit/:id
- */
-export function submitBidFile(id: number) {
-  return request.post({ url: `/admin/crm/bidding/bid-file/submit/${id}` })
-}
-
-/**
- * 审核投标文件（通过/驳回，驳回需填写意见）
- * POST /admin/crm/bidding/bid-file/review/:id
- */
-export function reviewBidFile(id: number, data: { pass: boolean; comment?: string }) {
-  return request.post({ url: `/admin/crm/bidding/bid-file/review/${id}`, data })
-}
-
-/**
- * 获取投标文件操作日志（上传/送审/审核全留存）
- * GET /admin/crm/bidding/bid-file/log/:id
- */
-export function getBidFileLogs(biddingId: number) {
-  return request.get<BidFileLog[]>({ url: `/admin/crm/bidding/bid-file/log/${biddingId}` })
-}

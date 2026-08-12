@@ -22,10 +22,14 @@ export interface Reminder {
   deadline: string
   /** 派发人 */
   assigner: string
+  /** 派发人 ID（谁派发的），用于按「我派发的」筛选 */
+  assignerId: number | null
   /** 处理人 ID（分配给谁） */
   assigneeId: number | null
   /** 处理人姓名 */
   assigneeName: string
+  /** 抄送人 ID 列表，用于按「抄送我的」筛选 */
+  ccIds: number[]
   /** 优先级 */
   priority: ReminderPriority
   /** 状态：1待处理 2已完成 3已忽略 */
@@ -34,6 +38,12 @@ export interface Reminder {
   path: string
   /** 创建时间 */
   createTime: string
+  /** 来源业务类型（如 'visit' 表示拜访待办，用于反馈回写溯源） */
+  sourceType?: string
+  /** 来源业务主记录 ID（如拜访记录 ID） */
+  sourceId?: number
+  /** 来源业务子项 ID（如拜访 TODO 项 ID） */
+  sourceTodoId?: number
 }
 
 /** 待办提醒列表查询参数 */

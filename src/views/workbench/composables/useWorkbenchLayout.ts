@@ -21,12 +21,9 @@ export interface WidgetSizeMeta {
 
 /** 各挂件尺寸元数据（新增挂件类型需在此登记尺寸） */
 export const WIDGET_SIZE_META: Record<WidgetType, WidgetSizeMeta> = {
-  todoInbox: { w: 5, h: 12, minW: 4, minH: 8 },
-  calendar: { w: 4, h: 12, minW: 3, minH: 8 },
-  stats: { w: 12, h: 2, minW: 4, minH: 2 },
-  quickActions: { w: 3, h: 5, minW: 2, minH: 3 },
-  announcement: { w: 3, h: 4, minW: 2, minH: 3 },
-  recentVisit: { w: 3, h: 3, minW: 2, minH: 3 }
+  todoInbox: { w: 6, h: 13, minW: 4, minH: 8 },
+  calendar: { w: 6, h: 13, minW: 3, minH: 8 },
+  recentVisit: { w: 3, h: 6, minW: 2, minH: 3 }
 }
 
 /** 全部合法挂件类型集合 */
@@ -34,38 +31,41 @@ export const VALID_WIDGET_TYPES = Object.keys(WIDGET_SIZE_META) as WidgetType[]
 
 /**
  * 系统默认布局（首次进入或重置时使用）
- * 顶部统计卡通栏，下方待办+日历并排，右侧堆叠快捷入口/公告/最近访问
+ * 待办挂件占主位与日历并排，最近访问置于底部。
+ * i 为实例唯一标识，默认布局每类型一个实例，i 即用类型名。
  */
 export function getDefaultLayout(): WorkbenchLayoutItem[] {
   return [
-    { i: 'stats', x: 0, y: 0, w: 12, h: 2 },
-    { i: 'todoInbox', x: 0, y: 2, w: 5, h: 12 },
-    { i: 'calendar', x: 5, y: 2, w: 4, h: 12 },
-    { i: 'quickActions', x: 9, y: 2, w: 3, h: 5 },
-    { i: 'announcement', x: 9, y: 7, w: 3, h: 4 },
-    { i: 'recentVisit', x: 9, y: 11, w: 3, h: 3 }
+    { i: 'todoInbox', type: 'todoInbox', x: 0, y: 0, w: 6, h: 13 },
+    { i: 'calendar', type: 'calendar', x: 6, y: 0, w: 6, h: 13 },
+    { i: 'recentVisit', type: 'recentVisit', x: 0, y: 13, w: 3, h: 6 }
   ]
 }
 
 /**
  * 校验并归一化布局（外部数据边界校验）
- * - 过滤 i 非法或注册表已移除的挂件类型
- * - 同类型去重（保留首个）
+ * - 过滤 type 非法或注册表已移除的挂件
+ * - 兼容旧数据迁移：旧结构 i 即类型名（无 type 字段），补齐 type，i 沿用
+ * - 按实例 i 去重（保留首个），允许同类型多实例
  * - 坐标/尺寸非法或越界时按元数据兜底与 clamp
+ * - config 原样保留（其内部合法性由消费方兜底）
  * - 结构完全不可用时回退默认布局
  */
 export function validateLayout(raw: unknown): WorkbenchLayoutItem[] {
   if (!Array.isArray(raw)) return getDefaultLayout()
 
-  const seen = new Set<WidgetType>()
+  const seenIds = new Set<string>()
   const result: WorkbenchLayoutItem[] = []
 
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue
     const candidate = item as Partial<WorkbenchLayoutItem>
-    const type = candidate.i as WidgetType
-    // 过滤非法类型与重复类型
-    if (!VALID_WIDGET_TYPES.includes(type) || seen.has(type)) continue
+    // 迁移兼容：旧数据无 type 字段，i 即类型名
+    const type = (candidate.type ?? (candidate.i as WidgetType)) as WidgetType
+    if (!VALID_WIDGET_TYPES.includes(type)) continue
+    // 实例 ID：合法字符串则沿用，否则用类型名兜底
+    const id = typeof candidate.i === 'string' && candidate.i ? candidate.i : type
+    if (seenIds.has(id)) continue
 
     const meta = WIDGET_SIZE_META[type]
     const w = clampNumber(candidate.w, meta.minW, GRID_COL_NUM, meta.w)
@@ -75,15 +75,21 @@ export function validateLayout(raw: unknown): WorkbenchLayoutItem[] {
       ? Math.floor(candidate.y)
       : 0
 
-    seen.add(type)
-    result.push({ i: type, x, y, w, h })
+    seenIds.add(id)
+    const normalized: WorkbenchLayoutItem = { i: id, type, x, y, w, h }
+    // config 为对象时保留，其余忽略
+    if (candidate.config && typeof candidate.config === 'object') {
+      normalized.config = candidate.config
+    }
+    result.push(normalized)
   }
 
   return result
 }
 
 /**
- * 为新增挂件计算落位坐标：置于当前布局最底部整行起始处
+ * 为新增挂件计算落位与唯一实例 ID：置于当前布局最底部整行起始处。
+ * 实例 ID 采用「类型-序号」，序号取当前同类型实例的最大序号 +1，保证唯一且稳定。
  */
 export function buildWidgetInstance(
   type: WidgetType,
@@ -91,13 +97,24 @@ export function buildWidgetInstance(
 ): WorkbenchLayoutItem {
   const meta = WIDGET_SIZE_META[type]
   const maxY = currentLayout.reduce((max, item) => Math.max(max, item.y + item.h), 0)
-  return { i: type, x: 0, y: maxY, w: meta.w, h: meta.h }
+  return { i: makeInstanceId(type, currentLayout), type, x: 0, y: maxY, w: meta.w, h: meta.h }
 }
 
-/** 返回布局中尚未启用的挂件类型（供添加挂件面板使用） */
-export function getAvailableWidgetTypes(currentLayout: WorkbenchLayoutItem[]): WidgetType[] {
-  const used = new Set(currentLayout.map((item) => item.i))
-  return VALID_WIDGET_TYPES.filter((type) => !used.has(type))
+/** 生成唯一实例 ID：在已用 ID 集合中找到未占用的「类型-序号」 */
+export function makeInstanceId(type: WidgetType, currentLayout: WorkbenchLayoutItem[]): string {
+  const usedIds = new Set(currentLayout.map((item) => item.i))
+  let seq = 1
+  let id = `${type}-${seq}`
+  while (usedIds.has(id)) {
+    seq += 1
+    id = `${type}-${seq}`
+  }
+  return id
+}
+
+/** 全部可添加的挂件类型（允许同类多实例，故不排除已用类型） */
+export function getAvailableWidgetTypes(_currentLayout: WorkbenchLayoutItem[]): WidgetType[] {
+  return [...VALID_WIDGET_TYPES]
 }
 
 /** 数值 clamp：非法值回退 fallback，合法值裁剪到 [min, max] */

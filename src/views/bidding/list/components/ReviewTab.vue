@@ -10,38 +10,34 @@
         <ElButton link type="primary" @click="openChallengeForm">登记质疑</ElButton>
       </div>
     </div>
-    <ElTable
-      :data="challenges"
-      border
+    <!-- 开标质疑表：列走配置驱动,replyDeadline空值走引擎兜底,status条件色/操作走插槽 -->
+    <DynamicTable
+      menu="bidding"
+      sub-page="bidding_detail"
+      sub-module="challenge_column"
+      :data="challenges as unknown as Record<string, unknown>[]"
       size="small"
+      :stripe="false"
+      :action-width="90"
       empty-text="暂无质疑记录"
       class="challenge-table"
     >
-      <ElTableColumn prop="content" label="质疑内容" min-width="220" show-overflow-tooltip />
-      <ElTableColumn prop="submitTime" label="提交时间" width="160" align="center" />
-      <ElTableColumn prop="replyDeadline" label="回复截止" width="160" align="center">
-        <template #default="{ row }">{{ row.replyDeadline || '-' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="status" label="审核状态" width="90" align="center">
-        <template #default="{ row }">
-          <ElTag :type="challengeStatusTag(row.status)" size="small" disable-transitions>{{
-            row.status
-          }}</ElTag>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="操作" width="90" align="center">
-        <template #default="{ row }">
-          <ElButton
-            v-if="row.status !== '已关闭'"
-            link
-            type="primary"
-            @click="openReply(row as OpenChallenge)"
-          >
-            登记回复
-          </ElButton>
-        </template>
-      </ElTableColumn>
-    </ElTable>
+      <template #col:status="{ row }">
+        <ElTag :type="challengeStatusTag(row.status as string)" size="small" disable-transitions>{{
+          row.status
+        }}</ElTag>
+      </template>
+      <template #actions="{ row }">
+        <ElButton
+          v-if="row.status !== '已关闭'"
+          link
+          type="primary"
+          @click="openReply(row as OpenChallenge)"
+        >
+          登记回复
+        </ElButton>
+      </template>
+    </DynamicTable>
     <!-- 投标复盘区块 -->
     <div class="block-header review-block-header">
       <span class="block-title">复盘记录</span>
@@ -74,25 +70,23 @@
           rv.experience || '-'
         }}</ElDescriptionsItem>
       </ElDescriptions>
-      <ElTable
+      <!-- 改进措施表：首列行序号走引擎index,status条件色+空值兜底走插槽 -->
+      <DynamicTable
         v-if="rv.improvements.length"
-        :data="rv.improvements"
-        border
+        menu="bidding"
+        sub-page="bidding_detail"
+        sub-module="improvement_column"
+        :data="rv.improvements as unknown as Record<string, unknown>[]"
         size="small"
+        :stripe="false"
         class="improve-table"
       >
-        <ElTableColumn type="index" label="序号" width="60" align="center" />
-        <ElTableColumn prop="action" label="改进措施" min-width="200" show-overflow-tooltip />
-        <ElTableColumn prop="owner" label="责任人" width="110" />
-        <ElTableColumn prop="deadline" label="计划完成" width="110" align="center" />
-        <ElTableColumn prop="status" label="完成状态" width="100" align="center">
-          <template #default="{ row }">
-            <ElTag :type="improvementStatusTag(row.status)" size="small" disable-transitions>{{
-              row.status || '未开始'
-            }}</ElTag>
-          </template>
-        </ElTableColumn>
-      </ElTable>
+        <template #col:status="{ row }">
+          <ElTag :type="improvementStatusTag(row.status as string)" size="small" disable-transitions>{{
+            row.status || '未开始'
+          }}</ElTag>
+        </template>
+      </DynamicTable>
     </div>
 
     <!-- 复盘表单弹窗：锁定当前项目 -->
@@ -130,6 +124,7 @@
   import ReviewForm from './ReviewForm.vue'
   import ChallengeForm from './ChallengeForm.vue'
   import ReplyDialog from './ReplyDialog.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'ReviewTab' })
 
@@ -137,6 +132,8 @@
     biddingId: number | null
     presetBidding: { id: number; name: string } | null
   }>()
+  // 向父级上报（质疑 + 复盘）合计条数，供详情抽屉 Tab 标题显示括号数字
+  const emit = defineEmits<{ 'count-change': [count: number] }>()
 
   const challenges = ref<OpenChallenge[]>([])
   const challengeVisible = ref(false)
@@ -233,6 +230,13 @@
         reviews.value = []
       }
     },
+    { immediate: true }
+  )
+
+  // 质疑或复盘条数变化时上报父级（Tab 标题括号数字，取两者之和）
+  watch(
+    () => challenges.value.length + reviews.value.length,
+    (count) => emit('count-change', count),
     { immediate: true }
   )
 

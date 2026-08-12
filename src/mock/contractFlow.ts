@@ -5,6 +5,8 @@
  */
 
 import { recordAudit } from './auditLog'
+import { isBlankDraftApproved } from './blankDraftApproval'
+import { addReminderMock, resolveRemindersMock } from './reminder'
 
 // 审批待办（当前节点：部门经理/法务/总经理）
 const mockApprovals = [
@@ -749,6 +751,15 @@ function paginate(list, page = 1, pageSize = 20) {
 export function submitApprovalMock(contractId, data) {
   const exists = mockApprovals.find((a) => a.contractId === contractId && a.status === '审批中')
   if (exists) throw new Error('该合同已在审批流程中')
+  // 无合同报备：必须关联一条真实且已通过的无合同报备审批（服务端侧强制，防止绕过前端校验）
+  if (data.draftMode === 'blank') {
+    if (!data.blankDraftApprovalId) {
+      throw new Error('无合同报备需关联已通过的无合同报备审批后方可提交合同审批')
+    }
+    if (!isBlankDraftApproved(data.blankDraftApprovalId)) {
+      throw new Error('关联的无合同报备审批不存在或未通过审批')
+    }
+  }
   const newTask = {
     id: nextApprovalId++,
     contractId,
@@ -772,14 +783,33 @@ export function submitApprovalMock(contractId, data) {
     comment: '',
     approveTime: null
   })
-  // 记录提交审批操作日志
+  // 记录提交审批操作日志（无合同报备携带关联的无合同报备审批 ID）
+  const blankNote = data.blankDraftApprovalId
+    ? `（关联无合同报备审批 #${data.blankDraftApprovalId}）`
+    : ''
   recordAudit({
     entityType: 'contract',
     entityId: contractId,
     entityName: newTask.contractName,
     action: 'action',
-    summary: `提交合同审批，进入「${newTask.currentNode}」节点`
+    summary: `提交合同审批，进入「${newTask.currentNode}」节点${blankNote}`
   })
+  // 无合同报备提交审批：按合同预计签订时间生成「补齐合同」到期提醒
+  // 携带溯源字段(sourceType/sourceId)，供合同正式补齐后按来源关闭，避免僵尸待办
+  if (data.draftMode === 'blank' && data.expectedSignDate) {
+    addReminderMock({
+      type: '到期预警',
+      content: `无合同报备合同「${newTask.contractName}」预计签订时间 ${data.expectedSignDate}，请及时补齐正式合同`,
+      project: newTask.contractName,
+      deadline: `${data.expectedSignDate} 00:00`,
+      assigner: '系统提醒',
+      assigneeId: 1,
+      assigneeName: '超级管理员',
+      path: '/contract/list',
+      sourceType: 'blankDraftContract',
+      sourceId: contractId
+    })
+  }
   return newTask
 }
 
@@ -798,6 +828,8 @@ export function getApprovalListMock(params = {}) {
 export function handleApprovalMock(id, data) {
   const task = mockApprovals.find((a) => a.id === id)
   if (!task) throw new Error('审批任务不存在')
+  // 前置守卫：仅「审批中」任务可处理，防止已通过/已驳回任务被重复处理（重复流转、重复记日志、重复关闭待办）
+  if (task.status !== '审批中') throw new Error('该审批任务已处理完成，不能重复操作')
   const nodeOrder = ['部门经理', '法务', '总经理']
   // 记录当前节点结果
   const curHistory = mockHistories.find(
@@ -834,6 +866,10 @@ export function handleApprovalMock(id, data) {
       action: 'action',
       summary: `「${task.currentNode}」审批通过，合同审批完成`
     })
+    // 合同正式签订完成：关闭该合同「补齐合同」到期提醒（仅无合同报备合同有此待办，其余无匹配无副作用）
+    resolveRemindersMock(
+      (r) => r.sourceType === 'blankDraftContract' && r.sourceId === task.contractId
+    )
     return { status: '审批通过' }
   }
   const prevNode = task.currentNode

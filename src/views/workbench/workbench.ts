@@ -1,6 +1,3 @@
-/** 工作台待办优先级 */
-export type TodoPriority = 'high' | 'medium' | 'normal'
-
 /** 工作台待办数据 */
 export interface WorkbenchTodo {
   id: number
@@ -10,19 +7,19 @@ export interface WorkbenchTodo {
   deadline: string
   assigner: string
   overdue: boolean
-  priority: TodoPriority
   path: string
-}
-
-const priorityWeight: Record<TodoPriority, number> = {
-  high: 3,
-  medium: 2,
-  normal: 1
-}
-
-/** 优先级归一化：外部数据非法值兜底为 normal，避免渲染/排序异常 */
-export function normalizePriority(priority: unknown): TodoPriority {
-  return priority === 'high' || priority === 'medium' || priority === 'normal' ? priority : 'normal'
+  /** 处理人 ID（分配给谁），用于按「与我的关系」筛选 */
+  assigneeId?: number | null
+  /** 派发人 ID，用于筛选「我派发的」 */
+  assignerId?: number | null
+  /** 抄送人 ID 列表，用于筛选「抄送我的」 */
+  ccIds?: number[]
+  /** 来源业务类型（如 'visit' 表示拜访待办，支持就地填写反馈） */
+  sourceType?: string
+  /** 来源业务主记录 ID */
+  sourceId?: number
+  /** 来源业务子项 ID */
+  sourceTodoId?: number
 }
 
 /** 从截止时间提取日期键 */
@@ -30,13 +27,11 @@ export function getDateKey(deadline: string) {
   return deadline.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? ''
 }
 
-/** 按逾期 → 优先级 → 截止时间排序（不改变入参数组） */
+/** 按逾期 → 截止时间排序（不改变入参数组）；无优先级概念，逾期优先、其次按截止时间升序 */
 export function sortTodos(todos: WorkbenchTodo[]) {
   return [...todos].sort((left, right) => {
     const overdueDiff = Number(right.overdue) - Number(left.overdue)
     if (overdueDiff) return overdueDiff
-    const priorityDiff = priorityWeight[right.priority] - priorityWeight[left.priority]
-    if (priorityDiff) return priorityDiff
     return left.deadline.localeCompare(right.deadline)
   })
 }
@@ -57,7 +52,14 @@ export function isTodoOverdue(todo: Pick<WorkbenchTodo, 'deadline'>, now: Date) 
 }
 
 /** 业务域标识 */
-export type DomainKey = 'opportunity' | 'bidding' | 'approval' | 'finance' | 'warning' | 'other'
+export type DomainKey =
+  | 'opportunity'
+  | 'visit'
+  | 'bidding'
+  | 'approval'
+  | 'finance'
+  | 'warning'
+  | 'other'
 
 /** 业务域定义（顺序即导航展示顺序） */
 export interface DomainConfig {
@@ -74,6 +76,7 @@ export interface DomainConfig {
  */
 export const DOMAIN_CONFIGS: DomainConfig[] = [
   { key: 'opportunity', label: '商机', types: ['商机跟进'] },
+  { key: 'visit', label: '拜访', types: ['拜访待办'] },
   { key: 'bidding', label: '招投标', types: ['投标文件审核', '二次分配', '标书任务'] },
   { key: 'approval', label: '审批', types: ['审批任务'] },
   { key: 'finance', label: '财务', types: ['费用处理'] },
@@ -171,19 +174,10 @@ export function filterByDomain(todos: WorkbenchTodo[], selection: DomainSelectio
 /** Element Plus 标签色类型 */
 type ElTagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 
-/** 优先级显示映射（标签文案与色类型） */
-export const priorityDisplay: Record<
-  TodoPriority,
-  { label: string; tagType: 'danger' | 'warning' | 'info' }
-> = {
-  high: { label: '高优先级', tagType: 'danger' },
-  medium: { label: '中优先级', tagType: 'warning' },
-  normal: { label: '普通', tagType: 'info' }
-}
-
 /** 业务类型 → 标签色类型映射，未登记类型回退 info */
 const typeTagMap: Record<string, ElTagType> = {
   商机跟进: 'warning',
+  拜访待办: 'success',
   审批任务: 'primary',
   到期预警: 'danger',
   费用处理: 'success',
@@ -198,7 +192,7 @@ export function getTypeTagType(type: string): ElTagType {
 }
 
 /** 智能视图标识 */
-export type SmartView = 'all' | 'today' | 'overdue' | 'high'
+export type SmartView = 'all' | 'today' | 'overdue'
 
 /** 按智能视图过滤待办（在导航筛选结果之上叠加），结果保持原顺序 */
 export function filterBySmartView(todos: WorkbenchTodo[], view: SmartView, todayKey: string) {
@@ -207,8 +201,36 @@ export function filterBySmartView(todos: WorkbenchTodo[], view: SmartView, today
       return todos.filter((todo) => getDateKey(todo.deadline) === todayKey)
     case 'overdue':
       return todos.filter((todo) => todo.overdue)
-    case 'high':
-      return todos.filter((todo) => todo.priority === 'high')
+    default:
+      return todos
+  }
+}
+
+/** 与登录用户的关系维度：待我处理 / 我派发 / 抄送我 / 全部 */
+export type TodoRelation = 'assignee' | 'assigner' | 'cc' | 'all'
+
+/**
+ * 按「与我的关系」过滤待办。
+ * - assignee：处理人是我（assigneeId===当前用户）
+ * - assigner：派发人是我（assignerId===当前用户）
+ * - cc：抄送包含我（ccIds 含当前用户）
+ * - all：不过滤
+ * currentUserId 缺失时（未登录/无 id）除 all 外一律返回空，避免误露他人待办。
+ */
+export function filterByRelation(
+  todos: WorkbenchTodo[],
+  relation: TodoRelation,
+  currentUserId: number | null | undefined
+) {
+  if (relation === 'all') return todos
+  if (currentUserId == null) return []
+  switch (relation) {
+    case 'assignee':
+      return todos.filter((todo) => todo.assigneeId === currentUserId)
+    case 'assigner':
+      return todos.filter((todo) => todo.assignerId === currentUserId)
+    case 'cc':
+      return todos.filter((todo) => Array.isArray(todo.ccIds) && todo.ccIds.includes(currentUserId))
     default:
       return todos
   }

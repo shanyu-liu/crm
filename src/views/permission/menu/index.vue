@@ -27,62 +27,51 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
+        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
       </div>
 
       <div class="table-container">
-        <ElTable
+        <DynamicTable
           ref="tableRef"
-          v-loading="loading"
+          menu="permission"
+          sub-page="perm_menu"
+          sub-module="menu_list"
           :data="tableData"
-          :key="tableKey"
+          :data-loading="loading"
           row-key="id"
           :tree-props="{ children: 'children' }"
           :default-expand-all="isExpanded"
+          :tag-maps="menuTagMaps"
+          :action-width="260"
           height="100%"
-          style="width: 100%"
+          empty-text="暂无菜单数据"
         >
-          <ElTableColumn prop="name" label="菜单名称" min-width="200" />
-          <ElTableColumn label="类型" width="100" align="center">
-            <template #default="{ row }">
-              <ElTag v-if="row.type === 0" type="warning">目录</ElTag>
-              <ElTag v-else-if="row.type === 1" type="success">菜单</ElTag>
-              <ElTag v-else-if="row.type === 2" type="info">按钮</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="图标" width="80" align="center">
-            <template #default="{ row }">
-              <ElIcon v-if="getIconComponent(row.icon)" :size="18">
-                <component :is="getIconComponent(row.icon)" />
-              </ElIcon>
-              <span v-else-if="row.icon">{{ row.icon }}</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="perms" label="权限标识" width="200" />
-          <ElTableColumn prop="orderNum" label="排序" width="100" align="center" />
-          <ElTableColumn prop="updateTime" label="更新时间" width="180" />
-          <ElTableColumn label="显示" width="100" align="center">
-            <template #default="{ row }">
-              <ElSwitch
-                v-model="row.isShow"
-                :active-value="1"
-                :inactive-value="0"
-                @change="handleStatusChange(row as MenuItem)"
-              />
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="260" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleAdd(row.id)">新增</ElButton>
-              <ElButton link type="primary" @click="handleEdit(row as MenuItem)">编辑</ElButton>
-              <ElButton link type="primary" @click="openHistory(row as MenuItem)"
-                >操作日志</ElButton
-              >
-              <ElButton link type="danger" @click="handleDelete(row as MenuItem)">删除</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 图标列：按图标名渲染 Element Plus 图标组件，无匹配回退文本 -->
+          <template #col:icon="{ row }">
+            <ElIcon v-if="getIconComponent((row as MenuItem).icon)" :size="18">
+              <component :is="getIconComponent((row as MenuItem).icon)" />
+            </ElIcon>
+            <span v-else-if="(row as MenuItem).icon">{{ (row as MenuItem).icon }}</span>
+          </template>
+          <!-- 显示列：开关切换菜单显隐，失败回滚 -->
+          <template #col:isShow="{ row }">
+            <ElSwitch
+              :model-value="(row as MenuItem).isShow"
+              :active-value="1"
+              :inactive-value="0"
+              @update:model-value="(val) => handleToggleShow(row as MenuItem, val)"
+            />
+          </template>
+          <!-- 操作列：树形每行新增子菜单/编辑/操作日志/删除，不参与编排 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleAdd((row as MenuItem).id)">新增</ElButton>
+            <ElButton link type="primary" @click="handleEdit(row as MenuItem)">编辑</ElButton>
+            <ElButton link type="primary" @click="openHistory(row as MenuItem)">操作日志</ElButton>
+            <ElButton link type="danger" @click="handleDelete(row as MenuItem)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
     </ElCard>
 
@@ -154,13 +143,24 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
   import * as Icons from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { getMenuTree, addMenu, updateMenu, deleteMenu, updateMenuStatus } from '@/api/permission'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { useMenuExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'PermissionMenu' })
+
+  // 菜单类型标签配色（注入 DynamicTable 的 tag 列渲染，沿用原目录/菜单/按钮三色）
+  const menuTagMaps = {
+    type: {
+      '0': { tagType: 'warning' as const, label: '目录' },
+      '1': { tagType: 'success' as const, label: '菜单' },
+      '2': { tagType: 'info' as const, label: '按钮' }
+    }
+  }
 
   // 按图标名取 Element Plus 图标组件，无匹配返回 null（图标列渲染用）
   const getIconComponent = (iconName?: string | null) => {
@@ -202,7 +202,6 @@
   }
   const isExpanded = ref(true)
   const tableRef = ref()
-  const tableKey = ref(0)
 
   const dialogVisible = ref(false)
   const dialogTitle = ref('')
@@ -280,9 +279,31 @@
     fetchMenuList()
   }
 
+  // 将菜单树递归拍平成一维数组，供导出使用
+  const flattenMenus = (tree: MenuItem[]): MenuItem[] => {
+    return tree.reduce<MenuItem[]>((acc, item) => {
+      acc.push(item)
+      if (item.children && item.children.length > 0) {
+        acc.push(...flattenMenus(item.children))
+      }
+      return acc
+    }, [])
+  }
+
+  // 菜单类型/显示枚举转中文
+  // 导出：配置驱动主体列(跟随「权限管理/菜单信息」编排),按当前筛选拉全量菜单树拍平
+  const { exporting, handleExport, loadExportColumns } = useMenuExport(async () => {
+    const { data } = await getMenuTree()
+    let list: MenuItem[] = data || []
+    if (filterForm.keyword) list = filterTreeByName(list, filterForm.keyword)
+    if (filterForm.type !== undefined) list = filterTreeByType(list, filterForm.type)
+    return flattenMenus(list) as unknown as Record<string, unknown>[]
+  })
+
+  // 展开/折叠切换：更新 default-expand-all 值后触发引擎整表重渲染读取新值
   const toggleExpand = () => {
     isExpanded.value = !isExpanded.value
-    tableKey.value++
+    tableRef.value?.toggleTreeExpand()
   }
   const handleAdd = (parentId?: number) => {
     dialogTitle.value = '新增菜单'
@@ -333,6 +354,12 @@
       ElMessage.error('状态更新失败')
       row.isShow = row.isShow === 1 ? 0 : 1
     }
+  }
+
+  // 显示列开关切换：先写回行值再提交，失败由 handleStatusChange 回滚
+  const handleToggleShow = (row: MenuItem, val: number | string | boolean) => {
+    row.isShow = Number(val)
+    handleStatusChange(row)
   }
 
   const handleSubmit = async () => {
@@ -386,6 +413,7 @@
 
   onMounted(() => {
     fetchMenuList()
+    loadExportColumns()
   })
 </script>
 

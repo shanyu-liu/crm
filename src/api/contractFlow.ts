@@ -84,8 +84,20 @@ type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; to
 /**
  * 提交合同审批（合同起拟完成后调用，进入审批流程）
  * POST /admin/crm/contract/submit-approval/:id
+ * @param id 合同 ID
+ * @param data legalReview 是否法务审核；draftMode 起拟方式；
+ *             blankDraftApprovalId 无合同报备时关联的无合同报备审批 ID；
+ *             expectedSignDate 无合同报备的合同预计签订时间，服务端据此生成补齐合同到期提醒
  */
-export function submitApproval(id: number, data: { legalReview: boolean }) {
+export function submitApproval(
+  id: number,
+  data: {
+    legalReview: boolean
+    draftMode?: 'blank' | 'existing' | 'ocr' | 'batch'
+    blankDraftApprovalId?: number
+    expectedSignDate?: string
+  }
+) {
   return request.post({ url: `/admin/crm/contract/submit-approval/${id}`, data })
 }
 

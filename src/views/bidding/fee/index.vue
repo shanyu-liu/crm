@@ -36,48 +36,46 @@
               </ElFormItem>
             </ElForm>
             <!-- 费用申请统一在招投标项目详情内发起，此处仅做费用查询与维护 -->
-            <ElTag type="info" effect="plain">费用申请请前往对应招投标项目详情发起</ElTag>
+            <div class="toolbar-actions">
+              <ElTag type="info" effect="plain">费用申请请前往对应招投标项目详情发起</ElTag>
+              <ElButton :icon="Document" :loading="feeExporting" @click="handleFeeExport">{{
+                feeExporting && feeProgressText ? feeProgressText : '导出 Excel'
+              }}</ElButton>
+            </div>
           </div>
-          <ElTable v-loading="feeLoading" :data="feeList" border stripe empty-text="暂无费用记录">
-            <ElTableColumn
-              prop="biddingName"
-              label="关联项目"
-              min-width="200"
-              show-overflow-tooltip
-            />
-            <ElTableColumn prop="feeType" label="费用类型" width="120" />
-            <ElTableColumn prop="amount" label="费用金额(元)" width="130" align="right">
-              <template #default="{ row }">{{ row.amount.toLocaleString() }}</template>
-            </ElTableColumn>
-            <ElTableColumn prop="currentDueDate" label="当前到期日" width="120" align="center">
-              <template #default="{ row }">{{ row.currentDueDate || '-' }}</template>
-            </ElTableColumn>
-            <ElTableColumn prop="status" label="费用状态" width="100" align="center">
-              <template #default="{ row }">
-                <ElTag :type="feeStatusTag(row.status)" size="small" disable-transitions>{{
-                  row.status
-                }}</ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn prop="applicant" label="申请人" width="110" />
-            <ElTableColumn label="操作" width="260" align="center" fixed="right">
-              <template #default="{ row }">
-                <ElButton
-                  v-if="isBondFee(row.feeType)"
-                  link
-                  type="primary"
-                  @click="openExtension(row as BiddingFee)"
-                >
-                  延期申请
-                </ElButton>
-                <ElButton link type="primary" @click="editFee(row as BiddingFee)">编辑</ElButton>
-                <ElButton link type="primary" @click="openHistory(row as BiddingFee)"
-                  >操作日志</ElButton
-                >
-                <ElButton link type="danger" @click="removeFee(row as BiddingFee)">删除</ElButton>
-              </template>
-            </ElTableColumn>
-          </ElTable>
+          <!-- 配置驱动费用表：列由「投标费用/费用列表列」编排决定；status/操作走插槽，amount 走引擎千分位 -->
+          <DynamicTable
+            menu="bidding"
+            sub-page="bidding_fee"
+            sub-module="fee_list_column"
+            :data="feeList"
+            :data-loading="feeLoading"
+            empty-text="暂无费用记录"
+            :action-width="260"
+          >
+            <!-- 费用状态：色由 feeStatusTag 映射，文案为原值 -->
+            <template #col:status="{ row }">
+              <ElTag :type="feeStatusTag(row.status)" size="small" disable-transitions>{{
+                row.status
+              }}</ElTag>
+            </template>
+            <!-- 操作列 -->
+            <template #actions="{ row }">
+              <ElButton
+                v-if="isBondFee(row.feeType)"
+                link
+                type="primary"
+                @click="openExtension(row as BiddingFee)"
+              >
+                延期申请
+              </ElButton>
+              <ElButton link type="primary" @click="editFee(row as BiddingFee)">编辑</ElButton>
+              <ElButton link type="primary" @click="openHistory(row as BiddingFee)"
+                >操作日志</ElButton
+              >
+              <ElButton link type="danger" @click="removeFee(row as BiddingFee)">删除</ElButton>
+            </template>
+          </DynamicTable>
           <div class="pager">
             <ElPagination
               v-model:current-page="feePage.page"
@@ -110,27 +108,34 @@
                 <ElButton @click="resetSealFilter">重置</ElButton>
               </ElFormItem>
             </ElForm>
-            <ElButton type="primary" :icon="Plus" @click="openSealForm">发起用印申请</ElButton>
+            <div class="toolbar-actions">
+              <ElButton :icon="Document" :loading="sealExporting" @click="handleSealExport">{{
+                sealExporting && sealProgressText ? sealProgressText : '导出 Excel'
+              }}</ElButton>
+              <ElButton type="primary" :icon="Plus" @click="openSealForm">发起用印申请</ElButton>
+            </div>
           </div>
-          <ElTable v-loading="sealLoading" :data="sealList" border stripe empty-text="暂无用印申请">
-            <ElTableColumn
-              prop="biddingName"
-              label="关联项目"
-              min-width="200"
-              show-overflow-tooltip
-            />
-            <ElTableColumn prop="sealType" label="用印类型" width="110" />
-            <ElTableColumn prop="copies" label="份数" width="80" align="center" />
-            <ElTableColumn prop="reason" label="用印事由" min-width="220" show-overflow-tooltip />
-            <ElTableColumn prop="status" label="审批状态" width="110" align="center">
-              <template #default="{ row }">
-                <ElTag :type="sealStatusTag(row.status)" size="small" disable-transitions>{{
-                  row.status
-                }}</ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn prop="applyTime" label="申请时间" width="170" align="center" />
-          </ElTable>
+          <!-- 配置驱动用印表：列由「投标费用/用印列表列」编排决定；status/操作走插槽 -->
+          <DynamicTable
+            menu="bidding"
+            sub-page="bidding_fee"
+            sub-module="seal_list_column"
+            :data="sealList"
+            :data-loading="sealLoading"
+            empty-text="暂无用印申请"
+            :action-width="120"
+          >
+            <!-- 审批状态：色由 sealStatusTag 映射，文案为原值 -->
+            <template #col:status="{ row }">
+              <ElTag :type="sealStatusTag(row.status)" size="small" disable-transitions>{{
+                row.status
+              }}</ElTag>
+            </template>
+            <!-- 操作列 -->
+            <template #actions="{ row }">
+              <ElButton link type="primary" @click="openSealHistory(row)">操作日志</ElButton>
+            </template>
+          </DynamicTable>
           <div class="pager">
             <ElPagination
               v-model:current-page="sealPage.page"
@@ -151,10 +156,10 @@
     <ExtensionDialog v-model:open="extVisible" :fee="currentFee" @success="fetchFees" />
     <SealForm v-model:open="sealFormVisible" @success="fetchSeals" />
 
-    <!-- 操作日志抽屉 -->
+    <!-- 操作日志抽屉（费用/用印共用，按 historyType 切换实体类型） -->
     <OperationHistoryDrawer
       v-model:open="historyVisible"
-      entity-type="biddingFee"
+      :entity-type="historyType"
       :entity-id="historyId"
     />
   </div>
@@ -163,8 +168,15 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
-  import { getFeeList, deleteFee, getSealList, type BiddingFee } from '@/api/biddingFee'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
+  import {
+    getFeeList,
+    deleteFee,
+    getSealList,
+    type BiddingFee
+  } from '@/api/biddingFee'
+  import { useFeeExport, useSealExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FeeForm from './components/FeeForm.vue'
   import ExtensionDialog from './components/ExtensionDialog.vue'
   import SealForm from './components/SealForm.vue'
@@ -233,6 +245,13 @@
     fetchFees()
   }
 
+  const {
+    exporting: feeExporting,
+    progressText: feeProgressText,
+    handleExport: handleFeeExport,
+    loadExportColumns: loadFeeExportColumns
+  } = useFeeExport(feeFilter)
+
   // 费用表单
   const feeFormVisible = ref(false)
   const currentFee = ref<BiddingFee | null>(null)
@@ -240,8 +259,17 @@
   // 操作日志抽屉
   const historyVisible = ref(false)
   const historyId = ref<number | null>(null)
+  // 费用与用印共用一个日志抽屉，靠 historyType 区分实体类型
+  const historyType = ref<'biddingFee' | 'sealApply'>('biddingFee')
   function openHistory(row: BiddingFee) {
+    historyType.value = 'biddingFee'
     historyId.value = row.id
+    historyVisible.value = true
+  }
+  /** 打开用印申请的操作日志（用印列表数据为弱类型，参数放宽后内部取 id） */
+  function openSealHistory(row: Record<string, unknown>) {
+    historyType.value = 'sealApply'
+    historyId.value = row.id as number
     historyVisible.value = true
   }
 
@@ -302,9 +330,20 @@
     sealFormVisible.value = true
   }
 
+  // 用印申请导出：配置驱动主体列(跟随 seal_form 编排增删) + 固定前后列(无一对多子明细)
+  const {
+    exporting: sealExporting,
+    progressText: sealProgressText,
+    handleExport: handleSealExport,
+    loadExportColumns: loadSealExportColumns
+  } = useSealExport(() => sealFilter.status)
+
   onMounted(() => {
     fetchFees()
     fetchSeals()
+    // 拉取配置驱动的导出主体列(跟随 fee_form/seal_form 编排)
+    loadFeeExportColumns()
+    loadSealExportColumns()
   })
 </script>
 
@@ -333,6 +372,12 @@
 
       .filter-form {
         @include responsiveFilterForm();
+      }
+
+      .toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
       }
     }
 

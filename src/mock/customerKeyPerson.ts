@@ -8,6 +8,27 @@
  * - 列表接口按 customerId 过滤后直接返回数组（子列表数据量小，不分页）
  */
 
+import { recordAudit, recordUpdate } from './auditLog'
+import { registerEntityFields } from './auditFieldLabels'
+
+// 注册关键人审计字段中文名与状态枚举
+registerEntityFields(
+  'customerKeyPerson',
+  {
+    name: '姓名',
+    category: '所属类别',
+    department: '所在部门',
+    title: '职务层级',
+    phone: '联系电话',
+    attitude: '对我方态度',
+    personality: '性格类型',
+    hobby: '个人爱好',
+    birthday: '生日',
+    status: '状态'
+  },
+  { enumMaps: { status: { 0: '停用', 1: '启用' } } }
+)
+
 // ==================== 关键人数据 ====================
 const mockKeyPersons = [
   {
@@ -104,7 +125,9 @@ const mockKeyPersonProjects = [
     status: '进行中',
     startDate: '2026-07-01',
     endDate: '2027-06-30',
-    progress: 45
+    progress: 45,
+    createTime: '2026-07-01 09:00:00',
+    updateTime: '2026-07-01 09:00:00'
   },
   {
     id: 2,
@@ -118,7 +141,9 @@ const mockKeyPersonProjects = [
     status: '进行中',
     startDate: '2026-08-01',
     endDate: '2027-07-31',
-    progress: 30
+    progress: 30,
+    createTime: '2026-08-01 09:00:00',
+    updateTime: '2026-08-01 09:00:00'
   },
   {
     id: 3,
@@ -132,7 +157,9 @@ const mockKeyPersonProjects = [
     status: '已完成',
     startDate: '2025-09-01',
     endDate: '2026-03-31',
-    progress: 100
+    progress: 100,
+    createTime: '2025-09-01 09:00:00',
+    updateTime: '2026-03-31 18:00:00'
   },
   {
     id: 4,
@@ -146,7 +173,9 @@ const mockKeyPersonProjects = [
     status: '进行中',
     startDate: '2026-07-01',
     endDate: '2027-03-31',
-    progress: 60
+    progress: 60,
+    createTime: '2026-07-01 09:00:00',
+    updateTime: '2026-07-01 09:00:00'
   },
   {
     id: 5,
@@ -160,7 +189,9 @@ const mockKeyPersonProjects = [
     status: '已暂停',
     startDate: '2026-02-01',
     endDate: '2026-11-30',
-    progress: 20
+    progress: 20,
+    createTime: '2026-02-01 09:00:00',
+    updateTime: '2026-02-01 09:00:00'
   }
 ]
 
@@ -220,6 +251,14 @@ export function addKeyPersonMock(data) {
     updateTime: now
   }
   mockKeyPersons.push(newPerson)
+  // 记录新增操作日志
+  recordAudit({
+    entityType: 'customerKeyPerson',
+    entityId: newPerson.id,
+    entityName: newPerson.name,
+    action: 'create',
+    summary: `新增关键人「${newPerson.name}」`
+  })
   return newPerson
 }
 
@@ -228,6 +267,8 @@ export function updateKeyPersonMock(id, data) {
   const index = mockKeyPersons.findIndex((p) => p.id === id)
   if (index === -1) throw new Error('关键人不存在')
   const current = mockKeyPersons[index]
+  // 变更前快照，供字段差异比对
+  const before = { ...current }
   mockKeyPersons[index] = {
     ...current,
     ...data,
@@ -237,6 +278,8 @@ export function updateKeyPersonMock(id, data) {
     creatorDept: current.creatorDept,
     updateTime: new Date().toLocaleString('zh-CN')
   }
+  // 记录变更操作日志（自动计算字段差异，无变化则不记录）
+  recordUpdate('customerKeyPerson', id, mockKeyPersons[index].name, before, data)
   return true
 }
 
@@ -244,6 +287,15 @@ export function updateKeyPersonMock(id, data) {
 export function deleteKeyPersonMock(id) {
   const index = mockKeyPersons.findIndex((p) => p.id === id)
   if (index === -1) throw new Error('关键人不存在')
+  const removed = mockKeyPersons[index]
   mockKeyPersons.splice(index, 1)
+  // 记录删除操作日志
+  recordAudit({
+    entityType: 'customerKeyPerson',
+    entityId: removed.id,
+    entityName: removed.name,
+    action: 'delete',
+    summary: `删除关键人「${removed.name}」`
+  })
   return true
 }

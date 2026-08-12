@@ -9,6 +9,16 @@
         </span>
         <ElIcon class="widget-icon"><component :is="iconComponent" /></ElIcon>
         <span class="widget-title">{{ title }}</span>
+        <!-- 配置按钮：仅编辑态、且挂件可配置时可见 -->
+        <button
+          v-if="editing && configurable"
+          type="button"
+          class="config-btn"
+          title="配置挂件"
+          @click="emit('configure')"
+        >
+          <ElIcon><Setting /></ElIcon>
+        </button>
         <!-- 移除按钮：仅编辑态可见 -->
         <button
           v-if="editing"
@@ -34,19 +44,25 @@
   // 挂件通用外壳：受编辑态控制显隐把手/移除按钮，内容通过默认插槽注入
   import { computed } from 'vue'
   import * as ElementPlusIcons from '@element-plus/icons-vue'
-  import { Close, Rank } from '@element-plus/icons-vue'
+  import { Close, Rank, Setting } from '@element-plus/icons-vue'
 
-  const props = defineProps<{
-    /** 挂件标题 */
-    title: string
-    /** 挂件图标名（Element Plus 图标） */
-    icon: string
-    /** 是否处于编辑态 */
-    editing: boolean
-  }>()
+  const props = withDefaults(
+    defineProps<{
+      /** 挂件标题 */
+      title: string
+      /** 挂件图标名（Element Plus 图标） */
+      icon: string
+      /** 是否处于编辑态 */
+      editing: boolean
+      /** 是否支持配置（显示配置按钮） */
+      configurable?: boolean
+    }>(),
+    { configurable: false }
+  )
 
   const emit = defineEmits<{
     remove: []
+    configure: []
   }>()
 
   // 按图标名动态解析组件，未匹配时不渲染图标
@@ -113,21 +129,31 @@
         white-space: nowrap;
       }
 
+      .config-btn,
       .remove-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         width: 24px;
         height: 24px;
-        color: var(--el-color-danger);
         cursor: pointer;
-        background: var(--el-color-danger-light-9);
         border: 0;
         border-radius: 6px;
 
         .el-icon {
           font-size: 14px;
         }
+      }
+
+      // 配置按钮：主色调，与移除按钮区分
+      .config-btn {
+        color: var(--el-color-primary);
+        background: var(--el-color-primary-light-9);
+      }
+
+      .remove-btn {
+        color: var(--el-color-danger);
+        background: var(--el-color-danger-light-9);
       }
     }
 

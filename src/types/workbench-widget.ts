@@ -3,25 +3,41 @@
  * 覆盖：挂件类型、网格布局项、日程事件、公告
  */
 
-/** 挂件类型标识（同时作为注册表 key 与布局项 i） */
+/** 挂件类型标识（对应注册表 key） */
 export type WidgetType =
   | 'todoInbox' // 待办收件箱
   | 'calendar' // 日历
-  | 'stats' // 数据概览统计卡
-  | 'quickActions' // 快捷入口
-  | 'announcement' // 公告
   | 'recentVisit' // 最近访问
 
 /** 挂件分组（添加挂件面板按此归类） */
-export type WidgetCategory = 'todo' | 'schedule' | 'data' | 'shortcut'
+export type WidgetCategory = 'todo' | 'schedule' | 'shortcut'
 
 /**
- * 网格布局项：一个挂件在画布上的坐标与尺寸
- * 字段与 grid-layout-plus 的 GridItem props 对齐
+ * 待办挂件配置：每个待办挂件实例可独立预设的默认过滤与标题。
+ * 支持同类挂件多实例——放两个待办挂件分别锁不同关系/业务域。
+ */
+export interface TodoWidgetConfig {
+  /** 默认关系维度：assignee 待我处理 / assigner 我派发 / cc 抄送我 / all 全部 */
+  relation?: 'assignee' | 'assigner' | 'cc' | 'all'
+  /** 默认业务域 key，'all' 表示全部业务域 */
+  domain?: string
+  /** 自定义挂件标题，为空时用注册表默认名 */
+  title?: string
+}
+
+/** 挂件实例配置联合（当前仅待办挂件有配置，后续可扩展） */
+export type WidgetConfig = TodoWidgetConfig
+
+/**
+ * 网格布局项：一个挂件实例在画布上的坐标、尺寸与配置
+ * 字段与 grid-layout-plus 的 GridItem props 对齐。
+ * i 为实例唯一标识（如 'todoInbox-1'），type 指向挂件类型——二者解耦以支持同类多实例。
  */
 export interface WorkbenchLayoutItem {
-  /** 挂件类型，对应注册表，网格库要求为 i */
-  i: WidgetType
+  /** 实例唯一标识，网格库要求为 i，同类多实例时形如 'todoInbox-1' */
+  i: string
+  /** 挂件类型，对应注册表 */
+  type: WidgetType
   /** 网格列坐标 */
   x: number
   /** 网格行坐标 */
@@ -30,6 +46,8 @@ export interface WorkbenchLayoutItem {
   w: number
   /** 占用行数 */
   h: number
+  /** 本实例配置（如待办挂件的默认过滤），可选 */
+  config?: WidgetConfig
 }
 
 /** 日程事件类型 */
@@ -55,28 +73,3 @@ export interface ScheduleEvent {
   remark?: string
 }
 
-/**
- * 系统公告
- */
-export interface Announcement {
-  /** 公告 ID */
-  id: number
-  /** 公告标题 */
-  title: string
-  /** 公告摘要 */
-  summary: string
-  /** 发布时间 YYYY-MM-DD HH:mm */
-  publishTime: string
-}
-
-/** 快捷入口项 */
-export interface QuickActionItem {
-  /** 唯一标识 */
-  key: string
-  /** 显示名称 */
-  label: string
-  /** Element Plus 图标名 */
-  icon: string
-  /** 跳转路由路径 */
-  path: string
-}

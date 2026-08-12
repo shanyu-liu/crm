@@ -44,17 +44,19 @@
           :y="item.y"
           :w="item.w"
           :h="item.h"
-          :min-w="registry[item.i]?.size.minW"
-          :min-h="registry[item.i]?.size.minH"
+          :min-w="registry[item.type]?.size.minW"
+          :min-h="registry[item.type]?.size.minH"
           drag-allow-from=".drag-handle"
         >
           <WidgetShell
-            :title="registry[item.i]?.name || item.i"
-            :icon="registry[item.i]?.icon || ''"
+            :title="resolveTitle(item)"
+            :icon="registry[item.type]?.icon || ''"
             :editing="isEditing"
+            :configurable="isConfigurable(item.type)"
             @remove="handleRemove(item.i)"
+            @configure="openConfig(item)"
           >
-            <component :is="registry[item.i]?.component" />
+            <component :is="registry[item.type]?.component" :config="item.config" />
           </WidgetShell>
         </GridItem>
       </GridLayout>
@@ -67,6 +69,13 @@
       v-model:open="pickerOpen"
       :available-types="availableTypes"
       @add="handleAdd"
+    />
+
+    <!-- 挂件配置弹窗：当前仅待办挂件可配置默认过滤与标题 -->
+    <WidgetConfigDialog
+      v-model:open="configOpen"
+      :config="configTarget?.config"
+      @save="handleConfigSave"
     />
   </main>
 </template>
@@ -83,12 +92,20 @@
   import { WIDGET_REGISTRY } from './widgets/registry'
   import WidgetShell from './components/WidgetShell.vue'
   import WidgetPicker from './components/WidgetPicker.vue'
-  import type { WidgetType, WorkbenchLayoutItem } from '@/types/workbench-widget'
+  import WidgetConfigDialog from './components/WidgetConfigDialog.vue'
+  import type { WidgetConfig, WidgetType, WorkbenchLayoutItem } from '@/types/workbench-widget'
 
   defineOptions({ name: 'Workbench' })
 
   const registry = WIDGET_REGISTRY
   const pickerOpen = ref(false)
+
+  // 可配置挂件类型集合（当前仅待办挂件支持默认过滤配置）
+  const CONFIGURABLE_TYPES: WidgetType[] = ['todoInbox']
+
+  // 配置弹窗状态：configTarget 指向正在配置的挂件实例
+  const configOpen = ref(false)
+  const configTargetId = ref<string | null>(null)
 
   // 持久化布局的边界校验在 store 的 persist afterHydrate 钩子中完成
   const workbenchStore = useWorkbenchStore()
@@ -140,8 +157,39 @@
     pickerOpen.value = false
   }
 
-  function handleRemove(type: WidgetType) {
-    workbenchStore.removeWidget(type)
+  function handleRemove(instanceId: string) {
+    workbenchStore.removeWidget(instanceId)
+  }
+
+  // 正在配置的挂件实例（从草稿中按 ID 查，保证读到最新配置）
+  const configTarget = computed<WorkbenchLayoutItem | null>(
+    () => draftLayout.value.find((item) => item.i === configTargetId.value) ?? null
+  )
+
+  // 该类型是否支持配置
+  function isConfigurable(type: WidgetType) {
+    return CONFIGURABLE_TYPES.includes(type)
+  }
+
+  // 挂件标题：优先用实例自定义标题，否则用注册表默认名
+  function resolveTitle(item: WorkbenchLayoutItem) {
+    const custom = (item.config as { title?: string } | undefined)?.title
+    return custom || registry[item.type]?.name || item.type
+  }
+
+  // 打开配置弹窗（仅编辑态、且类型可配置）
+  function openConfig(item: WorkbenchLayoutItem) {
+    if (!isEditing.value || !isConfigurable(item.type)) return
+    configTargetId.value = item.i
+    configOpen.value = true
+  }
+
+  // 保存配置到对应实例
+  function handleConfigSave(config: WidgetConfig) {
+    if (configTargetId.value) {
+      workbenchStore.updateWidgetConfig(configTargetId.value, config)
+    }
+    configOpen.value = false
   }
 </script>
 

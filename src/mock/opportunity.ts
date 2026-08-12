@@ -1,19 +1,21 @@
 // @ts-nocheck
 /**
  * 商机管理 Mock 数据（商机主表 + 跟进记录 + 成本测算）
- * - 商机：id/name/customerId/customerName/stage/source/ownerId/ownerName/budget
- *   /projectType/expectedCloseDate/projectCycle/staffRequirement/description
- *   /nextFollowTime/auditStatus/invalidReason/invalidReasonDesc/crawlerPlatform
- *   /crawlerKeywords/costEstimation/createTime
+ * - 商机：id/name/customerId/customerName/contactName/contactPhone/contactAddress
+ *   /businessRegion/industryLine/relatedTenderUrl/stage/source/leadLevel/leadObtainDate
+ *   /ownerId/ownerName/deptId/deptName/budget/nextFollowTime/auditStatus/invalidReason
+ *   /invalidReasonDesc/crawlerPlatform/crawlerKeywords/costEstimation/createTime
  * - 跟进记录：id/opportunityId/followType/content/stage/nextPlan/nextFollowTime/operator/createTime
  * - 列表统一返回 { list, pagination: { page, pageSize, total } }
  */
 
 import { addReminderMock, resolveRemindersMock } from './reminder'
 import { recordAudit, recordUpdate } from './auditLog'
+import { getUserNameByIdMock } from './organization'
 
 // stage：1待跟进 2跟进中 3谈判中 4转招投标 5已赢单 6已输单 7已终止 8无效
-// source：1爬虫抓取 2手动录入 3合同到期生成
+// source（线索来源渠道）：1客户转介绍 2招投标平台 3线下展会 4其他
+// leadLevel（线索等级）：A高价值 / B中价值 / C低价值
 // auditStatus：1待审核 2有效 3无效（爬虫商机专用）
 
 // 阶段值→文案，供状态调整留痕拼接文案使用
@@ -39,7 +41,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 850,
-    projectType: 1,
     businessTypes: [1],
     supportFields: {
       laborServiceTypes: [1, 2],
@@ -56,10 +57,6 @@ const mockOpportunities = [
       stationedStaffCount: '南京驻点 20 人'
     },
     compactFields: null,
-    expectedCloseDate: '2026-09-30',
-    projectCycle: 12,
-    staffRequirement: '项目经理1名、开发8名、实施3名',
-    description: '管网数据采集与可视化平台建设',
     nextFollowTime: '2026-07-10 10:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -87,7 +84,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 620,
-    projectType: 3,
     businessTypes: [2],
     supportFields: null,
     compactFields: {
@@ -99,10 +95,6 @@ const mockOpportunities = [
       qualityStandardFile: '质量验收标准.pdf',
       economicResponsibility: 2
     },
-    expectedCloseDate: '2026-10-15',
-    projectCycle: 8,
-    staffRequirement: '开发6名、测试2名',
-    description: '营销系统功能扩容与性能优化',
     nextFollowTime: '2026-07-05 14:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -123,11 +115,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 300,
-    projectType: 1,
-    expectedCloseDate: '2026-08-20',
-    projectCycle: 6,
-    staffRequirement: '',
-    description: '智慧园区综合管理平台',
     nextFollowTime: '2026-07-02 09:00:00',
     auditStatus: 1,
     invalidReason: null,
@@ -148,11 +135,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 480,
-    projectType: 2,
-    expectedCloseDate: '2026-11-10',
-    projectCycle: 10,
-    staffRequirement: '开发5名、实施2名',
-    description: '火电机组状态监测与智能预警平台',
     nextFollowTime: '2026-07-12 10:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -173,11 +155,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 720,
-    projectType: 3,
-    expectedCloseDate: '2026-12-20',
-    projectCycle: 14,
-    staffRequirement: '项目经理1名、开发7名',
-    description: '风光储协同调度与能量管理系统',
     nextFollowTime: '2026-07-15 14:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -198,11 +175,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 260,
-    projectType: 2,
-    expectedCloseDate: '2026-10-25',
-    projectCycle: 7,
-    staffRequirement: '开发4名、测试1名',
-    description: '企业级项目全生命周期管理平台',
     nextFollowTime: '2026-07-11 09:30:00',
     auditStatus: null,
     invalidReason: null,
@@ -223,11 +195,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 980,
-    projectType: 2,
-    expectedCloseDate: '2027-01-15',
-    projectCycle: 15,
-    staffRequirement: '项目经理1名、开发10名、测试3名',
-    description: '金融数据中台与指标体系建设',
     nextFollowTime: '2026-07-14 10:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -255,11 +222,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1350,
-    projectType: 1,
-    expectedCloseDate: '2026-11-30',
-    projectCycle: 16,
-    staffRequirement: '项目经理1名、开发9名、实施4名',
-    description: '输电线路在线监测与故障预警系统',
     nextFollowTime: '2026-07-13 14:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -287,11 +249,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 560,
-    projectType: 3,
-    expectedCloseDate: '2026-10-30',
-    projectCycle: 9,
-    staffRequirement: '开发6名、实施3名',
-    description: '智慧工地视频AI与人员管理扩展',
     nextFollowTime: '2026-07-16 09:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -319,11 +276,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1680,
-    projectType: 3,
-    expectedCloseDate: '2026-09-15',
-    projectCycle: 18,
-    staffRequirement: '项目经理1名、开发12名、实施5名',
-    description: '油田生产数据采集与智能分析平台',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -351,11 +303,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 920,
-    projectType: 1,
-    expectedCloseDate: '2026-09-20',
-    projectCycle: 12,
-    staffRequirement: '项目经理1名、开发8名、实施3名',
-    description: '工程机械物联网远程运维与诊断平台',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -383,11 +330,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1120,
-    projectType: 1,
-    expectedCloseDate: '2026-06-30',
-    projectCycle: 14,
-    staffRequirement: '项目经理1名、开发10名、实施4名',
-    description: '配电网自动化改造与调度系统',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -415,11 +357,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 340,
-    projectType: 1,
-    expectedCloseDate: '2026-05-20',
-    projectCycle: 6,
-    staffRequirement: '实施2名',
-    description: '云计算资源采购与迁移服务',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -447,11 +384,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 430,
-    projectType: 2,
-    expectedCloseDate: '2026-06-10',
-    projectCycle: 8,
-    staffRequirement: '开发5名',
-    description: '风控模型优化与实时决策引擎',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -479,11 +411,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 380,
-    projectType: 2,
-    expectedCloseDate: '2026-05-30',
-    projectCycle: 7,
-    staffRequirement: '开发4名、实施2名',
-    description: '港口智能调度与作业管理系统',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -511,11 +438,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 150,
-    projectType: 2,
-    expectedCloseDate: '2026-04-30',
-    projectCycle: 5,
-    staffRequirement: '开发2名',
-    description: '小微数据服务合作，客户方终止',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -536,11 +458,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 200,
-    projectType: 3,
-    expectedCloseDate: '2026-03-31',
-    projectCycle: 6,
-    staffRequirement: '开发3名',
-    description: '生产信息化改造，因预算取消终止',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
@@ -561,11 +478,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 400,
-    projectType: 1,
-    expectedCloseDate: '2026-09-25',
-    projectCycle: 8,
-    staffRequirement: '',
-    description: '充电桩运营监控与结算平台',
     nextFollowTime: '2026-07-08 09:00:00',
     auditStatus: 1,
     invalidReason: null,
@@ -586,11 +498,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 280,
-    projectType: 1,
-    expectedCloseDate: '2026-08-30',
-    projectCycle: 6,
-    staffRequirement: '',
-    description: '工厂能耗采集与监测系统',
     nextFollowTime: '2026-07-06 09:00:00',
     auditStatus: 1,
     invalidReason: null,
@@ -611,11 +518,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 180,
-    projectType: 2,
-    expectedCloseDate: '2026-08-15',
-    projectCycle: 5,
-    staffRequirement: '',
-    description: '城市交通信号智能优化服务',
     nextFollowTime: '2026-07-07 09:00:00',
     auditStatus: 1,
     invalidReason: null,
@@ -636,11 +538,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 220,
-    projectType: 3,
-    expectedCloseDate: '2026-09-10',
-    projectCycle: 7,
-    staffRequirement: '',
-    description: '数控设备联网与数据采集改造',
     nextFollowTime: '2026-07-09 09:00:00',
     auditStatus: 1,
     invalidReason: null,
@@ -661,11 +558,6 @@ const mockOpportunities = [
     ownerId: null,
     ownerName: '',
     budget: 320,
-    projectType: 3,
-    expectedCloseDate: '2026-09-05',
-    projectCycle: 8,
-    staffRequirement: '',
-    description: '化工研究院实验数据管理平台',
     nextFollowTime: null,
     auditStatus: 2,
     invalidReason: null,
@@ -686,11 +578,6 @@ const mockOpportunities = [
     ownerId: null,
     ownerName: '',
     budget: 460,
-    projectType: 2,
-    expectedCloseDate: '2026-10-05',
-    projectCycle: 9,
-    staffRequirement: '',
-    description: '铁路货运全流程信息化平台',
     nextFollowTime: null,
     auditStatus: 2,
     invalidReason: null,
@@ -711,11 +598,6 @@ const mockOpportunities = [
     ownerId: null,
     ownerName: '',
     budget: 1500,
-    projectType: 2,
-    expectedCloseDate: '2027-02-28',
-    projectCycle: 20,
-    staffRequirement: '',
-    description: '银行核心业务系统升级建设',
     nextFollowTime: null,
     auditStatus: 2,
     invalidReason: null,
@@ -736,11 +618,6 @@ const mockOpportunities = [
     ownerId: null,
     ownerName: '',
     budget: 130,
-    projectType: 2,
-    expectedCloseDate: '2026-08-25',
-    projectCycle: 5,
-    staffRequirement: '',
-    description: '市政设计图纸协同管理平台',
     nextFollowTime: null,
     auditStatus: 2,
     invalidReason: null,
@@ -761,11 +638,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 300,
-    projectType: 1,
-    expectedCloseDate: '2026-08-20',
-    projectCycle: 6,
-    staffRequirement: '',
-    description: '与已有商机重复的抓取记录',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 1,
@@ -786,11 +658,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 60,
-    projectType: 2,
-    expectedCloseDate: '2026-08-01',
-    projectCycle: 3,
-    staffRequirement: '',
-    description: '餐饮点餐系统，非目标行业',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 2,
@@ -811,11 +678,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 15,
-    projectType: 1,
-    expectedCloseDate: '2026-07-30',
-    projectCycle: 2,
-    staffRequirement: '',
-    description: '预算规模过小，不符合承接标准',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 3,
@@ -836,11 +698,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 25,
-    projectType: 3,
-    expectedCloseDate: '2026-08-10',
-    projectCycle: 2,
-    staffRequirement: '',
-    description: '预算过低无法覆盖成本',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 3,
@@ -861,11 +718,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 0,
-    projectType: 2,
-    expectedCloseDate: '',
-    projectCycle: null,
-    staffRequirement: '',
-    description: '抓取信息不完整，无法判断',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 4,
@@ -886,11 +738,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 0,
-    projectType: 2,
-    expectedCloseDate: '',
-    projectCycle: null,
-    staffRequirement: '',
-    description: '抓取字段残缺无有效联系方式',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 4,
@@ -911,11 +758,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 90,
-    projectType: 3,
-    expectedCloseDate: '2026-05-01',
-    projectCycle: 4,
-    staffRequirement: '',
-    description: '抓取时招标已截止',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 5,
@@ -936,11 +778,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 210,
-    projectType: 1,
-    expectedCloseDate: '2026-04-20',
-    projectCycle: 5,
-    staffRequirement: '',
-    description: '项目已完成定标，无参与机会',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 5,
@@ -961,11 +798,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 620,
-    projectType: 2,
-    expectedCloseDate: '2026-10-15',
-    projectCycle: 8,
-    staffRequirement: '',
-    description: '与商机#2重复的抓取记录',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 1,
@@ -986,11 +818,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 45,
-    projectType: 2,
-    expectedCloseDate: '2026-08-05',
-    projectCycle: 3,
-    staffRequirement: '',
-    description: '美容行业非目标客户',
     nextFollowTime: null,
     auditStatus: 3,
     invalidReason: 2,
@@ -1011,11 +838,6 @@ const mockOpportunities = [
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 540,
-    projectType: 2,
-    expectedCloseDate: '2026-11-20',
-    projectCycle: 10,
-    staffRequirement: '开发6名、实施2名',
-    description: '由到期合同续约生成的新商机',
     nextFollowTime: '2026-07-17 10:00:00',
     auditStatus: null,
     invalidReason: null,
@@ -1097,11 +919,6 @@ mockOpportunities.push({
   ownerId: 1,
   ownerName: '超级管理员',
   budget: 2600,
-  projectType: 1,
-  expectedCloseDate: '2026-12-20',
-  projectCycle: 18,
-  staffRequirement: '项目总监1名、架构师2名、开发15名、实施5名',
-  description: '面向集团及各分子公司的统一数字化平台，含数据中台与智慧管网基础能力',
   nextFollowTime: '2026-07-20 10:00:00',
   auditStatus: null,
   invalidReason: null,
@@ -1118,6 +935,32 @@ mockOpportunities.push({
   },
   createTime: '2026-06-28 10:00:00',
   updateTime: '2026-07-10 15:00:00'
+})
+
+// 线索转化而来的商机（source=5），供商机列表按「线索转化」筛选演示，可追溯来源线索
+mockOpportunities.push({
+  id: 68,
+  name: '北京数字政务服务中心（线索转化）',
+  customerId: 4,
+  customerName: '北京数字政务服务中心',
+  businessRegion: '北京市',
+  stage: 1,
+  source: 5,
+  // 追溯来源线索（对应线索 mock 中 id=4 的手工线索）
+  sourceClueId: 4,
+  sourceClueName: '北京数字政务服务中心',
+  ownerId: 6,
+  ownerName: '',
+  budget: 180,
+  nextFollowTime: '2026-08-12 10:00:00',
+  auditStatus: null,
+  invalidReason: null,
+  invalidReasonDesc: '',
+  crawlerPlatform: '',
+  crawlerKeywords: '',
+  costEstimation: null,
+  createTime: '2026-08-06 09:30:00',
+  updateTime: '2026-08-06 09:30:00'
 })
 
 // 成本测算文件版本自增 ID
@@ -1149,12 +992,52 @@ mockOpportunities.forEach((opp) => {
   if (opp.creatorId === undefined) opp.creatorId = opp.ownerId ?? null
   if (opp.creatorName === undefined) opp.creatorName = opp.ownerName || ''
   if (opp.assignStatus === undefined) opp.assignStatus = 2
+  // 负责人姓名按 ownerId 反查补齐（覆盖只填 ownerId 留空 ownerName 的种子，如线索转化商机）
+  if (opp.ownerId && !opp.ownerName) opp.ownerName = getUserNameByIdMock(opp.ownerId) || ''
   // 补齐招投标立项分配字段：已转招投标(stage=4)的历史数据默认「待分配」，其余留空
   if (opp.biddingAssigneeId === undefined) opp.biddingAssigneeId = null
   if (opp.biddingAssigneeName === undefined) opp.biddingAssigneeName = ''
   if (opp.biddingAssignStatus === undefined) {
     opp.biddingAssignStatus = opp.stage === 4 ? '待分配' : ''
   }
+  // 补齐商机基础新增字段：联系人/区域/行业线/招标公示/线索等级/分配部门/线索获取日期
+  if (opp.contactName === undefined) opp.contactName = ''
+  if (opp.contactPhone === undefined) opp.contactPhone = ''
+  if (opp.contactAddress === undefined) opp.contactAddress = ''
+  if (opp.businessRegion === undefined) opp.businessRegion = ''
+  if (opp.industryLine === undefined) opp.industryLine = ''
+  if (opp.relatedTenderUrl === undefined) opp.relatedTenderUrl = ''
+  // 线索等级：历史数据按 id 轮流给 A/B/C，保证列表演示有分布
+  if (opp.leadLevel === undefined) opp.leadLevel = ['A', 'B', 'C'][opp.id % 3]
+  if (opp.deptId === undefined) opp.deptId = null
+  if (opp.deptName === undefined) opp.deptName = ''
+  // 线索获取日期：历史数据缺省取创建时间的日期部分
+  if (opp.leadObtainDate === undefined) {
+    opp.leadObtainDate = (opp.createTime || '').slice(0, 10)
+  }
+  // 来源渠道语义迁移：爬虫抓取来源（有爬虫平台或处于审核态）的商机归入「招投标平台(2)」；
+  // 线索转化(5)为系统生成来源，保留不动；其余保留原值，非法值兜底为招投标平台(2)
+  const isCrawlerSourced = !!opp.crawlerPlatform || opp.auditStatus != null
+  if (opp.source === 5) {
+    // 线索转化来源：保持原值
+  } else if (isCrawlerSourced) {
+    opp.source = 2
+  } else if (opp.source == null || opp.source < 1 || opp.source > 4) {
+    opp.source = 2
+  }
+})
+
+// 演示数据：为前 5 条商机补齐联系人/区域/行业线/分配部门等，保证详情页有内容展示
+const oppoDemoBasics = [
+  { contactName: '刘建国', contactPhone: '13805100001', contactAddress: '上海市浦东新区世纪大道100号', businessRegion: '华东', industryLine: '能源石化', source: 2, deptId: 3, deptName: '华东大区', relatedTenderUrl: 'https://www.chinabidding.com/notice/2026-hd-001' },
+  { contactName: '陈晓芳', contactPhone: '13805100002', contactAddress: '江苏省南京市玄武区中山路8号', businessRegion: '华东', industryLine: '电信', source: 1, deptId: 3, deptName: '华东大区', relatedTenderUrl: '' },
+  { contactName: '王志明', contactPhone: '13805100003', contactAddress: '江苏省苏州市工业园区星湖街', businessRegion: '华东', industryLine: '移动', source: 2, deptId: 3, deptName: '华东大区', relatedTenderUrl: 'https://ggzy.suzhou.gov.cn/notice/2026-sz-018' },
+  { contactName: '赵丽华', contactPhone: '13805100004', contactAddress: '山东省济南市历下区经十路', businessRegion: '华北', industryLine: '能源石化', source: 3, deptId: 2, deptName: '华北大区', relatedTenderUrl: '' },
+  { contactName: '孙国庆', contactPhone: '13805100005', contactAddress: '甘肃省兰州市城关区南昌路', businessRegion: '西北', industryLine: '联通', source: 4, deptId: 4, deptName: '西北大区', relatedTenderUrl: '' }
+]
+oppoDemoBasics.forEach((demo, i) => {
+  const opp = mockOpportunities[i]
+  if (opp) Object.assign(opp, demo)
 })
 
 // 立项分配演示：部分已转招投标商机预置为「已分配」，保证列表两种状态都有内容
@@ -1186,10 +1069,6 @@ const pendingAssignScenarios = [
     customerId: 4,
     customerName: '苏州工业园区科技有限公司',
     budget: 360,
-    projectType: 1,
-    expectedCloseDate: '2026-10-18',
-    projectCycle: 8,
-    description: '交付同事现场收集，待市场负责人二次分配跟进人',
     creatorId: 2,
     creatorName: '张伟'
   },
@@ -1198,10 +1077,6 @@ const pendingAssignScenarios = [
     customerId: 11,
     customerName: '华能集团山东发电公司',
     budget: 520,
-    projectType: 2,
-    expectedCloseDate: '2026-11-05',
-    projectCycle: 10,
-    description: '客户现场交付时了解到的扩容需求，待分配',
     creatorId: 3,
     creatorName: '李娜'
   },
@@ -1210,10 +1085,6 @@ const pendingAssignScenarios = [
     customerId: 19,
     customerName: '工商银行江苏省分行',
     budget: 780,
-    projectType: 3,
-    expectedCloseDate: '2027-01-20',
-    projectCycle: 12,
-    description: '一期交付过程中客户提出的二期意向，待分配',
     creatorId: 2,
     creatorName: '张伟'
   }
@@ -1230,11 +1101,6 @@ const pendingAssignScenarios = [
   creatorName: item.creatorName,
   assignStatus: 1,
   budget: item.budget,
-  projectType: item.projectType,
-  expectedCloseDate: item.expectedCloseDate,
-  projectCycle: item.projectCycle,
-  staffRequirement: '',
-  description: item.description,
   nextFollowTime: null,
   auditStatus: null,
   invalidReason: null,
@@ -1247,7 +1113,70 @@ const pendingAssignScenarios = [
 }))
 mockOpportunities.push(...pendingAssignScenarios)
 
-let nextOpportunityId = 68
+// ==================== 爬虫商机原始数据归档 ====================
+// 为爬虫来源商机（source===1）补齐抓取归档字段：来源URL、发布时间、正文快照、附件。
+// 原始招标公告与附件抓取时一并存入系统，原网站后续删除公告/附件不影响系统内查看。
+
+/** 各来源平台对应的公告详情页基础域名，用于合成溯源 URL */
+const CRAWLER_PLATFORM_DOMAINS = {
+  中国招标投标公共服务平台: 'https://www.cebpubservice.com',
+  中国政府采购网: 'http://www.ccgp.gov.cn',
+  全国公共资源交易平台: 'https://www.ggzy.gov.cn'
+}
+
+/** 依据商机信息合成一段招标公告正文快照（原型演示用留存内容） */
+function buildCrawlerRawContent(opp) {
+  return [
+    `${opp.name}`,
+    '',
+    `招标单位：${opp.customerName || '—'}`,
+    `项目预算：${opp.budget ? opp.budget + ' 万元' : '详见招标文件'}`,
+    '',
+    '一、项目概况',
+    '　　本项目面向相关领域开展公开招标，具体建设内容以招标文件为准。',
+    '',
+    '二、投标人资格要求',
+    '　　1. 投标人须具备独立法人资格及相应经营范围；',
+    '　　2. 具备同类项目实施业绩，财务状况良好；',
+    '　　3. 法律法规规定的其他条件。',
+    '',
+    '三、获取招标文件',
+    '　　请潜在投标人在公告发布之日起于采购平台在线获取招标文件。',
+    '',
+    '（本正文为系统抓取时留存的公告快照，原网站公告如被删除，可在此查阅存档内容。）'
+  ].join('\n')
+}
+
+// 附件自增 ID，保证归档附件 ID 唯一
+let nextCrawlerAttachmentId = 1
+
+mockOpportunities.forEach((opp) => {
+  if (opp.source !== 1) return
+  const domain = CRAWLER_PLATFORM_DOMAINS[opp.crawlerPlatform] || 'https://www.ggzy.gov.cn'
+  // 发布时间取抓取时间前一天，模拟"先发布、后抓取"
+  const publishDate = (opp.createTime || '2026-07-01 09:00:00').slice(0, 10)
+  opp.crawlerSourceUrl = `${domain}/bidding/notice/${opp.id}.html`
+  opp.crawlerPublishTime = `${publishDate} 09:00:00`
+  opp.crawlerRawContent = buildCrawlerRawContent(opp)
+  opp.crawlerAttachments = [
+    {
+      id: nextCrawlerAttachmentId++,
+      fileName: `${opp.name}-招标公告.pdf`,
+      fileSize: 512,
+      archiveTime: opp.createTime || publishDate + ' 09:00:00',
+      sourceUrl: `${domain}/bidding/file/${opp.id}-notice.pdf`
+    },
+    {
+      id: nextCrawlerAttachmentId++,
+      fileName: `${opp.name}-招标文件.docx`,
+      fileSize: 1024,
+      archiveTime: opp.createTime || publishDate + ' 09:00:00',
+      sourceUrl: `${domain}/bidding/file/${opp.id}-doc.docx`
+    }
+  ]
+})
+
+let nextOpportunityId = 69
 
 // 跟进记录数据
 const mockFollows = [
@@ -1260,7 +1189,8 @@ const mockFollows = [
     nextPlan: '准备详细技术方案和报价',
     nextFollowTime: '2026-07-10 10:00:00',
     operator: '超级管理员',
-    createTime: '2026-06-20 15:00:00'
+    createTime: '2026-06-20 15:00:00',
+    updateTime: '2026-06-20 15:00:00'
   },
   {
     id: 2,
@@ -1271,7 +1201,8 @@ const mockFollows = [
     nextPlan: '安排上门拜访',
     nextFollowTime: '2026-06-20 10:00:00',
     operator: '超级管理员',
-    createTime: '2026-05-15 09:00:00'
+    createTime: '2026-05-15 09:00:00',
+    updateTime: '2026-05-15 09:00:00'
   },
   {
     id: 3,
@@ -1282,7 +1213,8 @@ const mockFollows = [
     nextPlan: '提交正式报价并推进合同评审',
     nextFollowTime: '2026-07-13 14:00:00',
     operator: '超级管理员',
-    createTime: '2026-06-27 16:00:00'
+    createTime: '2026-06-27 16:00:00',
+    updateTime: '2026-06-27 16:00:00'
   },
   {
     id: 4,
@@ -1293,7 +1225,8 @@ const mockFollows = [
     nextPlan: '安排面谈敲定细节',
     nextFollowTime: '2026-06-27 14:00:00',
     operator: '超级管理员',
-    createTime: '2026-06-15 10:00:00'
+    createTime: '2026-06-15 10:00:00',
+    updateTime: '2026-06-15 10:00:00'
   },
   {
     id: 5,
@@ -1304,7 +1237,8 @@ const mockFollows = [
     nextPlan: '整理需求清单发客户确认',
     nextFollowTime: '2026-07-11 09:30:00',
     operator: '超级管理员',
-    createTime: '2026-06-24 15:00:00'
+    createTime: '2026-06-24 15:00:00',
+    updateTime: '2026-06-24 15:00:00'
   },
   {
     id: 6,
@@ -1315,7 +1249,8 @@ const mockFollows = [
     nextPlan: '等待客户立项审批反馈',
     nextFollowTime: '2026-07-14 10:00:00',
     operator: '超级管理员',
-    createTime: '2026-06-26 11:00:00'
+    createTime: '2026-06-26 11:00:00',
+    updateTime: '2026-06-26 11:00:00'
   },
   {
     id: 7,
@@ -1326,7 +1261,8 @@ const mockFollows = [
     nextPlan: '推进招投标立项',
     nextFollowTime: null,
     operator: '超级管理员',
-    createTime: '2026-06-15 15:00:00'
+    createTime: '2026-06-15 15:00:00',
+    updateTime: '2026-06-15 15:00:00'
   }
 ]
 
@@ -1341,6 +1277,7 @@ function filterOpportunities(params = {}) {
     customerName,
     stage,
     source,
+    leadLevel,
     ownerId,
     creatorId,
     auditStatus,
@@ -1356,6 +1293,7 @@ function filterOpportunities(params = {}) {
   if (customerName) list = list.filter((o) => o.customerName.includes(customerName))
   if (stage) list = list.filter((o) => o.stage === Number(stage))
   if (source) list = list.filter((o) => o.source === Number(source))
+  if (leadLevel) list = list.filter((o) => o.leadLevel === leadLevel)
   if (ownerId) list = list.filter((o) => o.ownerId === Number(ownerId))
   if (creatorId) list = list.filter((o) => o.creatorId === Number(creatorId))
   if (auditStatus) list = list.filter((o) => o.auditStatus === Number(auditStatus))
@@ -1397,47 +1335,144 @@ export function getOpportunitiesByCustomerMock(customerId) {
 }
 
 /**
- * 新增商机
- * 创建人取入参（前端传当前登录用户）；指定他人为负责人时进入待分配，
- * 未指定或指定自己时直接归属创建人且已分配。
+ * 从商机的支撑型/紧密型专属字段中合并提取地域路径
+ * @param {object} opp 商机对象
+ * @returns {string[][]} 去重后的省市路径数组，如 [['江苏省','南京市'],['上海市']]
+ */
+function extractRegions(opp) {
+  const service = opp?.supportFields?.serviceLocations || []
+  const project = opp?.compactFields?.projectLocations || []
+  const merged = [...service, ...project].filter((p) => Array.isArray(p) && p.length > 0)
+  // 按 省/市 拼接串去重
+  const seen = new Set()
+  const result = []
+  for (const path of merged) {
+    const key = path.join('/')
+    if (!seen.has(key)) {
+      seen.add(key)
+      result.push(path)
+    }
+  }
+  return result
+}
+
+// 按地域轮流分配的计数器：key 为命中地域串，value 为已分配次数
+const regionRotationCounter = {}
+
+/**
+ * 按地域匹配分配配置，返回命中的负责人
+ * 规则：配置行 regionPaths 中任一路径是商机地点的前缀即命中（省级配置命中该省任意市，市级需精确到市）；
+ * 命中条目多人时按轮流计数器取一人。
+ * @param {string[][]} regions 商机地点路径数组
+ * @param {object} config 分配配置（含 regionAssignments）
+ * @returns {{ownerId:number, ownerName:string}|null} 命中返回负责人，否则 null
+ */
+function matchRegionOwner(regions, config) {
+  const assignments = config?.regionAssignments || []
+  // 按商机地点顺序逐个匹配，取第一个命中的地点对应配置
+  for (const region of regions) {
+    for (const rule of assignments) {
+      const rulePaths = rule.regionPaths || []
+      if (rulePaths.length === 0 || !rule.userIds || rule.userIds.length === 0) continue
+      // 该行配置的任一地域路径是 region 的前缀即命中
+      for (const rulePath of rulePaths) {
+        if (!rulePath || rulePath.length === 0) continue
+        const isPrefix =
+          rulePath.length <= region.length && rulePath.every((v, i) => v === region[i])
+        if (isPrefix) {
+          // 同地域多人时轮流分配，计数按命中的具体地域路径
+          const key = rulePath.join('/')
+          const idx = (regionRotationCounter[key] || 0) % rule.userIds.length
+          regionRotationCounter[key] = (regionRotationCounter[key] || 0) + 1
+          const ownerId = Number(rule.userIds[idx])
+          return { ownerId, ownerName: getUserNameByIdMock(ownerId) || '负责人' }
+        }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * 新增商机时的负责人归属判定（三分支）
+ * 1) 指定了负责人 → 直接归属该人，已分配
+ * 2) 未指定 + 启用自动分配且规则为按地域 → 匹配商机地域：
+ *    命中 → 归属命中人员，已分配；未命中/无地域 → 进入待分配（owner 置空，assignStatus=1）
+ * 3) 未指定 + 未启用自动分配或规则非按地域 → 降级归属创建人，已分配
+ * @returns {{ownerId:number|null, ownerName:string, assignStatus:number}}
+ */
+function resolveOwnerOnCreate(data, creatorId, creatorName) {
+  const hasAssignee = data.ownerId != null && data.ownerId !== ''
+  // 分支1：指定优先——直接归属指定负责人
+  if (hasAssignee) {
+    return { ownerId: Number(data.ownerId), ownerName: data.ownerName || '指定负责人', assignStatus: 2 }
+  }
+  // 分支2：未指定 + 启用按地域自动分配——按商机地域匹配配置
+  if (mockAssignConfig.enabled && mockAssignConfig.ruleType === 2) {
+    const regions = extractRegions({
+      supportFields: data.supportFields,
+      compactFields: data.compactFields
+    })
+    const matched = matchRegionOwner(regions, mockAssignConfig)
+    if (matched) {
+      return { ownerId: matched.ownerId, ownerName: matched.ownerName, assignStatus: 2 }
+    }
+    // 未匹配到人员或无地域信息——进入待分配，等待管理员手动分配
+    return { ownerId: null, ownerName: '', assignStatus: 1 }
+  }
+  // 分支3：降级——未启用自动分配或规则非按地域，归属创建人本人
+  return { ownerId: creatorId, ownerName: creatorName, assignStatus: 2 }
+}
+
+/**
+ * 新增商机（全员录入）
+ * 负责人归属见 resolveOwnerOnCreate
  */
 export function addOpportunityMock(data) {
   // 创建人：前端传入当前登录用户，缺省兜底为超级管理员
   const creatorId = data.creatorId ?? 1
   const creatorName = data.creatorName || '超级管理员'
-  // 指定的负责人；未指定则默认归属创建人本人
-  const hasAssignee = data.ownerId != null && data.ownerId !== ''
-  const ownerId = hasAssignee ? Number(data.ownerId) : creatorId
-  const ownerName = hasAssignee ? data.ownerName || '指定负责人' : creatorName
-  // 指定他人为负责人时进入待分配，否则视为已分配
-  const assignStatus = hasAssignee && Number(data.ownerId) !== creatorId ? 1 : 2
+  // 负责人归属判定（三分支，详见 resolveOwnerOnCreate）
+  const { ownerId, ownerName, assignStatus } = resolveOwnerOnCreate(data, creatorId, creatorName)
   const newOpp = {
     id: nextOpportunityId++,
     name: data.name || '',
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
+    // 联系人/区域/行业线/招标公示：透传表单入参，缺省为空
+    contactName: data.contactName || '',
+    contactPhone: data.contactPhone || '',
+    contactAddress: data.contactAddress || '',
+    businessRegion: data.businessRegion || '',
+    industryLine: data.industryLine || '',
+    relatedTenderUrl: data.relatedTenderUrl || '',
     stage: 1,
-    // 商机来源：取表单入参，缺省为手动录入(2)
+    // 线索来源渠道：取表单入参，缺省为招投标平台(2)
     source: data.source ?? 2,
+    // 线索等级：取表单入参，缺省为 B 级
+    leadLevel: data.leadLevel || 'B',
+    // 线索获取日期：取表单入参，缺省为当天
+    leadObtainDate: data.leadObtainDate || new Date().toISOString().slice(0, 10),
     ownerId,
     ownerName,
+    // 分配部门：透传表单入参
+    deptId: data.deptId ?? null,
+    deptName: data.deptName || '',
     creatorId,
     creatorName,
     assignStatus,
     budget: data.budget ?? 0,
-    projectType: data.projectType ?? 1,
     // 项目类型（多选）与支撑型/紧密型专属字段组，透传表单入参，缺省为空
     businessTypes: Array.isArray(data.businessTypes) ? data.businessTypes : [],
     supportFields: data.supportFields ?? null,
     compactFields: data.compactFields ?? null,
-    expectedCloseDate: data.expectedCloseDate || '',
-    projectCycle: data.projectCycle ?? null,
-    staffRequirement: data.staffRequirement || '',
-    description: data.description || '',
     nextFollowTime: null,
     auditStatus: null,
     invalidReason: null,
     invalidReasonDesc: '',
+    // 来源线索追溯（线索转化而来时透传，普通新增为空）
+    sourceClueId: data.sourceClueId ?? null,
+    sourceClueName: data.sourceClueName || '',
     crawlerPlatform: '',
     crawlerKeywords: '',
     costEstimations: [],
@@ -1513,7 +1548,8 @@ export function addFollowMock(data) {
     nextPlan: data.nextPlan || '',
     nextFollowTime: data.nextFollowTime || null,
     operator: '超级管理员',
-    createTime: new Date().toLocaleString('zh-CN')
+    createTime: new Date().toLocaleString('zh-CN'),
+    updateTime: new Date().toLocaleString('zh-CN')
   }
   mockFollows.unshift(newFollow)
   // 仅同步下次跟进时间，不改变商机阶段
@@ -1597,7 +1633,8 @@ export function adjustOpportunityStageMock(id, data) {
     nextPlan: '',
     nextFollowTime: null,
     operator: '超级管理员',
-    createTime: new Date().toLocaleString('zh-CN')
+    createTime: new Date().toLocaleString('zh-CN'),
+    updateTime: new Date().toLocaleString('zh-CN')
   })
   return true
 }
@@ -1655,7 +1692,7 @@ export function convertToBiddingMock(id) {
     type: '二次分配',
     content: `「${opp.name}」商机已转招投标，待指定立项负责人`,
     project: opp.name,
-    deadline: opp.expectedCloseDate || new Date().toLocaleString('zh-CN'),
+    deadline: new Date().toLocaleString('zh-CN'),
     assigner: '系统提醒',
     assigneeId: opp.ownerId,
     assigneeName: opp.ownerName || '',
@@ -1713,7 +1750,7 @@ export function assignBiddingOwnerMock(data) {
     type: '二次分配',
     content: `你已被指派为「${opp.name}」的立项负责人，请创建招投标项目并推进`,
     project: opp.name,
-    deadline: opp.expectedCloseDate || new Date().toLocaleString('zh-CN'),
+    deadline: new Date().toLocaleString('zh-CN'),
     assigner: '超级管理员',
     assigneeId: data.assigneeId,
     assigneeName: data.assigneeName || '',
@@ -1742,12 +1779,22 @@ export function markBiddingCreatedMock(opportunityId) {
   return true
 }
 
+/** 按商机 ID 反查所属行业线（供招投标项目从关联商机带出行业线，查不到返回空串） */
+export function getOpportunityIndustryLineMock(opportunityId) {
+  const opp = mockOpportunities.find((o) => o.id === opportunityId)
+  return opp?.industryLine || ''
+}
+
 // ==================== 爬虫审核 / 公海 / 无效池 共享函数 ====================
 
-/** 爬虫待审核商机列表 */
+/**
+ * 爬虫商机审核列表
+ * 保留全部爬虫来源商机（待审核/有效/无效均不消失），支持按审核状态筛选，
+ * 审核状态经 filterOpportunities 的 auditStatus 参数过滤
+ */
 export function getCrawlerAuditListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
-  const list = filterOpportunities(params).filter((o) => o.source === 1 && o.auditStatus === 1)
+  const list = filterOpportunities(params).filter((o) => o.source === 1)
   return paginate(list, page, pageSize)
 }
 
@@ -1807,15 +1854,25 @@ export function getInvalidListMock(params = {}) {
   return paginate(list, page, pageSize)
 }
 
-/** 重新标记有效（无效池 → 公海池） */
+/** 重新标记有效（无效商机 → 公海池，在爬虫商机审核页操作） */
 export function remarkValidMock(id) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
   opp.auditStatus = 2
   opp.stage = 1
+  opp.ownerId = null
+  opp.ownerName = ''
   opp.invalidReason = null
   opp.invalidReasonDesc = ''
   opp.updateTime = new Date().toLocaleString('zh-CN')
+  // 记录重新标记有效操作日志
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: id,
+    entityName: opp.name,
+    action: 'action',
+    summary: '重新标记为有效，转入公海池'
+  })
   return true
 }
 
@@ -1848,21 +1905,17 @@ export function claimOpportunityMock(id) {
 }
 
 // ==================== 商机分配规则配置 ====================
-// ruleType：1轮流分配 2按地域 3按负载均衡 4按客户归属
+// ruleType：2按地域 4按客户归属
 // 每种规则各自独立的人员配置，互不覆盖
 const mockAssignConfig = {
   enabled: true,
   ruleType: 2,
-  // 轮流分配：有序参与人员
-  rotationParticipants: [3, 4, 5],
-  // 按地域：地域→人员映射
+  // 按地域：一组地域→人员映射（每行 regionPaths 可含多个省/市，共用同一组人员）
   regionAssignments: [
-    { regionPath: ['江苏省'], userIds: [3, 4] },
-    { regionPath: ['广东省', '广州市'], userIds: [5] },
-    { regionPath: ['北京市'], userIds: [6, 7] }
+    { regionPaths: [['江苏省']], userIds: [3, 4] },
+    { regionPaths: [['广东省', '广州市']], userIds: [5] },
+    { regionPaths: [['北京市']], userIds: [6, 7] }
   ],
-  // 负载均衡：参与人员
-  loadBalanceParticipants: [3, 4, 5, 6],
   // 客户归属：无归属时的兜底人员
   ownershipFallback: [3],
   remark: '默认按地域分配'
@@ -1891,22 +1944,31 @@ export function getAssignConfigMock() {
 export function saveAssignConfigMock(data) {
   mockAssignConfig.enabled = data.enabled ?? mockAssignConfig.enabled
   mockAssignConfig.ruleType = data.ruleType ?? mockAssignConfig.ruleType
-  mockAssignConfig.rotationParticipants =
-    data.rotationParticipants ?? mockAssignConfig.rotationParticipants
   mockAssignConfig.regionAssignments = data.regionAssignments ?? mockAssignConfig.regionAssignments
-  mockAssignConfig.loadBalanceParticipants =
-    data.loadBalanceParticipants ?? mockAssignConfig.loadBalanceParticipants
   mockAssignConfig.ownershipFallback = data.ownershipFallback ?? mockAssignConfig.ownershipFallback
   mockAssignConfig.remark = data.remark ?? mockAssignConfig.remark
   return true
+}
+
+/**
+ * 待分配商机列表（分页）
+ * 待分配：assignStatus===1，即自动分配未匹配到负责人、等待管理员手动分配的商机
+ * 支持按商机名称、客户名称、创建人筛选
+ */
+export function getPendingAssignListMock(params = {}) {
+  const { page = 1, pageSize = 20 } = params || {}
+  const list = filterOpportunities(params).filter((o) => o.assignStatus === 1)
+  return paginate(list, page, pageSize)
 }
 
 /** 手动分配商机负责人 */
 export function manualAssignMock(id, ownerId, ownerName) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
-  opp.ownerId = ownerId
+  opp.ownerId = Number(ownerId)
   opp.ownerName = ownerName || '指定负责人'
+  // 手动分配后置为已分配，商机移出待分配列表回到商机列表
+  opp.assignStatus = 2
   opp.updateTime = new Date().toLocaleString('zh-CN')
   // 记录分配操作日志
   recordAudit({
@@ -1920,46 +1982,34 @@ export function manualAssignMock(id, ownerId, ownerName) {
 }
 
 /**
- * 待分配商机列表：仅返回指派给当前登录人且分配状态为待分配的商机
- * 未传 currentUserId 时退化为演示默认用户(id=1)
+ * 批量分配待分配商机负责人
+ * 将多条待分配商机一次性指派给同一负责人，逐条更新并记录日志
+ * @param {number[]} ids 待分配商机 ID 数组
+ * @param {number} ownerId 负责人 ID
+ * @param {string} ownerName 负责人姓名
+ * @returns {number} 实际分配成功的商机数量
  */
-export function getPendingAssignListMock(params = {}) {
-  const { page = 1, pageSize = 20, currentUserId } = params || {}
-  const userId = Number(currentUserId) || 1
-  const list = filterOpportunities(params).filter(
-    (o) => o.assignStatus === 1 && o.ownerId === userId
-  )
-  return paginate(list, page, pageSize)
-}
-
-/**
- * 批量分配商机负责人（二次分配），兼容单条
- * 将选中的待分配商机负责人置为被指派人，分配状态改为已分配
- */
-export function batchAssignMock(ids = [], ownerId, ownerName) {
-  if (!Array.isArray(ids) || ids.length === 0) throw new Error('请先选择要分配的商机')
-  if (ownerId == null || ownerId === '') throw new Error('请选择负责人')
+export function batchAssignMock(ids, ownerId, ownerName) {
+  const idList = Array.isArray(ids) ? ids : []
   let count = 0
-  ids.forEach((id) => {
-    const opp = mockOpportunities.find((o) => o.id === Number(id))
-    // 仅处理仍处于待分配状态的商机，避免重复分配
-    if (opp && opp.assignStatus === 1) {
-      opp.ownerId = Number(ownerId)
-      opp.ownerName = ownerName || '指定负责人'
-      opp.assignStatus = 2
-      opp.updateTime = new Date().toLocaleString('zh-CN')
-      // 记录二次分配操作日志
-      recordAudit({
-        entityType: 'opportunity',
-        entityId: opp.id,
-        entityName: opp.name,
-        action: 'assign',
-        summary: `二次分配负责人为「${opp.ownerName}」`
-      })
-      count++
-    }
+  idList.forEach((id) => {
+    const opp = mockOpportunities.find((o) => o.id === id)
+    if (!opp) return
+    opp.ownerId = Number(ownerId)
+    opp.ownerName = ownerName || '指定负责人'
+    // 批量分配后置为已分配，商机移出待分配列表回到商机列表
+    opp.assignStatus = 2
+    opp.updateTime = new Date().toLocaleString('zh-CN')
+    recordAudit({
+      entityType: 'opportunity',
+      entityId: id,
+      entityName: opp.name,
+      action: 'assign',
+      summary: `批量分配负责人为「${opp.ownerName}」`
+    })
+    count += 1
   })
-  return { count }
+  return count
 }
 
 /**

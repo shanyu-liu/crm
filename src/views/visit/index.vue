@@ -33,143 +33,50 @@
 
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <div class="header-left">
-          <ElButton type="primary" :icon="Plus" @click="handleAdd">新增拜访</ElButton>
-        </div>
+        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
+          exporting && progressText ? progressText : '导出 Excel'
+        }}</ElButton>
+        <ElButton :icon="Upload" @click="importVisible = true">批量导入</ElButton>
+        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增拜访</ElButton>
         <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
-        <ElTable
-          v-loading="loading"
+        <!-- 配置驱动列表：列由「拜访记录/列表列」编排决定；等级/附件/待办派生列走插槽，列显隐走 hiddenCodes -->
+        <DynamicTable
+          menu="customer"
+          sub-page="visit_record"
+          sub-module="list_column"
           :data="tableData"
-          border
-          stripe
+          :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
-          style="width: 100%"
           empty-text="暂无拜访记录"
+          :action-width="230"
         >
-          <ElTableColumn prop="visitDate" label="拜访日期" width="110" align="center" />
-          <ElTableColumn
-            v-if="isVisible('applicant')"
-            prop="applicant"
-            label="申请人"
-            width="90"
-          />
-          <ElTableColumn
-            v-if="isVisible('applicantDept')"
-            prop="applicantDept"
-            label="申请部门"
-            min-width="110"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            prop="customerName"
-            label="客户名称"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('parentCustomer')"
-            prop="parentCustomer"
-            label="上级客户"
-            min-width="150"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.parentCustomer || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('subCustomers')"
-            prop="subCustomers"
-            label="下级客户"
-            min-width="150"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.subCustomers || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('customerGrade')"
-            prop="customerGrade"
-            label="客户等级"
-            width="90"
-            align="center"
-          >
-            <template #default="{ row }">
-              <ElTag
-                v-if="row.customerGrade"
-                :type="gradeTagMap[row.customerGrade]?.tagType || 'info'"
-                size="small"
-                disable-transitions
-              >
-                {{ gradeTagMap[row.customerGrade]?.label || row.customerGrade }}
-              </ElTag>
-              <span v-else>-</span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn
-            v-if="isVisible('keyContact')"
-            prop="keyContact"
-            label="客户关键人"
-            width="100"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('contactDept')"
-            prop="contactDept"
-            label="所在部门"
-            min-width="120"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('jobLevel')"
-            prop="jobLevel"
-            label="职务层级"
-            width="90"
-            align="center"
-          />
-          <ElTableColumn
-            v-if="isVisible('visitMethod')"
-            prop="visitMethod"
-            label="拜访方式"
-            width="100"
-            align="center"
-          />
-          <ElTableColumn
-            v-if="isVisible('communication')"
-            prop="communication"
-            label="沟通内容"
-            min-width="200"
-            show-overflow-tooltip
-          />
-          <ElTableColumn
-            v-if="isVisible('createTime')"
-            prop="createTime"
-            label="创建时间"
-            width="160"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.createTime || '-' }}</template>
-          </ElTableColumn>
-          <ElTableColumn v-if="isVisible('attachments')" label="附件" width="80" align="center">
-            <template #default="{ row }">{{ row.attachments?.length || 0 }} 个</template>
-          </ElTableColumn>
-          <ElTableColumn v-if="isVisible('todoList')" label="TO DO清单" width="100" align="center">
-            <template #default="{ row }">{{ row.todoList?.length || 0 }} 项</template>
-          </ElTableColumn>
-          <ElTableColumn
-            label="操作"
-            width="230"
-            align="center"
-            fixed="right"
-            :resizable="false"
-          >
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleView(row as Visit)">详情</ElButton>
-              <ElButton link type="primary" @click="openHistory(row as Visit)">操作日志</ElButton>
-              <ElButton link type="danger" @click="handleDelete(row as Visit)">删除</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 客户等级：有值带色 tag、空值纯文本 '-' -->
+          <template #col:customerGrade="{ row }">
+            <ElTag
+              v-if="row.customerGrade"
+              :type="gradeTagMap[row.customerGrade]?.tagType || 'info'"
+              size="small"
+              disable-transitions
+            >
+              {{ gradeTagMap[row.customerGrade]?.label || row.customerGrade }}
+            </ElTag>
+            <span v-else>-</span>
+          </template>
+          <!-- 附件：计数派生 -->
+          <template #col:attachments="{ row }">{{ row.attachments?.length || 0 }} 个</template>
+          <!-- 待办：计数派生 -->
+          <template #col:todoList="{ row }">{{ row.todoList?.length || 0 }} 项</template>
+          <!-- 操作列 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleView(row as Visit)">详情</ElButton>
+            <ElButton link type="primary" @click="openHistory(row as Visit)">操作日志</ElButton>
+            <ElButton link type="danger" @click="handleDelete(row as Visit)">删除</ElButton>
+          </template>
+        </DynamicTable>
       </div>
 
       <div class="pagination-container">
@@ -187,6 +94,16 @@
 
     <VisitFormDialog v-model:open="formVisible" @success="fetchList" />
     <VisitDetailDialog v-model:open="detailVisible" :record="currentRecord" @success="fetchList" />
+    <!-- 批量导入对话框 -->
+    <ImportDialog
+      v-model="importVisible"
+      object-name="拜访记录"
+      :fields="VISIT_IMPORT_FIELDS"
+      :preload="preloadVisitRefs"
+      :enrich="enrichVisitRow"
+      :submit-row="submitVisitRow"
+      @success="fetchList"
+    />
 
     <!-- 操作日志抽屉 -->
     <OperationHistoryDrawer v-model:open="historyVisible" entity-type="visit" :entity-id="historyId" />
@@ -194,9 +111,9 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Download, Upload } from '@element-plus/icons-vue'
   import {
     getVisitList,
     deleteVisit,
@@ -204,8 +121,17 @@
     type Visit
   } from '@/api/visit'
   import { gradeTagMap } from '@/api/customer'
+  import { useVisitExport } from './exportConfig'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import VisitFormDialog from './components/VisitFormDialog.vue'
   import VisitDetailDialog from './components/VisitDetailDialog.vue'
+  import ImportDialog from '@/components/ImportDialog/index.vue'
+  import {
+    VISIT_IMPORT_FIELDS,
+    preloadVisitRefs,
+    enrichVisitRow,
+    submitVisitRow
+  } from './importConfig'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useColumnSettings } from '@/composables/useColumnSettings'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
@@ -213,7 +139,8 @@
   defineOptions({ name: 'VisitRecord' })
 
   // 列显示配置：拜访日期/客户名称为固定关键列不纳入配置，其余可勾选
-  const { checkList, isVisible, reset: resetColumns } = useColumnSettings('visit-list', [
+  const { checkList, reset: resetColumns } = useColumnSettings('visit-list', [
+    { prop: 'id', label: '拜访ID', defaultVisible: true },
     { prop: 'applicant', label: '申请人', defaultVisible: true },
     { prop: 'applicantDept', label: '申请部门', defaultVisible: true },
     { prop: 'parentCustomer', label: '上级客户', defaultVisible: true },
@@ -224,10 +151,15 @@
     { prop: 'jobLevel', label: '职务层级', defaultVisible: true },
     { prop: 'visitMethod', label: '拜访方式', defaultVisible: true },
     { prop: 'communication', label: '沟通内容', defaultVisible: true },
-    { prop: 'createTime', label: '创建时间', defaultVisible: false },
+    { prop: 'createTime', label: '创建时间', defaultVisible: true },
+    { prop: 'updateTime', label: '更新时间', defaultVisible: true },
     { prop: 'attachments', label: '附件', defaultVisible: true },
     { prop: 'todoList', label: 'TO DO清单', defaultVisible: true }
   ])
+  // 未勾选的列 dictCode，透传 DynamicTable 运行时隐藏（叠加在编排配置之上，不改配置）
+  const hiddenCodes = computed(() =>
+    checkList.value.filter((c) => !c.checked).map((c) => c.prop)
+  )
 
   const loading = ref(false)
   const tableData = ref<Visit[]>([])
@@ -241,6 +173,7 @@
 
   const formVisible = ref(false)
   const detailVisible = ref(false)
+  const importVisible = ref(false)
   const currentRecord = ref<Visit | null>(null)
 
   // 操作日志抽屉
@@ -272,6 +205,10 @@
     }
   }
 
+  // 导出：主体列跟随「拜访记录/拜访基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
+  // 附件/待办各成一个 Sheet，通过拜访ID+客户名称关联主表
+  const { exporting, progressText, handleExport, loadExportColumns } = useVisitExport(filterForm)
+
   function handleSearch() {
     pagination.page = 1
     fetchList()
@@ -302,7 +239,11 @@
     }
   }
 
-  onMounted(fetchList)
+  onMounted(() => {
+    fetchList()
+    // 拉取配置驱动的导出主体列（跟随基本信息编排）
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -347,13 +288,9 @@
         flex-shrink: 0;
         margin-bottom: 16px;
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: center;
-
-        .header-left {
-          display: flex;
-          gap: 12px;
-        }
+        gap: 12px;
       }
 
       .table-container {

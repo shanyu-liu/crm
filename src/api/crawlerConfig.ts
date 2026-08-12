@@ -13,12 +13,10 @@ export interface CrawlerPlatform {
   password: string
   /** 抓取关键词，多个用逗号分隔 */
   keywords: string
-  /** 地域筛选（省份名称数组） */
-  regions: string[]
   /** 抓取频率：daily 每天 / weekly 每周 */
   frequency: 'daily' | 'weekly'
-  /** 每天抓取的具体时间，格式 HH:mm */
-  crawlTime: string
+  /** 抓取时间点，格式 HH:mm，支持配置多个同时生效 */
+  crawlTimes: string[]
   /** 平台状态：1 启用 0 停用 */
   status: number
   createTime: string
@@ -49,6 +47,14 @@ export function getCrawlerPlatformList(params?: CrawlerPlatformListParams) {
  */
 export function addCrawlerPlatform(data: Partial<CrawlerPlatform>) {
   return request.post({ url: '/admin/crm/crawler-platform/add', data })
+}
+
+/**
+ * 获取指定平台的登录密码明文（敏感操作，按需单独拉取，不随列表下发）
+ * GET /admin/crm/crawler-platform/password/:id
+ */
+export function getCrawlerPlatformPassword(id: number) {
+  return request.get<{ password: string }>({ url: `/admin/crm/crawler-platform/password/${id}` })
 }
 
 /**

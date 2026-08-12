@@ -111,7 +111,9 @@
       <!-- 改进措施子表 -->
       <div class="sub-header">
         <span>改进措施与行动计划</span>
-        <ElButton type="primary" link :icon="Plus" @click="addImprovement">添加措施</ElButton>
+        <ElButton type="primary" size="small" :icon="Plus" @click="openImprovementDialog(null)"
+          >添加措施</ElButton
+        >
       </div>
       <ElTable
         :data="form.improvements"
@@ -120,35 +122,18 @@
         empty-text="暂无改进措施，点击上方添加"
       >
         <ElTableColumn label="序号" type="index" width="60" align="center" />
-        <ElTableColumn label="改进措施">
-          <template #default="{ row }">
-            <ElInput v-model="row.action" placeholder="改进措施内容" />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="责任人" width="140">
-          <template #default="{ row }">
-            <ElInput v-model="row.owner" placeholder="责任人" />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="计划完成" width="150">
-          <template #default="{ row }">
-            <ElDatePicker
-              v-model="row.deadline"
-              type="date"
-              value-format="YYYY-MM-DD"
-              style="width: 100%"
-            />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="完成状态" width="120">
-          <template #default="{ row }">
-            <ElSelect v-model="row.status" placeholder="状态" style="width: 100%">
-              <ElOption v-for="s in IMPROVEMENT_STATUS" :key="s" :label="s" :value="s" />
-            </ElSelect>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="70" align="center">
-          <template #default="{ $index }">
+        <ElTableColumn prop="action" label="改进措施" show-overflow-tooltip />
+        <ElTableColumn prop="owner" label="责任人" width="140" />
+        <ElTableColumn prop="deadline" label="计划完成" width="150" />
+        <ElTableColumn prop="status" label="完成状态" width="120" />
+        <ElTableColumn label="操作" width="110" align="center">
+          <template #default="{ row, $index }">
+            <ElButton
+              link
+              type="primary"
+              @click="openImprovementDialog(row as ImprovementItem, $index)"
+              >编辑</ElButton
+            >
             <ElButton link type="danger" @click="removeImprovement($index)">删除</ElButton>
           </template>
         </ElTableColumn>
@@ -168,6 +153,13 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">保存</ElButton>
     </template>
+
+    <!-- 改进措施二级弹窗 -->
+    <ImprovementSubDialog
+      v-model="improvementDialogVisible"
+      :improvement="editingImprovement"
+      @save="saveImprovement"
+    />
   </ElDialog>
 </template>
 
@@ -182,6 +174,7 @@
     type ImprovementItem
   } from '@/api/biddingReview'
   import { getBiddingList, type Bidding } from '@/api/bidding'
+  import ImprovementSubDialog from './ImprovementSubDialog.vue'
 
   defineOptions({ name: 'ReviewForm' })
 
@@ -194,7 +187,6 @@
 
   const REVIEW_TYPES = ['中标复盘', '未中标复盘']
   const REVIEW_STATUS = ['待复盘', '复盘中', '已完成']
-  const IMPROVEMENT_STATUS = ['未开始', '进行中', '已完成']
 
   const visible = ref(false)
   const submitting = ref(false)
@@ -231,8 +223,23 @@
     status: [{ required: true, message: '请选择复盘状态', trigger: 'change' }]
   }
 
-  function addImprovement() {
-    form.improvements.push({ action: '', owner: '', deadline: '', status: '未开始' })
+  // 改进措施子表：二级弹窗新增/编辑
+  const improvementDialogVisible = ref(false)
+  const editingImprovement = ref<ImprovementItem | null>(null)
+  const editingImprovementIndex = ref(-1)
+  /** 打开改进措施弹窗：row 为空表示新增，否则编辑对应行 */
+  function openImprovementDialog(row: ImprovementItem | null, index = -1) {
+    editingImprovement.value = row ? { ...row } : null
+    editingImprovementIndex.value = index
+    improvementDialogVisible.value = true
+  }
+  /** 二级弹窗保存回调：按索引替换或追加到改进措施子表 */
+  function saveImprovement(data: ImprovementItem) {
+    if (editingImprovementIndex.value >= 0) {
+      form.improvements.splice(editingImprovementIndex.value, 1, data)
+    } else {
+      form.improvements.push(data)
+    }
   }
   function removeImprovement(index: number) {
     form.improvements.splice(index, 1)

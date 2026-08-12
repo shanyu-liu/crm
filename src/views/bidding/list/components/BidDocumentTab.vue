@@ -1,12 +1,12 @@
-<!-- 标书管理标签页：标书制作管理 + 标书审核管理两个独立子模块 -->
+<!-- 标书管理标签页：标书上传与制作信息管理 -->
 <template>
   <div class="bid-document-tab">
-    <!-- 标书制作区块 -->
+    <!-- 标书区块 -->
     <div class="block-header">
-      <span class="block-title">标书制作（{{ makings.length }}）</span>
-      <ElButton link type="primary" @click="openMakingForm(null)">新建制作</ElButton>
+      <span class="block-title">标书（{{ makings.length }}）</span>
+      <ElButton link type="primary" @click="openMakingForm(null)">新建标书</ElButton>
     </div>
-    <ElEmpty v-if="!makings.length" description="暂无标书制作记录" :image-size="60" />
+    <ElEmpty v-if="!makings.length" description="暂无标书记录" :image-size="60" />
     <div v-for="m in makings" :key="m.id" class="doc-item">
       <div class="doc-head">
         <span class="doc-name">{{ m.docName }} V{{ m.version }}</span>
@@ -39,71 +39,24 @@
         <ElDescriptionsItem label="计划完成">{{ m.planDate || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="实际完成">{{ m.actualDate || '-' }}</ElDescriptionsItem>
         <ElDescriptionsItem label="缺漏清单" :span="2">{{ m.missingList || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="创建时间">{{ m.createTime || '-' }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="更新时间">{{ m.updateTime || '-' }}</ElDescriptionsItem>
       </ElDescriptions>
-      <ElTable v-if="m.sections?.length" :data="m.sections" border size="small" class="sub-table">
-        <ElTableColumn type="index" label="序号" width="60" align="center" />
-        <ElTableColumn prop="name" label="章节" min-width="160" />
-        <ElTableColumn prop="owner" label="负责人" width="110" />
-        <ElTableColumn prop="status" label="状态" width="100" align="center" />
-      </ElTable>
+      <!-- 标书章节子表：列走配置驱动,首列行序号走引擎index -->
+      <DynamicTable
+        v-if="m.sections?.length"
+        menu="bidding"
+        sub-page="bidding_detail"
+        sub-module="bid_doc_section_column"
+        :data="m.sections as unknown as Record<string, unknown>[]"
+        size="small"
+        :stripe="false"
+        class="sub-table"
+      />
       <!-- 标书附件列表 -->
       <div v-if="m.attachments?.length" class="attach-list">
         <span class="attach-label">附件：</span>
         <span v-for="(f, i) in m.attachments" :key="i" class="attach-item">
-          <ElIcon><Document /></ElIcon>
-          <span class="attach-name">{{ f.name }}</span>
-          <ElButton v-if="isPreviewable(f.name)" link type="primary" @click="handlePreview(f.name)"
-            >预览</ElButton
-          >
-          <ElButton link type="primary" @click="downloadFile(f.name)">下载</ElButton>
-        </span>
-      </div>
-    </div>
-
-    <!-- 标书审核区块 -->
-    <div class="block-header review-block-header">
-      <span class="block-title">标书审核（{{ reviews.length }}）</span>
-      <ElButton link type="primary" @click="openReviewForm(null)">新建审核</ElButton>
-    </div>
-    <ElEmpty v-if="!reviews.length" description="暂无标书审核记录" :image-size="60" />
-    <div v-for="r in reviews" :key="r.id" class="doc-item">
-      <div class="doc-head">
-        <span class="doc-name">审核 V{{ r.reviewVersion }}（{{ r.reviewType }}）</span>
-        <span class="doc-ops">
-          <ElTag :type="reviewStatusTag(r.reviewStatus)" size="small" disable-transitions>{{
-            r.reviewStatus
-          }}</ElTag>
-          <ElButton link type="primary" @click="openReviewForm(r)">编辑</ElButton>
-          <ElButton link type="danger" @click="removeReview(r)">删除</ElButton>
-        </span>
-      </div>
-      <ElDescriptions :column="2" border size="small">
-        <ElDescriptionsItem label="申请人">{{ r.applicant || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="最终审核人">{{ r.finalReviewer || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="重审次数">{{ r.reReviewCount ?? 0 }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="计划完成">{{ r.planDate || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="审核意见" :span="2">{{ r.reviewSummary || '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem v-if="r.rejectReason" label="驳回原因" :span="2">{{
-          r.rejectReason
-        }}</ElDescriptionsItem>
-      </ElDescriptions>
-      <ElTable v-if="r.reviewFlow?.length" :data="r.reviewFlow" border size="small" class="sub-table">
-        <ElTableColumn type="index" label="序号" width="60" align="center" />
-        <ElTableColumn prop="node" label="审核节点" min-width="140" />
-        <ElTableColumn prop="reviewer" label="审核人" width="110" />
-        <ElTableColumn prop="status" label="节点状态" width="100" align="center" />
-      </ElTable>
-      <ElTable v-if="r.issues?.length" :data="r.issues" border size="small" class="sub-table">
-        <ElTableColumn type="index" label="序号" width="60" align="center" />
-        <ElTableColumn prop="content" label="问题描述" min-width="180" show-overflow-tooltip />
-        <ElTableColumn prop="level" label="级别" width="80" align="center" />
-        <ElTableColumn prop="owner" label="整改责任人" width="110" />
-        <ElTableColumn prop="status" label="整改状态" width="100" align="center" />
-      </ElTable>
-      <!-- 审核附件列表 -->
-      <div v-if="r.attachments?.length" class="attach-list">
-        <span class="attach-label">附件：</span>
-        <span v-for="(f, i) in r.attachments" :key="i" class="attach-item">
           <ElIcon><Document /></ElIcon>
           <span class="attach-name">{{ f.name }}</span>
           <ElButton v-if="isPreviewable(f.name)" link type="primary" @click="handlePreview(f.name)"
@@ -124,13 +77,6 @@
       :edit-data="editMaking"
       @success="loadMakings"
     />
-    <BidDocReviewForm
-      v-model:open="reviewFormVisible"
-      :bidding-id="biddingId"
-      :preset-bidding="presetBidding"
-      :edit-data="editReview"
-      @success="loadReviews"
-    />
   </div>
 </template>
 
@@ -138,18 +84,11 @@
   import { ref, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Document } from '@element-plus/icons-vue'
-  import {
-    getMakingList,
-    deleteMaking,
-    getDocReviewList,
-    deleteDocReview,
-    type BidDocMaking,
-    type BidDocReview
-  } from '@/api/bidDocument'
+  import { getMakingList, deleteMaking, type BidDocMaking } from '@/api/bidDocument'
   import BidDocMakingForm from './BidDocMakingForm.vue'
-  import BidDocReviewForm from './BidDocReviewForm.vue'
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import { downloadFile, isPreviewable } from '@/utils/fileAsset'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'BidDocumentTab' })
 
@@ -157,13 +96,12 @@
     biddingId: number | null
     presetBidding: { id: number; name: string } | null
   }>()
+  // 向父级上报标书条数，供详情抽屉 Tab 标题显示括号数字
+  const emit = defineEmits<{ 'count-change': [count: number] }>()
 
   const makings = ref<BidDocMaking[]>([])
-  const reviews = ref<BidDocReview[]>([])
   const makingFormVisible = ref(false)
-  const reviewFormVisible = ref(false)
   const editMaking = ref<BidDocMaking | null>(null)
-  const editReview = ref<BidDocReview | null>(null)
 
   // 附件预览
   const previewVisible = ref(false)
@@ -179,6 +117,7 @@
     if (status === '已完成') return 'success'
     return 'info'
   }
+  // 标书卡片头部的审核状态标签色
   function reviewStatusTag(status: string): 'info' | 'warning' | 'primary' | 'success' | 'danger' {
     if (status === '审核中') return 'primary'
     if (status === '已通过') return 'success'
@@ -201,27 +140,9 @@
     }
   }
 
-  async function loadReviews() {
-    if (!props.biddingId) return
-    try {
-      const { data } = await getDocReviewList({
-        biddingId: props.biddingId,
-        page: 1,
-        pageSize: 100
-      })
-      reviews.value = data?.list || []
-    } catch {
-      reviews.value = []
-    }
-  }
-
   function openMakingForm(row: BidDocMaking | null) {
     editMaking.value = row
     makingFormVisible.value = true
-  }
-  function openReviewForm(row: BidDocReview | null) {
-    editReview.value = row
-    reviewFormVisible.value = true
   }
 
   async function removeMaking(row: BidDocMaking) {
@@ -234,20 +155,8 @@
       if (error !== 'cancel' && error?.message) ElMessage.error(error.message)
     }
   }
-  async function removeReview(row: BidDocReview) {
-    try {
-      await ElMessageBox.confirm('确认删除该标书审核记录？', '提示', { type: 'warning' })
-      await deleteDocReview(row.id)
-      ElMessage.success('已删除')
-      loadReviews()
-    } catch (error: any) {
-      if (error !== 'cancel' && error?.message) ElMessage.error(error.message)
-    }
-  }
-
   function reload() {
     loadMakings()
-    loadReviews()
   }
 
   watch(
@@ -255,6 +164,13 @@
     (val) => {
       if (val) reload()
     },
+    { immediate: true }
+  )
+
+  // 列表条数变化时上报父级（Tab 标题括号数字）
+  watch(
+    () => makings.value.length,
+    (count) => emit('count-change', count),
     { immediate: true }
   )
 
@@ -268,9 +184,6 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 12px;
-      &.review-block-header {
-        margin-top: 24px;
-      }
       .block-title {
         font-size: 15px;
         font-weight: 600;

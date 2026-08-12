@@ -1,5 +1,22 @@
 import request from '@/utils/http'
 
+/**
+ * 爬虫抓取附件数据结构
+ * 招标公告随附的文件（招标文件、公告正文附件等），抓取时一并存入系统，
+ * 原网站后续删除公告或附件不影响系统内查看
+ */
+export interface CrawlerAttachment {
+  id: number
+  /** 文件名（含扩展名） */
+  fileName: string
+  /** 文件大小，单位 KB */
+  fileSize: number
+  /** 存入系统的时间（即抓取归档时间） */
+  archiveTime: string
+  /** 原始下载地址（留存溯源用，可能已失效） */
+  sourceUrl: string
+}
+
 /** 成本测算文件版本数据结构 */
 export interface CostEstimationFile {
   id: number
@@ -44,10 +61,30 @@ export interface Opportunity {
   name: string
   customerId: number | null
   customerName: string
+  // 联系人姓名
+  contactName: string
+  // 联系人电话
+  contactPhone: string
+  // 联系地址
+  contactAddress: string
+  // 业务区域（基础信息分类，独立于自动分配用的省市级联地点）
+  businessRegion: string
+  // 商机所属行业线（按客户行业线枚举映射）
+  industryLine: string
+  // 关联招标公示（招投标公告链接）
+  relatedTenderUrl: string
+  // 线索来源渠道：1客户转介绍 2招投标平台 3线下展会 4其他
   stage: number
   source: number
+  // 线索等级：A/B/C 三级，手动标记
+  leadLevel: string
+  // 线索获取日期（记录商机初始获取时间）
+  leadObtainDate: string
   ownerId: number | null
   ownerName: string
+  // 商机分配部门（关联组织架构，划分到区域最终到人）
+  deptId: number | null
+  deptName: string
   // 创建人：新增商机时自动记录当前登录用户
   creatorId: number | null
   creatorName: string
@@ -59,24 +96,30 @@ export interface Opportunity {
   // 招投标立项分配状态：待分配（转招投标后待招投标负责人指定）/ 已分配（已指定下属）/ 已立项（下属已创建招投标项目）
   biddingAssignStatus?: string
   budget: number
-  // 项目性质：1新建 2续约 3扩容（历史字段，UI 展示为「项目性质」）
-  projectType: number
   // 项目类型（多选）：1支撑型项目 2紧密型项目，决定下方专属字段组是否填写
   businessTypes: number[]
   // 支撑型专属字段（项目类型含 1 时有效）
   supportFields: SupportFields
   // 紧密型专属字段（项目类型含 2 时有效）
   compactFields: CompactFields
-  expectedCloseDate: string
-  projectCycle: number | null
-  staffRequirement: string
-  description: string
   nextFollowTime: string | null
   auditStatus: number | null
   invalidReason: number | null
   invalidReasonDesc: string
+  // 来源线索 ID（source=5线索转化时有值，用于追溯由哪个线索转化而来）
+  sourceClueId?: number | null
+  // 来源线索客户名称（转化时冗余留存，供商机详情直接展示，无需回查线索）
+  sourceClueName?: string
   crawlerPlatform: string
   crawlerKeywords: string
+  // 爬取来源公告的原始 URL（溯源用，原网站删除后仍留存记录）
+  crawlerSourceUrl?: string
+  // 招标公告在原网站的发布时间
+  crawlerPublishTime?: string
+  // 抓取时留存的招标公告正文快照（原网站删除后仍可查看）
+  crawlerRawContent?: string
+  // 抓取一并归档的相关附件（存入系统，不依赖原网站）
+  crawlerAttachments?: CrawlerAttachment[]
   costEstimations: CostEstimationFile[]
   createTime: string
   updateTime: string
@@ -85,19 +128,59 @@ export interface Opportunity {
 /** Element Plus 标签类型，用于状态色值映射 */
 type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 
-/** 商机来源下拉选项：1爬虫抓取 2手动录入 3合同到期生成 */
+/**
+ * 线索来源渠道下拉选项（供录入表单选择）：1客户转介绍 2招投标平台 3线下展会 4其他
+ * 注意：5线索转化为系统生成来源，不在录入表单可选项内，仅用于展示映射
+ */
 export const SOURCE_OPTIONS = [
-  { label: '爬虫抓取', value: 1 },
-  { label: '手动录入', value: 2 },
-  { label: '合同到期生成', value: 3 }
+  { label: '客户转介绍', value: 1 },
+  { label: '招投标平台', value: 2 },
+  { label: '线下展会', value: 3 },
+  { label: '其他', value: 4 }
 ]
 
-/** 商机来源枚举映射（value → 文案） */
+/** 线索来源渠道枚举映射（value → 文案）：5线索转化为线索模块转化而来的商机 */
 export const sourceMap: Record<number, string> = {
-  1: '爬虫抓取',
-  2: '手动录入',
-  3: '合同到期生成'
+  1: '客户转介绍',
+  2: '招投标平台',
+  3: '线下展会',
+  4: '其他',
+  5: '线索转化'
 }
+
+/**
+ * 线索来源渠道筛选下拉选项（含 5线索转化）
+ * 供商机列表/公海池等筛选使用；录入表单仍用 SOURCE_OPTIONS（不含线索转化，因其为系统生成来源）
+ */
+export const SOURCE_FILTER_OPTIONS = [...SOURCE_OPTIONS, { label: '线索转化', value: 5 }]
+
+/** 线索等级下拉选项：A级高价值 / B级中价值 / C级低价值，手动标记 */
+export const LEAD_LEVEL_OPTIONS = [
+  { label: 'A 级（高价值）', value: 'A' },
+  { label: 'B 级（中价值）', value: 'B' },
+  { label: 'C 级（低价值）', value: 'C' }
+]
+
+/** 线索等级标签映射（value → 色值），供列表/详情展示 */
+export const leadLevelTagMap: Record<string, { label: string; tagType: TagType }> = {
+  A: { label: 'A 级', tagType: 'danger' },
+  B: { label: 'B 级', tagType: 'warning' },
+  C: { label: 'C 级', tagType: 'info' }
+}
+
+/** 商机所属行业线选项（按客户行业线枚举映射，保持两模块口径一致） */
+export const OPPO_INDUSTRY_LINE_OPTIONS = [
+  '联通',
+  '电信',
+  '移动',
+  '铁塔',
+  '邮政',
+  '金融保险',
+  '交通运输',
+  '中小聚类',
+  '商贸流通',
+  '能源石化'
+]
 
 /** 商机阶段下拉选项（不含无效态，供列表筛选使用） */
 export const STAGE_OPTIONS = [
@@ -134,9 +217,6 @@ export const stageTagMap: Record<number, { label: string; tagType: TagType }> = 
   7: { label: '已终止', tagType: 'info' },
   8: { label: '无效', tagType: 'info' }
 }
-
-/** 项目性质枚举映射：1新建 2续约 3扩容（历史 projectType 字段，UI 标签为「项目性质」） */
-export const projectTypeMap: Record<number, string> = { 1: '新建', 2: '续约', 3: '扩容' }
 
 /** 项目类型下拉选项（多选）：1支撑型项目 2紧密型项目 */
 export const BUSINESS_TYPE_OPTIONS = [
@@ -221,11 +301,46 @@ export function mapMultiLabels(options: { label: string; value: number }[], valu
     .join('、')
 }
 
+/**
+ * 合并商机地域为展示文本（支撑型服务地点 + 紧密型项目地点）
+ * 每个地点为省市路径，拼为「省/市」，多个地点用「、」连接，无地点返回「-」
+ */
+export function formatRegionsText(opp: Partial<Opportunity>): string {
+  const service = opp?.supportFields?.serviceLocations || []
+  const project = opp?.compactFields?.projectLocations || []
+  const paths = [...service, ...project].filter((p) => Array.isArray(p) && p.length > 0)
+  if (!paths.length) return '-'
+  const seen = new Set<string>()
+  const texts: string[] = []
+  for (const path of paths) {
+    const key = path.join('/')
+    if (!seen.has(key)) {
+      seen.add(key)
+      texts.push(key)
+    }
+  }
+  return texts.join('、')
+}
+
 /** 分配状态枚举映射：1待分配 2已分配 */
 export const assignStatusMap: Record<number, { label: string; tagType: TagType }> = {
   1: { label: '待分配', tagType: 'warning' },
   2: { label: '已分配', tagType: 'success' }
 }
+
+/** 爬虫商机审核状态枚举映射：1待审核 2有效 3无效 */
+export const auditStatusMap: Record<number, { label: string; tagType: TagType }> = {
+  1: { label: '待审核', tagType: 'warning' },
+  2: { label: '有效', tagType: 'success' },
+  3: { label: '无效', tagType: 'info' }
+}
+
+/** 爬虫商机审核状态筛选下拉选项 */
+export const AUDIT_STATUS_OPTIONS = [
+  { label: '待审核', value: 1 },
+  { label: '有效', value: 2 },
+  { label: '无效', value: 3 }
+]
 
 /** 无效原因下拉选项：1重复商机 2非目标行业 3预算不符 4信息不全 5已结束 */
 export const INVALID_REASON_OPTIONS = [
@@ -264,6 +379,7 @@ export interface OpportunityListParams {
   customerName?: string
   stage?: number
   source?: number
+  leadLevel?: string
   ownerId?: number
   creatorId?: number
   auditStatus?: number
@@ -463,19 +579,11 @@ export function batchAudit(
 }
 
 /**
- * 无效商机池列表
- * GET /admin/crm/opportunity-invalid/list
- */
-export function getInvalidList(params?: OpportunityListParams) {
-  return request.get<PageData<Opportunity>>({ url: '/admin/crm/opportunity-invalid/list', params })
-}
-
-/**
- * 重新标记有效
- * POST /admin/crm/opportunity-invalid/remark-valid/:id
+ * 重新标记有效（无效商机 → 公海池）
+ * POST /admin/crm/opportunity-crawler/remark-valid/:id
  */
 export function remarkValid(id: number) {
-  return request.post({ url: `/admin/crm/opportunity-invalid/remark-valid/${id}` })
+  return request.post({ url: `/admin/crm/opportunity-crawler/remark-valid/${id}` })
 }
 
 /**
@@ -494,10 +602,10 @@ export function claimOpportunity(id: number) {
   return request.post({ url: `/admin/crm/opportunity-sea/claim/${id}` })
 }
 
-/** 按地域分配：单条地域→人员映射 */
+/** 按地域分配：一组地域→人员映射（省/市支持多选，多个地域共用同一组人员） */
 export interface RegionAssignment {
-  regionPath: string[] // 省市路径，如 ['广东省'] 或 ['广东省','广州市']，可精确到省或市
-  userIds: number[] // 该地域对应的市场人员
+  regionPaths: string[][] // 省市路径数组，每条如 ['广东省'] 或 ['广东省','广州市']，可精确到省或市
+  userIds: number[] // 这些地域共同对应的市场人员
 }
 
 /**
@@ -506,10 +614,8 @@ export interface RegionAssignment {
  */
 export interface AssignConfig {
   enabled: boolean
-  ruleType: number // 1轮流 2按地域 3负载均衡 4客户归属
-  rotationParticipants: number[] // 轮流分配：有序参与人员
+  ruleType: number // 2按地域 4客户归属
   regionAssignments: RegionAssignment[] // 按地域：地域→人员映射
-  loadBalanceParticipants: number[] // 负载均衡：参与人员
   ownershipFallback: number[] // 客户归属：无归属时的兜底人员
   remark: string
 }
@@ -557,6 +663,27 @@ export function saveAssignConfig(data: AssignConfig) {
   return request.put({ url: '/admin/crm/opportunity-assign/config', data })
 }
 
+/** 待分配商机列表查询参数 */
+export interface PendingAssignListParams {
+  name?: string
+  customerName?: string
+  creatorId?: number
+  page?: number
+  pageSize?: number
+}
+
+/**
+ * 获取待分配商机列表（分页）
+ * 待分配商机：新录入后按分配规则未匹配到负责人（无地域或地域未覆盖）、等待管理员手动分配的商机
+ * GET /admin/crm/opportunity-assign/pending
+ */
+export function getPendingAssignList(params?: PendingAssignListParams) {
+  return request.get<PageData<Opportunity>>({
+    url: '/admin/crm/opportunity-assign/pending',
+    params
+  })
+}
+
 /**
  * 手动分配商机负责人
  * POST /admin/crm/opportunity-assign/manual
@@ -569,25 +696,15 @@ export function manualAssign(id: number, ownerId: number, ownerName: string) {
 }
 
 /**
- * 获取待分配商机列表（分页）
- * 仅返回指派给当前登录人且分配状态为待分配的商机
- * GET /admin/crm/opportunity-assign/pending/list
- * 注意：currentUserId 仅为原型 mock 阶段过渡参数；真实后端须从会话/Token 解析当前用户，
- * 不得信任该客户端传参做权限过滤，否则存在越权枚举他人待分配商机的风险。
- */
-export function getPendingAssignList(params?: OpportunityListParams & { currentUserId?: number }) {
-  return request.get<PageData<Opportunity>>({
-    url: '/admin/crm/opportunity-assign/pending/list',
-    params
-  })
-}
-
-/**
- * 批量分配商机负责人（二次分配），兼容单条
+ * 批量分配待分配商机负责人
+ * 将多条待分配商机一次性指派给同一负责人
  * POST /admin/crm/opportunity-assign/batch
+ * @param ids 待分配商机 ID 数组
+ * @param ownerId 负责人 ID
+ * @param ownerName 负责人姓名
  */
 export function batchAssign(ids: number[], ownerId: number, ownerName: string) {
-  return request.post<{ count: number }>({
+  return request.post({
     url: '/admin/crm/opportunity-assign/batch',
     data: { ids, ownerId, ownerName }
   })

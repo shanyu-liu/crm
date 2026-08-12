@@ -30,6 +30,7 @@
         <ElSelect
           v-model="form.parentItemId"
           placeholder="存在映射关系时选择（可空）"
+          filterable
           clearable
           style="width: 100%"
         >

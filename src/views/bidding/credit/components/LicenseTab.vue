@@ -31,46 +31,42 @@
           @click="handleBatchDownload"
           >批量下载{{ selectedRows.length ? `(${selectedRows.length})` : '' }}</ElButton
         >
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd">新增证照</ElButton>
       </div>
     </div>
     <div class="tab-table">
-      <ElTable
-        v-loading="loading"
-        :data="list"
-        border
-        stripe
+      <!-- 证照列表：列表列走配置驱动,含多选,licenseStatus条件色/时间兜底走插槽,操作走#actions -->
+      <DynamicTable
+        menu="bidding"
+        sub-page="bidding_credit"
+        sub-module="license_list_column"
+        :data="list as unknown as Record<string, unknown>[]"
+        :data-loading="loading"
         height="100%"
+        selection
+        :selection-width="46"
+        :action-width="270"
         empty-text="暂无数据"
-        @selection-change="handleSelectionChange"
+        @selection-change="(rows) => handleSelectionChange(rows as unknown as CreditLicense[])"
       >
-        <ElTableColumn type="selection" width="46" align="center" />
-        <ElTableColumn prop="licenseName" label="证照名称" min-width="180" show-overflow-tooltip />
-        <ElTableColumn prop="licenseType" label="证照类型" width="120" />
-        <ElTableColumn prop="licenseNo" label="证照编号" min-width="150" show-overflow-tooltip />
-        <ElTableColumn prop="subjectName" label="归属主体" min-width="180" show-overflow-tooltip />
-        <ElTableColumn prop="validEnd" label="有效期至" width="120" />
-        <ElTableColumn prop="licenseStatus" label="状态" width="100" align="center">
-          <template #default="{ row }">
-            <ElTag
-              :type="statusTagMap[row.licenseStatus] || 'info'"
-              size="small"
-              disable-transitions
-              >{{ row.licenseStatus }}</ElTag
-            >
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="270" align="center" fixed="right">
-          <template #default="{ row }">
-            <ElButton link type="primary" @click="handleDetail(row as CreditLicense)">详情</ElButton>
-            <ElButton link type="primary" @click="handleEdit(row as CreditLicense)">编辑</ElButton>
-            <ElButton link type="primary" @click="openHistory((row as CreditLicense).id)"
-              >操作日志</ElButton
-            >
-            <ElButton link type="danger" @click="handleDelete(row as CreditLicense)">删除</ElButton>
-          </template>
-        </ElTableColumn>
-      </ElTable>
+        <template #col:licenseStatus="{ row }">
+          <ElTag
+            :type="statusTagMap[row.licenseStatus as string] || 'info'"
+            size="small"
+            disable-transitions
+            >{{ row.licenseStatus }}</ElTag
+          >
+        </template>
+        <template #actions="{ row }">
+          <ElButton link type="primary" @click="handleDetail(row as CreditLicense)">详情</ElButton>
+          <ElButton link type="primary" @click="handleEdit(row as CreditLicense)">编辑</ElButton>
+          <ElButton link type="primary" @click="openHistory((row as CreditLicense).id)"
+            >操作日志</ElButton
+          >
+          <ElButton link type="danger" @click="handleDelete(row as CreditLicense)">删除</ElButton>
+        </template>
+      </DynamicTable>
     </div>
     <div class="tab-pager">
       <ElPagination
@@ -84,97 +80,26 @@
       />
     </div>
 
-    <ElDialog
-      v-model="dialogVisible"
-      :title="isEditing ? '编辑证照' : '新增证照'"
-      width="720px"
-      @closed="resetForm"
-    >
-      <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
-        <ElRow :gutter="16">
-          <ElCol :span="12"
-            ><ElFormItem label="证照类型" prop="licenseType">
-              <ElSelect v-model="form.licenseType" placeholder="请选择" style="width: 100%">
-                <ElOption v-for="t in LICENSE_TYPES" :key="t" :label="t" :value="t" />
-              </ElSelect> </ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="证照名称" prop="licenseName"
-              ><ElInput v-model="form.licenseName" maxlength="100" /></ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="证照编号" prop="licenseNo"
-              ><ElInput v-model="form.licenseNo" maxlength="50" /></ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="发证机关" prop="issuer"
-              ><ElInput v-model="form.issuer" maxlength="100" /></ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="归属主体" prop="subjectId">
-              <ElSelect
-                v-model="form.subjectId"
-                placeholder="请选择"
-                style="width: 100%"
-                @change="onSubjectChange"
-              >
-                <ElOption v-for="s in subjectOptions" :key="s.id" :label="s.name" :value="s.id" />
-              </ElSelect> </ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="发证日期" prop="issueDate">
-              <ElDatePicker
-                v-model="form.issueDate"
-                type="date"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              /> </ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="有效期起始" prop="validStart">
-              <ElDatePicker
-                v-model="form.validStart"
-                type="date"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              /> </ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="有效期截止" prop="validEnd">
-              <ElDatePicker
-                v-model="form.validEnd"
-                type="date"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              /> </ElFormItem
-          ></ElCol>
-          <ElCol :span="12"
-            ><ElFormItem label="证照状态">
-              <ElSelect
-                v-model="form.licenseStatus"
-                placeholder="默认按有效期自动判定"
-                clearable
-                style="width: 100%"
-              >
-                <ElOption v-for="s in LICENSE_STATUSES" :key="s" :label="s" :value="s" />
-              </ElSelect> </ElFormItem
-          ></ElCol>
-          <ElCol :span="24"
-            ><ElFormItem label="证照扫描件" prop="licenseFile"
-              ><FileUploadField v-model="form.licenseFile" accept="PDF/图片" /></ElFormItem
-          ></ElCol>
-        </ElRow>
-      </ElForm>
+    <ElDialog v-model="dialogVisible" :title="isEditing ? '编辑证照' : '新增证照'" width="720px">
+      <!-- 配置驱动表单子组件：v-if 保证每次打开重新挂载，触发按 editData 回填/清空 -->
+      <CreditLicenseEdit
+        v-if="dialogVisible"
+        ref="editRef"
+        :edit-data="editData"
+        :subject-options="subjectOptions"
+        @success="handleSaved"
+      />
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
+        <ElButton type="primary" :loading="editRef?.submitting" @click="handleSubmit">确定</ElButton>
       </template>
     </ElDialog>
 
     <AssetDetailDrawer
       v-model="detailVisible"
       :title="detailTitle"
-      :fields="detailFields"
+      :field-location="{ menu: 'bidding', subPage: 'bidding_credit', subModule: 'credit_license_detail' }"
+      :entity="detailEntity as unknown as Record<string, unknown>"
       :attachments="detailAttachments"
     />
 
@@ -188,23 +113,19 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive } from 'vue'
-  import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Plus, Download } from '@element-plus/icons-vue'
-  import {
-    getLicenseList,
-    addLicense,
-    updateLicense,
-    deleteLicense,
-    type CreditLicense
-  } from '@/api/enterpriseCredit'
-  import FileUploadField from './FileUploadField.vue'
+  import { ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { Plus, Download, Document } from '@element-plus/icons-vue'
+  import { getLicenseList, deleteLicense, type CreditLicense } from '@/api/enterpriseCredit'
+  import { useCreditLicenseExport } from '../exportConfig'
+  import CreditLicenseEdit from './CreditLicenseEdit.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import AssetDetailDrawer from '@/components/AssetDetailDrawer/index.vue'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
   import { useCreditList } from '../useCreditList'
   import { useCreditAssets } from '../useCreditAssets'
 
-  const props = defineProps<{ subjectOptions: { id: number; name: string }[] }>()
+  defineProps<{ subjectOptions: { id: number; name: string }[] }>()
 
   // 操作日志抽屉
   const historyVisible = ref(false)
@@ -215,11 +136,8 @@
     historyVisible.value = true
   }
 
-  // 证照类型（对应数据字典 license_type，原型阶段用固定枚举）
+  // 证照类型（对应数据字典 license_type，原型阶段用固定枚举）：供筛选下拉
   const LICENSE_TYPES = ['营业执照', '企业资质证书', '分支机构证照', '安全生产许可证', '其他']
-  // 证照状态：默认按有效期自动判定（有效/即将到期/已过期），仅支持人工标注「已注销」
-  // 其余状态由系统按有效期计算，故不作为可选项，避免手选后被自动判定静默覆盖
-  const LICENSE_STATUSES = ['已注销']
   const statusTagMap: Record<string, 'success' | 'warning' | 'danger' | 'info'> = {
     有效: 'success',
     即将到期: 'warning',
@@ -229,7 +147,7 @@
 
   const filterSubjectId = ref<number | undefined>(undefined)
   const filterType = ref('')
-  const { loading, list, pagination, submitLoading, fetchList } = useCreditList<CreditLicense>(
+  const { loading, list, pagination, fetchList } = useCreditList<CreditLicense>(
     (p) =>
       getLicenseList({
         subjectId: filterSubjectId.value,
@@ -242,6 +160,12 @@
     fetchList()
   }
 
+  // 导出：配置驱动主体列(跟随 credit_license 编排增删)，按当前筛选拉全量
+  const { exporting, handleExport, loadExportColumns } = useCreditLicenseExport(() => ({
+    subjectId: filterSubjectId.value,
+    licenseType: filterType.value
+  }))
+
   // 多选批量下载 + 查看详情
   const {
     selectedRows,
@@ -249,73 +173,39 @@
     handleBatchDownload,
     detailVisible,
     detailTitle,
-    detailFields,
     detailAttachments,
     openDetail
   } = useCreditAssets<CreditLicense>((row) => [row.licenseFile])
 
+  // 配置驱动详情：字段区由「证照详情字段」编排位置驱动，此处只提供数据源实体
+  const detailEntity = ref<CreditLicense | null>(null)
+
   function handleDetail(row: CreditLicense) {
+    detailEntity.value = row
+    // openDetail 复用抽屉标题/附件状态与显隐；字段改由配置驱动，fields 传空占位
     openDetail({
       title: `证照详情 - ${row.licenseName}`,
-      fields: [
-        { label: '证照名称', value: row.licenseName, span: 2 },
-        { label: '证照类型', value: row.licenseType },
-        { label: '证照编号', value: row.licenseNo },
-        { label: '发证机关', value: row.issuer, span: 2 },
-        { label: '归属主体', value: row.subjectName, span: 2 },
-        { label: '发证日期', value: row.issueDate },
-        { label: '有效期起始', value: row.validStart },
-        { label: '有效期截止', value: row.validEnd },
-        { label: '状态', value: row.licenseStatus },
-        { label: '上传人', value: row.uploader },
-        { label: '上传时间', value: row.createTime },
-        { label: '最后更新人', value: row.updater },
-        { label: '最后更新时间', value: row.updateTime }
-      ],
+      fields: [],
       attachments: [{ label: '证照扫描件', fileName: row.licenseFile }]
     })
   }
 
+  // 弹窗：编辑数据 + 子组件引用（配置驱动，表单状态由 CreditLicenseEdit 内部维护）
   const dialogVisible = ref(false)
   const isEditing = ref(false)
-  const formRef = ref<FormInstance>()
-  const initialForm = (): Partial<CreditLicense> => ({
-    id: undefined,
-    licenseType: '',
-    licenseName: '',
-    licenseNo: '',
-    issuer: '',
-    issueDate: '',
-    validStart: '',
-    validEnd: '',
-    subjectId: undefined,
-    subjectName: '',
-    licenseStatus: '',
-    licenseFile: ''
-  })
-  const form = reactive<Partial<CreditLicense>>(initialForm())
-  const rules: FormRules = {
-    licenseType: [{ required: true, message: '请选择证照类型', trigger: 'change' }],
-    licenseName: [{ required: true, message: '请输入证照名称', trigger: 'blur' }],
-    licenseNo: [{ required: true, message: '请输入证照编号', trigger: 'blur' }],
-    issuer: [{ required: true, message: '请输入发证机关', trigger: 'blur' }],
-    subjectId: [{ required: true, message: '请选择归属主体', trigger: 'change' }],
-    issueDate: [{ required: true, message: '请选择发证日期', trigger: 'change' }],
-    validStart: [{ required: true, message: '请选择有效期起始', trigger: 'change' }],
-    validEnd: [{ required: true, message: '请选择有效期截止', trigger: 'change' }],
-    licenseFile: [{ required: true, message: '请上传证照扫描件', trigger: 'change' }]
-  }
+  const editData = ref<CreditLicense | null>(null)
+  const editRef = ref<InstanceType<typeof CreditLicenseEdit>>()
 
-  function onSubjectChange(id: number) {
-    form.subjectName = props.subjectOptions.find((s) => s.id === id)?.name || ''
-  }
+  /** 新增：清空编辑数据后打开弹窗 */
   function handleAdd() {
     isEditing.value = false
+    editData.value = null
     dialogVisible.value = true
   }
+  /** 编辑：带入行数据后打开弹窗 */
   function handleEdit(row: CreditLicense) {
     isEditing.value = true
-    Object.assign(form, row)
+    editData.value = row
     dialogVisible.value = true
   }
   async function handleDelete(row: CreditLicense) {
@@ -330,31 +220,19 @@
       if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '删除失败')
     }
   }
-  async function handleSubmit() {
-    try {
-      await formRef.value?.validate()
-      submitLoading.value = true
-      if (isEditing.value && form.id) {
-        await updateLicense({ ...form, id: form.id })
-        ElMessage.success('保存成功')
-      } else {
-        await addLicense({ ...form })
-        ElMessage.success('新增成功')
-      }
-      dialogVisible.value = false
-      fetchList()
-    } catch (e: any) {
-      if (e !== false && e?.message) ElMessage.error(e.message)
-    } finally {
-      submitLoading.value = false
-    }
+  /** 触发子组件提交 */
+  function handleSubmit() {
+    editRef.value?.submit()
   }
-  function resetForm() {
-    formRef.value?.resetFields()
-    Object.assign(form, initialForm())
+  /** 子组件保存成功：关闭弹窗并刷新列表 */
+  function handleSaved() {
+    dialogVisible.value = false
+    fetchList()
   }
 
   fetchList()
+  // 拉取配置驱动的导出主体列(跟随 credit_license 编排)
+  loadExportColumns()
 </script>
 
 <style lang="scss" scoped>

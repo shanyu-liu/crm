@@ -19,10 +19,81 @@
       <ElFormItem label="字典名称" prop="dictName">
         <ElInput v-model="form.dictName" placeholder="请输入字典名称" maxlength="50" />
       </ElFormItem>
-      <ElFormItem label="所属模块" prop="module">
-        <ElSelect v-model="form.module" placeholder="请选择所属模块" clearable style="width: 100%">
-          <ElOption v-for="m in moduleOptions" :key="m.value" :label="m.label" :value="m.value" />
+      <ElFormItem label="字段类型" prop="fieldType">
+        <ElSelect
+          v-model="form.fieldType"
+          placeholder="请选择字段类型"
+          filterable
+          :disabled="isEditing"
+          style="width: 100%"
+          @change="handleFieldTypeChange"
+        >
+          <ElOption
+            v-for="t in FIELD_TYPE_OPTIONS"
+            :key="t.value"
+            :label="t.label"
+            :value="t.value"
+          />
         </ElSelect>
+        <div class="field-type-tip">
+          {{ isEditing ? '字段类型创建后不可修改' : '仅「下拉」类型需维护字典项作为选项' }}
+        </div>
+      </ElFormItem>
+
+      <!-- 附件上传：配置允许的文件格式（不选表示不限） -->
+      <ElFormItem v-if="form.fieldType === 'file'" label="允许文件格式" prop="fileFormats">
+        <ElSelect
+          v-model="form.fileFormats"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          placeholder="不选则不限文件格式"
+          style="width: 100%"
+        >
+          <ElOption
+            v-for="f in FILE_FORMAT_OPTIONS"
+            :key="f.value"
+            :label="`${f.label}（${f.exts}）`"
+            :value="f.value"
+          />
+        </ElSelect>
+      </ElFormItem>
+
+      <!-- 是否可搜索：仅下拉类型有效，控制业务表单下拉框是否支持关键词检索 -->
+      <ElFormItem v-if="form.fieldType === 'select'" label="是否可搜索" prop="searchable">
+        <ElRadioGroup v-model="form.searchable">
+          <ElRadio :value="1">可搜索</ElRadio>
+          <ElRadio :value="0">仅下拉</ElRadio>
+        </ElRadioGroup>
+        <div class="field-type-tip">开启后业务表单中可输入关键词过滤选项，关闭则只能下拉选择</div>
+      </ElFormItem>
+
+      <!-- 字段类型预览：实时展示该类型在业务表单中的录入样式 -->
+      <ElFormItem label="样式预览">
+        <FieldTypePreview
+          :field-type="form.fieldType"
+          :file-formats="form.fileFormats"
+          :searchable="form.searchable"
+        />
+      </ElFormItem>
+
+      <ElFormItem label="所属位置" prop="path">
+        <ElCascader
+          v-model="form.path"
+          :options="cascaderOptions"
+          :props="cascaderProps"
+          placeholder="请选择 菜单 / 子页面 / 子模块"
+          filterable
+          style="width: 100%"
+        />
+      </ElFormItem>
+      <!-- 是否必填：该字段在所属位置录入时是否为必填项 -->
+      <ElFormItem label="是否必填" prop="required">
+        <ElRadioGroup v-model="form.required">
+          <ElRadio :value="1">必填</ElRadio>
+          <ElRadio :value="0">非必填</ElRadio>
+        </ElRadioGroup>
       </ElFormItem>
       <ElFormItem label="状态" prop="status">
         <ElRadioGroup v-model="form.status">
@@ -49,14 +120,23 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, watch } from 'vue'
-  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import { ref, reactive, computed, watch } from 'vue'
+  import {
+    ElMessage,
+    type FormInstance,
+    type FormRules,
+    type CascaderOption
+  } from 'element-plus'
   import {
     addDictDefinition,
     updateDictDefinition,
-    getDictModuleOptions,
-    type DictDefinition
+    getPlacementCatalog,
+    FIELD_TYPE_OPTIONS,
+    FILE_FORMAT_OPTIONS,
+    type DictDefinition,
+    type PlacementNode
   } from '@/api/dictionary'
+  import FieldTypePreview from './FieldTypePreview.vue'
 
   const props = defineProps<{
     open: boolean
@@ -72,13 +152,27 @@
   const formRef = ref<FormInstance>()
   const submitLoading = ref(false)
   const isEditing = ref(false)
-  const moduleOptions = ref<{ label: string; value: string }[]>([])
+  // 所属位置目录（菜单→子页面→子模块），与字段位置配置复用同一套
+  const catalog = ref<PlacementNode[]>([])
+
+  const cascaderProps = { value: 'value', label: 'label', children: 'children' } as const
+  // PlacementNode 结构与 CascaderOption 一致，断言以满足级联组件类型
+  const cascaderOptions = computed(() => catalog.value as unknown as CascaderOption[])
 
   const initialForm = () => ({
     id: undefined as number | undefined,
     dictCode: '',
     dictName: '',
-    module: '',
+    // 级联选中路径 [menu, subPage, subModule]
+    path: [] as string[],
+    // 字段类型默认下拉，创建后不可改
+    fieldType: 'select' as DictDefinition['fieldType'],
+    // 附件上传允许的文件格式，仅 file 类型有效
+    fileFormats: [] as string[],
+    // 下拉是否可搜索，仅 select 类型有效，默认仅下拉
+    searchable: 0,
+    // 该字段在所属位置是否必填，默认非必填
+    required: 0,
     status: 1,
     remark: ''
   })
@@ -93,17 +187,44 @@
       { required: true, message: '请输入字典名称', trigger: 'blur' },
       { min: 2, max: 50, message: '字典名称长度为2-50个字符', trigger: 'blur' }
     ],
+    fieldType: [{ required: true, message: '请选择字段类型', trigger: 'change' }],
+    path: [
+      {
+        required: true,
+        validator: (_r, value, cb) =>
+          Array.isArray(value) && value.length === 3
+            ? cb()
+            : cb(new Error('请选择完整的 菜单/子页面/子模块')),
+        trigger: 'change'
+      }
+    ],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }]
   }
 
-  /** 加载所属模块下拉 */
-  async function loadModuleOptions() {
-    if (moduleOptions.value.length) return
+  /** 加载所属位置目录（仅首次） */
+  async function loadCatalog() {
+    if (catalog.value.length) return
     try {
-      const { data } = await getDictModuleOptions()
-      moduleOptions.value = data || []
+      const { data } = await getPlacementCatalog()
+      catalog.value = data || []
     } catch {
-      moduleOptions.value = []
+      catalog.value = []
+    }
+  }
+
+  /** 根据级联路径解析各级显示名（与字段位置配置一致） */
+  function resolveNames(path: string[]) {
+    const [menu, subPage, subModule] = path
+    const menuNode = catalog.value.find((n) => n.value === menu)
+    const subPageNode = menuNode?.children?.find((n) => n.value === subPage)
+    const subModuleNode = subPageNode?.children?.find((n) => n.value === subModule)
+    return {
+      menu,
+      menuName: menuNode?.label || '',
+      subPage,
+      subPageName: subPageNode?.label || '',
+      subModule,
+      subModuleName: subModuleNode?.label || ''
     }
   }
 
@@ -112,14 +233,18 @@
     () => props.open,
     (val) => {
       if (!val) return
-      loadModuleOptions()
+      loadCatalog()
       isEditing.value = !!props.editData
       if (props.editData) {
         Object.assign(form, {
           id: props.editData.id,
           dictCode: props.editData.dictCode,
           dictName: props.editData.dictName,
-          module: props.editData.module,
+          path: [props.editData.menu, props.editData.subPage, props.editData.subModule],
+          fieldType: props.editData.fieldType,
+          fileFormats: [...(props.editData.fileFormats || [])],
+          searchable: props.editData.searchable ?? 0,
+          required: props.editData.required ?? 0,
           status: props.editData.status,
           remark: props.editData.remark
         })
@@ -131,15 +256,24 @@
     if (!val) emit('update:open', false)
   }
 
+  /** 字段类型切换：切到非附件类型时清空文件格式，切到非下拉类型时重置可搜索 */
+  function handleFieldTypeChange(val: DictDefinition['fieldType']) {
+    if (val !== 'file') form.fileFormats = []
+    if (val !== 'select') form.searchable = 0
+  }
+
   async function handleSubmit() {
     try {
       await formRef.value?.validate()
       submitLoading.value = true
+      // 级联路径解析为所属位置六字段后再提交，path 本身不入库
+      const { path, ...rest } = form
+      const payload = { ...rest, ...resolveNames(path) }
       if (isEditing.value && form.id) {
-        await updateDictDefinition({ ...form, id: form.id })
+        await updateDictDefinition({ ...payload, id: form.id })
         ElMessage.success('字典分类已保存')
       } else {
-        await addDictDefinition({ ...form })
+        await addDictDefinition(payload)
         ElMessage.success('字典分类已保存')
       }
       emit('update:open', false)
@@ -156,3 +290,13 @@
     Object.assign(form, initialForm())
   }
 </script>
+
+<style lang="scss" scoped>
+  // 字段类型下方的辅助说明文字
+  .field-type-tip {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-text-color-secondary);
+  }
+</style>

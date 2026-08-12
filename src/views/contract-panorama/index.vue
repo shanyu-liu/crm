@@ -30,8 +30,20 @@
 
         <div v-if="currentContract" class="contract-meta">
           <div class="meta-item">
+            <span class="meta-label">合同ID</span>
+            <strong class="meta-value">{{ currentContract.id }}</strong>
+          </div>
+          <div class="meta-item">
             <span class="meta-label">合同编号</span>
             <strong class="meta-value">{{ currentContract.code }}</strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">创建时间</span>
+            <strong class="meta-value">{{ currentContract.createTime || '-' }}</strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">更新时间</span>
+            <strong class="meta-value">{{ currentContract.updateTime || '-' }}</strong>
           </div>
           <div class="meta-item">
             <span class="meta-label">客户名称</span>
@@ -208,61 +220,53 @@
             <!-- 关联合同清单 -->
             <div class="overview-section">
               <div class="section-title">关联合同清单</div>
-              <ElTable
-                :data="relatedContracts"
-                border
-                stripe
+              <!-- 配置驱动：列由「合同全景/关联合同清单列」编排；金额两位小数无千分位、状态tag走插槽 -->
+              <DynamicTable
+                menu="contract"
+                sub-page="contract_panorama"
+                sub-module="related_contract_column"
+                :data="relatedContracts as unknown as Record<string, unknown>[]"
                 size="small"
                 empty-text="暂无关联合同"
               >
-                <ElTableColumn prop="code" label="合同编号" width="130" />
-                <ElTableColumn prop="name" label="合同名称" min-width="220" show-overflow-tooltip />
-                <ElTableColumn prop="contractRelation" label="关联关系" width="100" />
-                <ElTableColumn prop="amount" label="合同金额(万元)" width="120" align="right">
-                  <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
-                </ElTableColumn>
-                <ElTableColumn prop="status" label="状态" width="90">
-                  <template #default="{ row }">
-                    <ElTag
-                      size="small"
-                      :type="statusTagMap[row.status] || 'info'"
-                      disable-transitions
-                    >
-                      {{ row.status }}
-                    </ElTag>
-                  </template>
-                </ElTableColumn>
-              </ElTable>
+                <!-- 合同金额：两位小数、无千分位（沿用原 formatAmount） -->
+                <template #col:amount="{ row }">{{ formatAmount(row.amount) }}</template>
+                <!-- 状态：合同状态映射标签色 -->
+                <template #col:status="{ row }">
+                  <ElTag size="small" :type="statusTagMap[row.status] || 'info'" disable-transitions>
+                    {{ row.status }}
+                  </ElTag>
+                </template>
+              </DynamicTable>
             </div>
 
             <!-- 开票明细 -->
             <div class="overview-section">
               <div class="section-title">开票明细</div>
-              <ElTable :data="invoices" border stripe size="small" empty-text="暂无开票记录">
-                <ElTableColumn prop="invoiceNo" label="发票号码" min-width="150">
-                  <template #default="{ row }">{{ row.invoiceNo || '—' }}</template>
-                </ElTableColumn>
-                <ElTableColumn prop="amount" label="开票金额(万元)" width="120" align="right">
-                  <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
-                </ElTableColumn>
-                <ElTableColumn prop="invoiceDate" label="开票日期" width="120">
-                  <template #default="{ row }">{{ row.invoiceDate || '—' }}</template>
-                </ElTableColumn>
-                <ElTableColumn prop="taxRate" label="税率" width="80" align="right">
-                  <template #default="{ row }">{{ (row.taxRate * 100).toFixed(0) }}%</template>
-                </ElTableColumn>
-                <ElTableColumn prop="status" label="状态" width="90">
-                  <template #default="{ row }">
-                    <ElTag
-                      size="small"
-                      :type="invoiceTagMap[row.status] || 'info'"
-                      disable-transitions
-                    >
-                      {{ row.status }}
-                    </ElTag>
-                  </template>
-                </ElTableColumn>
-              </ElTable>
+              <!-- 配置驱动：列由「合同全景/开票明细列」编排；发票号空值全角—、金额、日期、税率、状态均走插槽 -->
+              <DynamicTable
+                menu="contract"
+                sub-page="contract_panorama"
+                sub-module="invoice_column"
+                :data="invoices as unknown as Record<string, unknown>[]"
+                size="small"
+                empty-text="暂无开票记录"
+              >
+                <!-- 发票号码：空值显示全角破折号 -->
+                <template #col:invoiceNo="{ row }">{{ row.invoiceNo || '—' }}</template>
+                <!-- 开票金额：两位小数、无千分位 -->
+                <template #col:amount="{ row }">{{ formatAmount(row.amount) }}</template>
+                <!-- 开票日期：空值显示全角破折号 -->
+                <template #col:invoiceDate="{ row }">{{ row.invoiceDate || '—' }}</template>
+                <!-- 税率：小数转百分比整数 -->
+                <template #col:taxRate="{ row }">{{ (row.taxRate * 100).toFixed(0) }}%</template>
+                <!-- 状态：发票状态映射标签色 -->
+                <template #col:status="{ row }">
+                  <ElTag size="small" :type="invoiceTagMap[row.status] || 'info'" disable-transitions>
+                    {{ row.status }}
+                  </ElTag>
+                </template>
+              </DynamicTable>
             </div>
           </div>
         </template>
@@ -284,6 +288,7 @@
     type PanoramaRelatedContract,
     type PanoramaStats
   } from '@/api/contract'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'ContractPanorama' })
 

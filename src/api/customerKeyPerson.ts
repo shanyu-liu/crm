@@ -160,6 +160,15 @@ export const KEY_PERSON_STATUS_OPTIONS = [
   { label: '停用', value: 0 }
 ]
 
+/** 状态值 → 中文映射（由状态选项派生，供列表/导出统一取用，避免各处硬编码） */
+export const keyPersonStatusMap: Record<number, string> = KEY_PERSON_STATUS_OPTIONS.reduce(
+  (acc, cur) => {
+    acc[cur.value] = cur.label
+    return acc
+  },
+  {} as Record<number, string>
+)
+
 /** 对我方态度标签样式映射 */
 export const attitudeTagMap: Record<string, 'success' | 'danger'> = {
   支持: 'success',

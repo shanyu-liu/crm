@@ -24,47 +24,33 @@
         </div>
       </div>
 
-      <!-- 交付项目明细 -->
-      <ElTable
-        :data="list"
-        border
-        stripe
+      <!-- 交付项目明细：列表列走配置驱动，合同名/状态色/起止时间/进度走插槽逃生舱 -->
+      <DynamicTable
+        menu="customer"
+        sub-page="customer_detail"
+        sub-module="delivery_project_column"
+        :data="list as unknown as Record<string, unknown>[]"
         size="small"
         empty-text="暂无关联交付项目"
-        style="width: 100%"
       >
-        <ElTableColumn prop="name" label="项目名称" min-width="200" show-overflow-tooltip />
-        <ElTableColumn prop="contractName" label="所属合同" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.contractName }}</span>
-            <span class="contract-code">（{{ row.contractCode }}）</span>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn prop="deliveryCategory" label="交付类别" width="120" align="center" />
-        <ElTableColumn prop="amount" label="合同金额(万元)" width="120" align="right">
-          <template #default="{ row }">{{ row.amount?.toLocaleString() ?? '-' }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="managerName" label="交付负责人" width="100" />
-        <ElTableColumn prop="status" label="项目状态" width="90" align="center">
-          <template #default="{ row }">
-            <ElTag
-              :type="projectStatusTagMap[row.status] || 'info'"
-              size="small"
-              disable-transitions
-            >
-              {{ row.status }}
-            </ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="起止时间" width="180" align="center">
-          <template #default="{ row }">{{ row.startDate }} ~ {{ row.endDate }}</template>
-        </ElTableColumn>
-        <ElTableColumn prop="progress" label="进度" width="140">
-          <template #default="{ row }">
-            <ElProgress :percentage="row.progress" :stroke-width="6" />
-          </template>
-        </ElTableColumn>
-      </ElTable>
+        <template #col:contractName="{ row }">
+          <span>{{ row.contractName }}</span>
+          <span class="contract-code">（{{ row.contractCode }}）</span>
+        </template>
+        <template #col:status="{ row }">
+          <ElTag
+            :type="projectStatusTagMap[row.status] || 'info'"
+            size="small"
+            disable-transitions
+          >
+            {{ row.status }}
+          </ElTag>
+        </template>
+        <template #col:dateRange="{ row }">{{ row.startDate }} ~ {{ row.endDate }}</template>
+        <template #col:progress="{ row }">
+          <ElProgress :percentage="row.progress" :stroke-width="6" />
+        </template>
+      </DynamicTable>
     </div>
     <template #footer>
       <ElButton @click="visible = false">关闭</ElButton>
@@ -81,6 +67,7 @@
     type DeliveryProject,
     type DeliveryProjectSummary
   } from '@/api/customerKeyPerson'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'DeliveryProjectDialog' })
 

@@ -141,29 +141,20 @@
       <!-- 章节结构子表 -->
       <div class="sub-header">
         <span>章节结构</span>
-        <ElButton type="primary" link :icon="Plus" @click="addSection">添加章节</ElButton>
+        <ElButton type="primary" size="small" :icon="Plus" @click="openSectionDialog(null)"
+          >添加章节</ElButton
+        >
       </div>
       <ElTable :data="form.sections" size="small" border empty-text="暂无章节，点击上方添加">
         <ElTableColumn label="序号" type="index" width="60" align="center" />
-        <ElTableColumn label="章节名称">
-          <template #default="{ row }">
-            <ElInput v-model="row.name" placeholder="章节名称" />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="负责人" width="140">
-          <template #default="{ row }">
-            <ElInput v-model="row.owner" placeholder="负责人" />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="状态" width="130">
-          <template #default="{ row }">
-            <ElSelect v-model="row.status" placeholder="状态" style="width: 100%">
-              <ElOption v-for="s in SECTION_STATUS" :key="s" :label="s" :value="s" />
-            </ElSelect>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn label="操作" width="70" align="center">
-          <template #default="{ $index }">
+        <ElTableColumn prop="name" label="章节名称" show-overflow-tooltip />
+        <ElTableColumn prop="owner" label="负责人" width="140" />
+        <ElTableColumn prop="status" label="状态" width="130" />
+        <ElTableColumn label="操作" width="110" align="center">
+          <template #default="{ row, $index }">
+            <ElButton link type="primary" @click="openSectionDialog(row as BidDocSection, $index)"
+              >编辑</ElButton
+            >
             <ElButton link type="danger" @click="removeSection($index)">删除</ElButton>
           </template>
         </ElTableColumn>
@@ -177,6 +168,9 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">保存</ElButton>
     </template>
+
+    <!-- 章节二级弹窗 -->
+    <SectionSubDialog v-model="sectionDialogVisible" :section="editingSection" @save="saveSection" />
   </ElDialog>
 </template>
 
@@ -194,6 +188,7 @@
   } from '@/api/bidDocument'
   import { getBiddingList, type Bidding } from '@/api/bidding'
   import BidDocAttachmentField from './BidDocAttachmentField.vue'
+  import SectionSubDialog from './SectionSubDialog.vue'
 
   defineOptions({ name: 'BidDocMakingForm' })
 
@@ -207,7 +202,6 @@
 
   const MAKING_STATUS = ['待制作', '制作中', '待审核', '已完成']
   const CHECK_STATUS = ['未校验', '通过', '不通过']
-  const SECTION_STATUS = ['未开始', '编写中', '已完成']
 
   const visible = ref(false)
   const submitting = ref(false)
@@ -247,8 +241,23 @@
     makingStatus: [{ required: true, message: '请选择制作状态', trigger: 'change' }]
   }
 
-  function addSection() {
-    form.sections.push({ name: '', owner: '', status: '未开始' })
+  // 章节子表：二级弹窗新增/编辑
+  const sectionDialogVisible = ref(false)
+  const editingSection = ref<BidDocSection | null>(null)
+  const editingSectionIndex = ref(-1)
+  /** 打开章节弹窗：row 为空表示新增，否则编辑对应行 */
+  function openSectionDialog(row: BidDocSection | null, index = -1) {
+    editingSection.value = row ? { ...row } : null
+    editingSectionIndex.value = index
+    sectionDialogVisible.value = true
+  }
+  /** 二级弹窗保存回调：按索引替换或追加到章节子表 */
+  function saveSection(data: BidDocSection) {
+    if (editingSectionIndex.value >= 0) {
+      form.sections.splice(editingSectionIndex.value, 1, data)
+    } else {
+      form.sections.push(data)
+    }
   }
   function removeSection(index: number) {
     form.sections.splice(index, 1)

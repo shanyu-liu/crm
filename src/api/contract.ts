@@ -36,6 +36,20 @@ export interface Contract {
   deliveryCategory?: string
   /** 交付信息（字段随交付业务类别不同，详见交付信息 schema） */
   deliveryInfo?: Record<string, unknown>
+  /** 合同预计签订时间（YYYY-MM-DD），无合同报备起拟时填写，用于后续到期提醒补齐正式合同 */
+  expectedSignDate?: string
+  /** 我方签订主体 ID（关联合同主体配置，收入合同签订时选择） */
+  signSubjectId?: number | null
+  /** 我方签订主体名称（冗余存储，便于列表/详情直接展示） */
+  signSubjectName?: string
+  /** 起拟方式：existing 有合同起拟 | blank 无合同报备 | batch 批量导入，用于区分合同来源 */
+  draftMode?: 'existing' | 'blank' | 'batch'
+  /** 签订状态：已签订 | 未签订。无合同报备起拟初始为未签订，补签正式合同后置为已签订；有合同起拟/批量导入恒为已签订 */
+  signStatus?: string
+  /** 是否已生成到期跟进线索（幂等标记，防止重复生成） */
+  clueGenerated?: boolean
+  /** 已生成的跟进线索 ID（clueGenerated 为 true 时有值） */
+  generatedClueId?: number | null
   createTime: string
   updateTime: string
 }
@@ -131,6 +145,10 @@ export function getContractList(params?: {
   contractType?: number
   status?: string
   archiveStatus?: string
+  /** 起拟方式筛选：existing 有合同起拟 | blank 无合同报备 | batch 批量导入 */
+  draftMode?: string
+  /** 签订状态筛选：已签订 | 未签订 */
+  signStatus?: string
   page?: number
   pageSize?: number
 }) {
@@ -167,6 +185,15 @@ export function updateContract(data: Partial<Contract> & { id: number }) {
  */
 export function deleteContract(id: number) {
   return request.del({ url: `/admin/crm/contract/delete/${id}` })
+}
+
+/**
+ * 登记正式合同签订（无合同报备起拟合同补齐正式合同）
+ * 将 signStatus 置为「已签订」并回填签订日期
+ * POST /admin/crm/contract/register-sign/:id
+ */
+export function registerContractSign(id: number, data: { signDate: string }) {
+  return request.post({ url: `/admin/crm/contract/register-sign/${id}`, data })
 }
 
 /**

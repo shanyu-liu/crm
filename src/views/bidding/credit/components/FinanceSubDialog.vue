@@ -1,4 +1,6 @@
-<!-- 财务信息二级弹窗：编辑单条年度财务指标，资产负债率/流动比率自动计算，确定后回传父级子表 -->
+<!-- 财务信息二级弹窗：编辑单条年度财务指标，字段由「页面字段编排」配置驱动
+     （bidding/bidding_credit/credit_basic_finance_form）。审计报告/完税证明走文件上传插槽；
+     资产负债率/流动比率为派生只读值，不入编排，随录入实时反算。确定后回传父级子表。 -->
 <template>
   <ElDialog
     :model-value="modelValue"
@@ -8,107 +10,33 @@
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @closed="handleClosed"
   >
-    <ElForm ref="formRef" :model="form" :rules="rules" label-width="130px">
-      <ElRow :gutter="16">
-        <ElCol :span="12"
-          ><ElFormItem label="年度" prop="year"
-            ><ElInput v-model="form.year" placeholder="如 2024" maxlength="4" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="资产总额"
-            ><ElInputNumber
-              v-model="form.totalAssets"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="流动资产"
-            ><ElInputNumber
-              v-model="form.currentAssets"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="非流动资产"
-            ><ElInputNumber
-              v-model="form.nonCurrentAssets"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="负债总额"
-            ><ElInputNumber
-              v-model="form.totalLiabilities"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="流动负债"
-            ><ElInputNumber
-              v-model="form.currentLiabilities"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="非流动负债"
-            ><ElInputNumber
-              v-model="form.nonCurrentLiabilities"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="营业收入"
-            ><ElInputNumber
-              v-model="form.revenue"
-              :min="0"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="利润总额"
-            ><ElInputNumber
-              v-model="form.totalProfit"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="净利润"
-            ><ElInputNumber
-              v-model="form.netProfit"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="经营现金流净额"
-            ><ElInputNumber
-              v-model="form.operatingCashFlow"
-              :controls="false"
-              style="width: 100%" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="资产负债率"
-            ><ElInput :model-value="debtRatio(form)" disabled /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="流动比率"
-            ><ElInput :model-value="currentRatio(form)" disabled /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="近三年审计报告"
-            ><FileUploadField v-model="form.auditReportFile" accept="PDF" /></ElFormItem
-        ></ElCol>
-        <ElCol :span="12"
-          ><ElFormItem label="完税证明"
-            ><FileUploadField v-model="form.taxCertFile" accept="PDF/图片" /></ElFormItem
-        ></ElCol>
-      </ElRow>
-    </ElForm>
+    <DynamicFormRuntime
+      ref="runtimeRef"
+      menu="bidding"
+      sub-page="bidding_credit"
+      sub-module="credit_basic_finance_form"
+      label-width="130px"
+      @loaded="onLoaded"
+      @field-change="onFieldChange"
+    >
+      <!-- 近三年审计报告：PDF -->
+      <template #field:auditReportFile="{ value, set }">
+        <FileUploadField :model-value="value as string" accept="PDF" @update:model-value="set" />
+      </template>
+      <!-- 完税证明：PDF/图片 -->
+      <template #field:taxCertFile="{ value, set }">
+        <FileUploadField
+          :model-value="value as string"
+          accept="PDF/图片"
+          @update:model-value="set"
+        />
+      </template>
+    </DynamicFormRuntime>
+    <!-- 派生只读指标：随录入实时反算，不参与字段编排 -->
+    <ElDescriptions :column="2" border size="small" class="ratio-info">
+      <ElDescriptionsItem label="资产负债率">{{ debtRatio }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="流动比率">{{ currentRatio }}</ElDescriptionsItem>
+    </ElDescriptions>
     <template #footer>
       <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
       <ElButton type="primary" @click="handleConfirm">确定</ElButton>
@@ -117,8 +45,8 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, watch } from 'vue'
-  import { type FormInstance, type FormRules } from 'element-plus'
+  import { ref, reactive, computed, watch } from 'vue'
+  import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import FileUploadField from './FileUploadField.vue'
   import type { CreditFinance } from '@/api/enterpriseCredit'
 
@@ -128,10 +56,9 @@
     save: [data: CreditFinance]
   }>()
 
-  const formRef = ref<FormInstance>()
+  const runtimeRef = ref<InstanceType<typeof DynamicFormRuntime>>()
   const isEditing = ref(false)
-  const initialForm = (): Partial<CreditFinance> => ({
-    id: undefined,
+  const initialModel = (): Partial<CreditFinance> => ({
     year: '',
     totalAssets: undefined,
     currentAssets: undefined,
@@ -146,9 +73,15 @@
     auditReportFile: '',
     taxCertFile: ''
   })
-  const form = reactive<Partial<CreditFinance>>(initialForm())
-  const rules: FormRules = {
-    year: [{ required: true, message: '请输入年度', trigger: 'blur' }]
+
+  // 本地副本仅供派生指标实时计算，随 @field-change 同步；提交仍以 getModel() 为准
+  const liveModel = reactive<Record<string, unknown>>({ ...initialModel() })
+  // 首次打开时 ElDialog 内容懒渲染，运行时组件尚未挂载，需等 @loaded 后再回填
+  let pendingModel: Partial<CreditFinance> | null = null
+
+  function applyModel(model: Partial<CreditFinance>) {
+    runtimeRef.value?.setModel({ ...model } as Record<string, unknown>)
+    Object.assign(liveModel, initialModel(), model)
   }
 
   // 打开时载入待编辑数据；finance 为空表示新增
@@ -156,35 +89,59 @@
     () => props.modelValue,
     (open) => {
       if (!open) return
-      if (props.finance) {
-        isEditing.value = true
-        Object.assign(form, initialForm(), props.finance)
-      } else {
-        isEditing.value = false
-        Object.assign(form, initialForm())
-      }
+      isEditing.value = !!props.finance
+      const model = props.finance ? { ...initialModel(), ...props.finance } : initialModel()
+      if (runtimeRef.value) applyModel(model)
+      else pendingModel = model
     }
   )
 
-  /** 资产负债率 = 负债总额 ÷ 资产总额 × 100%（资产总额为0或未填时无法计算） */
-  function debtRatio(row: Partial<CreditFinance>) {
-    if (row.totalAssets == null || row.totalLiabilities == null || row.totalAssets === 0) return '-'
-    return `${((row.totalLiabilities / row.totalAssets) * 100).toFixed(2)}%`
-  }
-  /** 流动比率 = 流动资产 ÷ 流动负债（流动负债为0或未填时无法计算） */
-  function currentRatio(row: Partial<CreditFinance>) {
-    if (row.currentAssets == null || row.currentLiabilities == null || row.currentLiabilities === 0)
-      return '-'
-    return (row.currentAssets / row.currentLiabilities).toFixed(2)
+  function onLoaded() {
+    if (pendingModel) {
+      applyModel(pendingModel)
+      pendingModel = null
+    }
   }
 
+  function onFieldChange(dictCode: string, value: unknown) {
+    liveModel[dictCode] = value
+  }
+
+  const toNum = (v: unknown) => (typeof v === 'number' ? v : NaN)
+  /** 资产负债率 = 负债总额 ÷ 资产总额 × 100%（资产总额为0或未填时无法计算） */
+  const debtRatio = computed(() => {
+    const assets = toNum(liveModel.totalAssets)
+    const liabilities = toNum(liveModel.totalLiabilities)
+    if (Number.isNaN(assets) || Number.isNaN(liabilities) || assets === 0) return '-'
+    return `${((liabilities / assets) * 100).toFixed(2)}%`
+  })
+  /** 流动比率 = 流动资产 ÷ 流动负债（流动负债为0或未填时无法计算） */
+  const currentRatio = computed(() => {
+    const ca = toNum(liveModel.currentAssets)
+    const cl = toNum(liveModel.currentLiabilities)
+    if (Number.isNaN(ca) || Number.isNaN(cl) || cl === 0) return '-'
+    return (ca / cl).toFixed(2)
+  })
+
   async function handleConfirm() {
-    await formRef.value?.validate()
-    emit('save', { ...(form as CreditFinance) })
+    const runtime = runtimeRef.value
+    if (!runtime) return
+    if (!(await runtime.validate())) return
+    const model = runtime.getModel()
+    emit('save', { ...(props.finance || {}), ...model } as CreditFinance)
     emit('update:modelValue', false)
   }
+
   function handleClosed() {
-    formRef.value?.resetFields()
-    Object.assign(form, initialForm())
+    runtimeRef.value?.setModel(initialModel() as Record<string, unknown>)
+    Object.assign(liveModel, initialModel())
+    pendingModel = null
   }
 </script>
+
+<style scoped>
+  .ratio-info {
+    margin-top: 8px;
+  }
+</style>
+

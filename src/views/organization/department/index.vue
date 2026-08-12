@@ -21,48 +21,43 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
+        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
+        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
       </div>
 
       <div class="table-container">
-        <ElTable
+        <DynamicTable
           ref="tableRef"
-          v-loading="loading"
+          menu="organization"
+          sub-page="org_department"
+          sub-module="dept_list"
           :data="tableData"
+          :data-loading="loading"
           row-key="id"
           :tree-props="{ children: 'children' }"
           :default-expand-all="isExpanded"
+          :tag-maps="deptTagMaps"
+          :action-width="260"
           height="100%"
-          style="width: 100%"
+          empty-text="暂无部门数据"
         >
-          <ElTableColumn prop="name" label="部门名称" min-width="200" />
-          <ElTableColumn prop="type" label="类型" width="100" align="center">
-            <template #default="{ row }">
-              <el-tag
-                v-if="row.type"
-                :type="typeTagMap[row.type]?.tagType"
-                size="small"
-                disable-transitions
-              >
-                {{ row.type }}
-              </el-tag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="leader" label="负责人" width="120" />
-          <ElTableColumn prop="orderNum" label="排序" width="100" align="center" />
-          <ElTableColumn prop="updateTime" label="更新时间" width="180" />
-          <ElTableColumn label="操作" width="260" align="center" fixed="right">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="handleAdd(row.id)">新增</ElButton>
-              <ElButton link type="primary" @click="handleEdit(row as Department)">编辑</ElButton>
-              <ElButton link type="primary" @click="openHistory(row as Department)"
-                >操作日志</ElButton
-              >
-              <ElButton link type="danger" @click="handleDelete(row as Department)">删除</ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
+          <!-- 操作列：树形每行新增子部门/编辑/操作日志/删除，不参与编排 -->
+          <template #actions="{ row }">
+            <ElButton link type="primary" @click="handleAdd((row as unknown as Department).id)"
+              >新增</ElButton
+            >
+            <ElButton link type="primary" @click="handleEdit(row as unknown as Department)"
+              >编辑</ElButton
+            >
+            <ElButton link type="primary" @click="openHistory(row as unknown as Department)"
+              >操作日志</ElButton
+            >
+            <ElButton link type="danger" @click="handleDelete(row as unknown as Department)"
+              >删除</ElButton
+            >
+          </template>
+        </DynamicTable>
       </div>
     </ElCard>
 
@@ -120,19 +115,21 @@
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Search, Plus } from '@element-plus/icons-vue'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
   import { departmentApi, type Department } from '@/api/department'
+  import { useDepartmentExport } from './exportConfig'
   import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'OrganizationDepartment' })
 
-  const typeTagMap: Record<
-    string,
-    { tagType: 'primary' | 'success' | 'info' | 'warning' | 'danger' }
-  > = {
-    省公司: { tagType: 'danger' },
-    分公司: { tagType: 'warning' },
-    部门: { tagType: 'primary' }
+  // 部门类型标签配色（注入 DynamicTable 的 tag 列渲染，沿用原三色规则）
+  const deptTagMaps = {
+    type: {
+      省公司: { tagType: 'danger' as const, label: '省公司' },
+      分公司: { tagType: 'warning' as const, label: '分公司' },
+      部门: { tagType: 'primary' as const, label: '部门' }
+    }
   }
 
   const tableRef = ref()
@@ -215,21 +212,29 @@
     loadDepartmentList()
   }
 
-  // default-expand-all 仅初始化生效，动态折叠/展开需通过 tableRef 逐行设置
-  function toggleExpand() {
-    isExpanded.value = !isExpanded.value
-    setRowsExpansion(tableData.value, isExpanded.value)
+  // 将部门树递归拍平成一维数组，供导出使用
+  function flattenDepartments(tree: Department[]): Department[] {
+    return tree.reduce<Department[]>((acc, item) => {
+      acc.push(item)
+      if (item.children && item.children.length > 0) {
+        acc.push(...flattenDepartments(item.children))
+      }
+      return acc
+    }, [])
   }
 
-  // 递归遍历树形数据，对每个含子节点的行设置展开状态
-  function setRowsExpansion(rows: Department[], expanded: boolean) {
-    rows.forEach((row) => {
-      const children = row.children
-      if (children && children.length > 0) {
-        tableRef.value?.toggleRowExpansion(row, expanded)
-        setRowsExpansion(children, expanded)
-      }
-    })
+  // 导出：配置驱动主体列(跟随「组织管理/部门信息」编排),数据源为筛选后树拍平结果
+  const { exporting, handleExport, loadExportColumns } = useDepartmentExport(async () => {
+    const { data } = await departmentApi.getTree()
+    let list = data || []
+    if (filterForm.name) list = filterTreeByName(list, filterForm.name)
+    return flattenDepartments(list)
+  })
+
+  // 展开/折叠切换：更新 default-expand-all 值后触发引擎整表重渲染读取新值
+  function toggleExpand() {
+    isExpanded.value = !isExpanded.value
+    tableRef.value?.toggleTreeExpand()
   }
 
   function handleAdd(parentId?: number) {
@@ -312,7 +317,10 @@
     historyVisible.value = true
   }
 
-  onMounted(() => loadDepartmentList())
+  onMounted(() => {
+    loadDepartmentList()
+    loadExportColumns()
+  })
 </script>
 
 <style lang="scss" scoped>

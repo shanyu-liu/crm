@@ -512,6 +512,11 @@ mockReviews.forEach((r, i) => {
   if (r.updateTime == null) r.updateTime = r.createTime || new Date().toLocaleString('zh-CN')
 })
 
+// 归一化：为质疑种子数据补齐最后更新时间（基础数据仅有 createTime）
+mockChallenges.forEach((c) => {
+  if (c.updateTime == null) c.updateTime = c.createTime || new Date().toLocaleString('zh-CN')
+})
+
 let nextChallengeId = 21
 let nextReviewId = 22
 
@@ -545,7 +550,8 @@ export function addChallengeMock(data) {
     replyContent: '',
     reviewer: data.reviewer || '',
     status: '待审核',
-    createTime: new Date().toLocaleString('zh-CN')
+    createTime: new Date().toLocaleString('zh-CN'),
+    updateTime: new Date().toLocaleString('zh-CN')
   }
   mockChallenges.unshift(newItem)
   // 开标质疑挂到所属招投标项目的开标复盘模块
@@ -567,7 +573,8 @@ export function replyChallengeMock(data) {
     ...mockChallenges[index],
     replyContent: data.replyContent || '',
     reviewer: data.reviewer || mockChallenges[index].reviewer,
-    status: data.status || '已回复'
+    status: data.status || '已回复',
+    updateTime: new Date().toLocaleString('zh-CN')
   }
   // 质疑回复挂到所属招投标项目的开标复盘模块
   recordAudit({
