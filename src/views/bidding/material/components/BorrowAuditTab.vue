@@ -3,7 +3,7 @@
   <div class="borrow-audit-tab">
     <!-- 工具栏：状态筛选 -->
     <div class="tab-toolbar">
-      <ElSelect v-model="filterStatus" placeholder="借阅状态" clearable @change="handleSearch">
+      <ElSelect fit-input-width filterable v-model="filterStatus" placeholder="借阅状态" clearable @change="handleSearch">
         <ElOption label="待审批" value="待审批" />
         <ElOption label="已借出" value="已借出" />
         <ElOption label="已驳回" value="已驳回" />

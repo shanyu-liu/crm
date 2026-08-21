@@ -4,7 +4,12 @@
     <!-- 标书区块 -->
     <div class="block-header">
       <span class="block-title">标书（{{ makings.length }}）</span>
-      <ElButton link type="primary" @click="openMakingForm(null)">新建标书</ElButton>
+      <!-- 制作/审核埋点的 entityId 均为 biddingId，故按项目维度并列两个日志入口 -->
+      <span class="block-ops">
+        <AuditLogButton entity-type="bidDocMaking" :entity-id="biddingId" text="制作日志" />
+        <AuditLogButton entity-type="bidDocReview" :entity-id="biddingId" text="审核日志" />
+        <ElButton link type="primary" @click="openMakingForm(null)">新建标书</ElButton>
+      </span>
     </div>
     <ElEmpty v-if="!makings.length" description="暂无标书记录" :image-size="60" />
     <div v-for="m in makings" :key="m.id" class="doc-item">
@@ -89,6 +94,7 @@
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import { downloadFile, isPreviewable } from '@/utils/fileAsset'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'BidDocumentTab' })
 
@@ -188,6 +194,11 @@
         font-size: 15px;
         font-weight: 600;
         color: var(--el-text-color-primary);
+      }
+      .block-ops {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
       }
     }
     .doc-item {

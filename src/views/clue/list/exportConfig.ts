@@ -19,14 +19,22 @@ import type { ExportColumn } from '@/utils/exportExcel'
 export interface ClueFilterForm {
   customerName: string
   sourceType: number | undefined
-  assignStatus: number | undefined
+  // 主列表恒为已分配，已移除分配状态筛选项、改用有效性筛选；导出跟随 validStatus
+  validStatus?: number | undefined
+  // 衍生视图（待分配/公海池）仍可按需传分配状态，保留可选兼容
+  assignStatus?: number | undefined
   ownerId: number | undefined
+  /** 创建人姓名 */
+  creatorName?: string
+  /** 创建时间区间 [起, 止] */
+  dateRange?: [string, string]
 }
 
 // 导出格式化器：按 dictCode 注入（关联对象取名、地区路径拼接），与详情页取值口径一致
 // 模块级导出，供线索衍生视图（待分配/公海池/爬虫审核）复用同一套 clue_basic 编排取值口径
 export const clueExportFormatters: ExportFormatterMap = {
-  customerId: (_v, row) => (row.customerName as string) ?? '',
+  // 客户单位列取关联客户档案名（customerUnitName），未关联留空；客户名称(customerName)为文本直接导出
+  customerId: (_v, row) => (row.customerUnitName as string) || '',
   regionPath: (_v, row) => formatClueRegion(row.regionPath as string[])
 }
 // 固定前置列：系统字段(不参与编排)
@@ -103,7 +111,7 @@ async function loadClueMainColumns(target: Ref<ExportColumn[]>) {
  * @param filterForm 当前筛选表单（reactive），导出时按筛选拉全量
  * @returns exporting/progressText/handleExport 及 loadExportColumns（onMounted 调用）
  */
-export function useClueExport(filterForm: ClueFilterForm) {
+export function useClueExport(filterForm: ClueFilterForm, getValidStatus?: () => number) {
   // 配置驱动的主体列：跟随「页面字段编排 / 线索列表 / 线索录入」增删，onMounted 拉取
   const exportMainColumns = ref<ExportColumn[]>([])
   // 完整导出列 getter：前置 + 动态主体 + 尾部（导出时惰性求值，配置变更即生效）
@@ -118,15 +126,20 @@ export function useClueExport(filterForm: ClueFilterForm) {
       const { data } = await getClueList({
         customerName: filterForm.customerName || undefined,
         sourceType: filterForm.sourceType,
-        assignStatus: filterForm.assignStatus,
+        // 有效性由列表页当前 Tab 决定（有效=1/作废=2），无 getter 时兼容旧口径读表单字段
+        validStatus: getValidStatus ? getValidStatus() : filterForm.validStatus,
         ownerId: filterForm.ownerId,
+        creatorName: filterForm.creatorName || undefined,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: 1,
         pageSize: 99999
       })
       return data?.list || []
     },
     columns: buildExportColumns,
-    fileName: '线索列表',
+    // 作废 Tab 导出文件名加「-已作废」后缀区分（函数形式，导出时按当前 Tab 惰性求值）
+    fileName: () => (getValidStatus && getValidStatus() === 2 ? '线索列表-已作废' : '线索列表'),
     mainSheetName: '线索',
     detailSheets: buildFollowDetailSheets()
   })

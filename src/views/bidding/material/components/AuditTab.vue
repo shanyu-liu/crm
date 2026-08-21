@@ -3,7 +3,7 @@
   <div class="audit-tab">
     <!-- 工具栏：状态筛选 + 名称搜索 -->
     <div class="tab-toolbar">
-      <ElSelect v-model="filterStatus" placeholder="审核状态" clearable @change="handleSearch">
+      <ElSelect fit-input-width filterable v-model="filterStatus" placeholder="审核状态" clearable @change="handleSearch">
         <ElOption label="待审核" value="待审核" />
         <ElOption label="已驳回" value="已驳回" />
       </ElSelect>

@@ -27,7 +27,7 @@
         />
       </ElFormItem>
       <ElFormItem label="上级字典项" prop="parentItemId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.parentItemId"
           placeholder="存在映射关系时选择（可空）"
           filterable

@@ -27,8 +27,28 @@ export interface BlankDraftApproval {
   applyItem: string
   /** 详细说明 */
   detail: string
-  /** 合同预计签订时间（YYYY-MM-DD），用于后续到期提醒补齐正式合同 */
+  /** 合同预计签订时间（YYYY-MM-DD），用于后续到期提醒补齐正式合同；同时作为报备单「预计签约时间」 */
   expectedSignDate: string
+  /** 未签合同原因 */
+  unsignedReason: string
+  /** 业务内容 */
+  businessContent: string
+  /** 我方签约主体（报备单甲方，自由填写） */
+  ourSignSubject: string
+  /** 贵司签约主体（我方合同签约主体，取自合同主体档案） */
+  partnerSignSubject: string
+  /** 开票内容 */
+  invoiceContent: string
+  /** 开票税率（如 13%） */
+  invoiceTaxRate: string
+  /** 税金及管理费标准 */
+  taxMgmtFeeStandard: string
+  /** 合作的结算模式 */
+  settleMode: string
+  /** 是否垫资：是 / 否 */
+  needAdvance: string
+  /** 垫资备注（选填） */
+  advanceRemark: string
   /** 图片 */
   images: BlankDraftFile[]
   /** 附件 */
@@ -51,9 +71,15 @@ type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; to
  * @param params 筛选与分页参数
  */
 export function getBlankDraftApprovalList(params?: {
+  /** 申请编号（模糊匹配） */
+  code?: string
   applyItem?: string
   applicant?: string
   status?: BlankDraftApprovalStatus | ''
+  /** 申请时间范围起（YYYY-MM-DD，含当日） */
+  startTime?: string
+  /** 申请时间范围止（YYYY-MM-DD，含当日全天） */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {
@@ -73,6 +99,16 @@ export function applyBlankDraftApproval(data: {
   applyItem: string
   detail?: string
   expectedSignDate: string
+  unsignedReason: string
+  businessContent: string
+  ourSignSubject: string
+  partnerSignSubject: string
+  invoiceContent: string
+  invoiceTaxRate: string
+  taxMgmtFeeStandard: string
+  settleMode: string
+  needAdvance: string
+  advanceRemark?: string
   images?: BlankDraftFile[]
   attachments?: BlankDraftFile[]
   approver: string

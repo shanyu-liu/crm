@@ -17,18 +17,14 @@
               :props="regionCascaderProps"
               filterable
               clearable
-              collapse-tags
-              collapse-tags-tooltip
               placeholder="选择省 / 市，可多选"
               :disabled="!config.enabled"
               class="region-select"
             />
-            <ElSelect
+            <ElSelect fit-input-width
               v-model="item.userIds"
               multiple
               filterable
-              collapse-tags
-              collapse-tags-tooltip
               placeholder="选择该地域对应人员"
               :disabled="!config.enabled"
               class="region-users"
@@ -268,8 +264,9 @@
     }
   }
 
+  // 地域映射行：地域 + 人员 + 删除，紧凑排列
   .region-block {
-    max-width: 640px;
+    max-width: 720px;
 
     .region-row {
       display: flex;
@@ -282,8 +279,10 @@
         flex-shrink: 0;
       }
 
+      // min-width:0 允许 flex 项收缩，避免内部标签把整行撑破、把删除按钮顶到很右
       .region-users {
         flex: 1;
+        min-width: 0;
       }
     }
   }

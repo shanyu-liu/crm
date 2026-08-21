@@ -1,9 +1,9 @@
 <!-- 字典分类新增/编辑弹窗：字典编码创建后不可改，编码全局唯一由后端校验 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
     :title="isEditing ? '编辑字典分类' : '新增字典分类'"
-    width="520px"
+    size="960px"
     @update:model-value="handleClose"
     @closed="resetForm"
   >
@@ -20,7 +20,7 @@
         <ElInput v-model="form.dictName" placeholder="请输入字典名称" maxlength="50" />
       </ElFormItem>
       <ElFormItem label="字段类型" prop="fieldType">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.fieldType"
           placeholder="请选择字段类型"
           filterable
@@ -42,7 +42,7 @@
 
       <!-- 附件上传：配置允许的文件格式（不选表示不限） -->
       <ElFormItem v-if="form.fieldType === 'file'" label="允许文件格式" prop="fileFormats">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.fileFormats"
           multiple
           filterable
@@ -116,7 +116,7 @@
       <ElButton @click="handleClose(false)">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

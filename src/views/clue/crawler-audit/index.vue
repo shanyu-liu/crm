@@ -3,7 +3,7 @@
   <div class="clue-crawler-audit">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="客户单位">
           <ElInput v-model="filterForm.customerName" placeholder="输入客户单位" clearable />
         </ElFormItem>
@@ -11,7 +11,7 @@
           <ElInput v-model="filterForm.keywords" placeholder="输入关键词" clearable />
         </ElFormItem>
         <ElFormItem label="审核状态">
-          <ElSelect
+          <ElSelect fit-input-width filterable
             v-model="filterForm.auditStatus"
             placeholder="全部状态"
             clearable
@@ -36,11 +36,7 @@
             value-format="YYYY-MM-DD"
           />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -55,6 +51,7 @@
         <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「爬虫线索审核/列表列」编排决定；多选带selectable，customerName链接/地区派生走插槽，auditStatus走tagMaps -->
@@ -64,6 +61,7 @@
           sub-module="list_column"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
           empty-text="暂无待审核线索数据"
           selection
@@ -72,6 +70,7 @@
           :tag-maps="auditTagMaps"
           :action-width="320"
           @selection-change="handleSelectionChange"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 客户单位：链接跳详情 -->
           <template #col:customerName="{ row }">
@@ -95,7 +94,7 @@
               @click="handleRemarkValid(row as Clue)"
               >重新标记有效</ElButton
             >
-            <ElButton link type="primary" @click="openHistory(row as Clue)">操作日志</ElButton>
+            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
           </template>
         </DynamicTable>
       </div>
@@ -113,15 +112,15 @@
     </ElCard>
 
     <!-- 标记无效弹窗 -->
-    <ElDialog
+    <ElDrawer
       v-model="invalidVisible"
       :title="invalidBatchMode ? `批量标记无效（${selectedIds.length}条）` : '标记无效'"
-      width="520px"
+      size="960px"
       @closed="resetInvalidForm"
     >
       <ElForm ref="invalidFormRef" :model="invalidForm" :rules="invalidRules" label-width="90px">
         <ElFormItem label="无效原因" prop="invalidReason">
-          <ElSelect v-model="invalidForm.invalidReason" placeholder="请选择无效原因" style="width: 100%">
+          <ElSelect fit-input-width filterable v-model="invalidForm.invalidReason" placeholder="请选择无效原因" style="width: 100%">
             <ElOption
               v-for="r in INVALID_REASON_OPTIONS"
               :key="r.value"
@@ -144,19 +143,17 @@
         <ElButton @click="invalidVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="submitLoading" @click="handleSubmitInvalid">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
     <!-- 线索详情抽屉 -->
     <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="clue" :entity-id="historyId" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Search, Download } from '@element-plus/icons-vue'
+  import { Download } from '@element-plus/icons-vue'
   import {
     getClueCrawlerAuditList,
     markClueValid,
@@ -171,10 +168,25 @@
   import { INVALID_REASON_OPTIONS } from '@/api/opportunity'
   import { useClueDerivedExport } from '../list/exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'ClueCrawlerAudit' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('clue-crawler-audit')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   // 审核状态标签色映射，喂给 DynamicTable tagMaps（auditStatus 列走引擎 tag 渲染）
   const auditTagMaps = { auditStatus: clueAuditStatusMap }
@@ -193,13 +205,6 @@
   // 详情抽屉
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Clue) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   // 标记无效弹窗（单条/批量共用）
   const invalidVisible = ref(false)
@@ -398,10 +403,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

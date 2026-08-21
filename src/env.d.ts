@@ -8,6 +8,10 @@ interface ImportMetaEnv {
 interface Window {
   AMap?: any
   _AMapSecurityConfig?: { securityJsCode: string }
+  // 启动兜底桥接（定义于 index.html 内联脚本）
+  __APP_MOUNTED__?: boolean
+  __markAppMounted__?: () => void
+  __showBootError__?: (detail?: string) => void
 }
 
 declare module 'nprogress'

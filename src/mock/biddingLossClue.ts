@@ -14,8 +14,8 @@ export interface BiddingLossClueRule {
 // 模块级单例，进程内持久化
 const mockBiddingLossClueRule: BiddingLossClueRule = {
   enabled: true,
-  endDays: 30,
-  remark: '默认项目结束前 30 天内为未中标项目自动生成跟进线索'
+  endDays: 90,
+  remark: '默认项目结束前 90 天内为未中标项目自动生成跟进线索'
 }
 
 /** 获取招投标未中标线索生成规则 */

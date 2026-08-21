@@ -14,8 +14,8 @@ export interface ExpiryClueRule {
 // 模块级单例，进程内持久化
 const mockExpiryClueRule: ExpiryClueRule = {
   enabled: true,
-  advanceDays: 30,
-  remark: '默认合同到期前 30 天自动生成跟进线索'
+  advanceDays: 90,
+  remark: '默认合同到期前 90 天自动生成跟进线索'
 }
 
 /** 获取合同到期线索生成规则 */

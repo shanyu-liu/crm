@@ -31,7 +31,8 @@ export const biddingFields = [
   {
     id: 322,
     dictCode: 'budget',
-    dictName: '项目预算',
+    // 带单位「(万元)」与招投标列表列 columnLabel 同名（消除单位后缀异名）
+    dictName: '项目预算(万元)',
     ...loc('bidding', 'bidding_detail', 'basic_info'),
     fieldType: 'amount',
     placeholder: '万元',

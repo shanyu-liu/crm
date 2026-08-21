@@ -10,16 +10,17 @@ export const workbenchRoutes: AppRouteRecord = {
   meta: {
     title: '工作台',
     icon: 'Monitor',
-    isFirstLevel: false
+    isFirstLevel: true
   },
   children: [
     {
-      path: 'index',
+      path: '',
       name: 'WorkbenchIndex',
       component: () => import('@/views/workbench/index.vue'),
       meta: {
         title: '工作台',
-        keepAlive: true
+        keepAlive: true,
+        isHide: true
       }
     }
   ]

@@ -1,9 +1,8 @@
 <!-- 字段位置配置弹窗：展示当前字段已绑定的位置列表，支持增删改与启停，必填跟随各位置 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
-    width="820px"
-    top="8vh"
+    size="960px"
     @update:model-value="handleClose"
     @open="init"
   >
@@ -25,9 +24,9 @@
       max-height="440"
       empty-text="该字段暂未配置位置绑定"
     >
-      <ElTableColumn prop="menuName" label="菜单" min-width="120" />
-      <ElTableColumn prop="subPageName" label="子页面" min-width="120" />
-      <ElTableColumn prop="subModuleName" label="子模块" min-width="120" />
+      <ElTableColumn prop="menuName" label="菜单" min-width="120" align="center" />
+      <ElTableColumn prop="subPageName" label="子页面" min-width="120" align="center" />
+      <ElTableColumn prop="subModuleName" label="子模块" min-width="120" align="center" />
       <ElTableColumn label="是否必填" width="100" align="center">
         <template #default="{ row }">
           <ElTag :type="row.required === 1 ? 'danger' : 'info'" size="small" disable-transitions>
@@ -48,18 +47,20 @@
       <ElTableColumn prop="updateTime" label="更新时间" width="160" align="center">
         <template #default="{ row }">{{ row.updateTime || '-' }}</template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="240" align="center" fixed="right">
+      <ElTableColumn label="操作" width="240" align="left" fixed="right">
         <template #default="{ row }">
-          <ElButton link type="primary" @click="handleEdit(row as DictFieldPlacement)">编辑</ElButton>
-          <ElButton link type="primary" @click="handleToggleStatus(row as DictFieldPlacement)">
-            {{ row.status === 1 ? '停用' : '启用' }}
-          </ElButton>
-          <ElButton link type="primary" @click="openHistory(row as DictFieldPlacement)"
-            >操作日志</ElButton
-          >
-          <ElButton link type="danger" @click="handleDelete(row as DictFieldPlacement)"
-            >删除</ElButton
-          >
+          <div class="op-actions">
+            <ElButton link type="primary" @click="handleEdit(row as DictFieldPlacement)"
+              >编辑</ElButton
+            >
+            <ElButton link type="primary" @click="handleToggleStatus(row as DictFieldPlacement)">
+              {{ row.status === 1 ? '停用' : '启用' }}
+            </ElButton>
+            <AuditLogButton entity-type="dictFieldPlacement" :entity-id="(row as DictFieldPlacement).id" />
+            <ElButton link type="danger" @click="handleDelete(row as DictFieldPlacement)"
+              >删除</ElButton
+            >
+          </div>
         </template>
       </ElTableColumn>
     </ElTable>
@@ -77,13 +78,7 @@
       :edit-data="editingPlacement"
       @success="fetchList"
     />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="dictFieldPlacement"
-      :entity-id="historyId"
-    />
-  </ElDialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
   import { ref } from 'vue'
@@ -98,7 +93,7 @@
     type PlacementNode
   } from '@/api/dictionary'
   import FieldPlacementFormDialog from './FieldPlacementFormDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   const props = defineProps<{
     open: boolean
@@ -117,14 +112,6 @@
   // 表单弹窗状态
   const formVisible = ref(false)
   const editingPlacement = ref<DictFieldPlacement | null>(null)
-
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: DictFieldPlacement) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   /** 加载位置目录（仅首次） */
   async function loadCatalog() {

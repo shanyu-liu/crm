@@ -6,12 +6,12 @@
         <!-- 费用管理 -->
         <ElTabPane label="费用管理" name="fee">
           <div class="toolbar">
-            <ElForm :model="feeFilter" :inline="true" class="filter-form">
+            <FilterBar :model="feeFilter" @search="searchFees" @reset="resetFeeFilter">
               <ElFormItem label="项目名称">
                 <ElInput v-model="feeFilter.biddingName" placeholder="输入项目名称" clearable />
               </ElFormItem>
               <ElFormItem label="费用类型">
-                <ElSelect
+                <ElSelect fit-input-width filterable
                   v-model="feeFilter.feeType"
                   placeholder="全部"
                   clearable
@@ -21,7 +21,7 @@
                 </ElSelect>
               </ElFormItem>
               <ElFormItem label="费用状态">
-                <ElSelect
+                <ElSelect fit-input-width filterable
                   v-model="feeFilter.status"
                   placeholder="全部"
                   clearable
@@ -30,17 +30,14 @@
                   <ElOption v-for="s in FEE_STATUS" :key="s" :label="s" :value="s" />
                 </ElSelect>
               </ElFormItem>
-              <ElFormItem>
-                <ElButton type="primary" :icon="Search" @click="fetchFees">搜索</ElButton>
-                <ElButton @click="resetFeeFilter">重置</ElButton>
-              </ElFormItem>
-            </ElForm>
+            </FilterBar>
             <!-- 费用申请统一在招投标项目详情内发起，此处仅做费用查询与维护 -->
             <div class="toolbar-actions">
               <ElTag type="info" effect="plain">费用申请请前往对应招投标项目详情发起</ElTag>
               <ElButton :icon="Document" :loading="feeExporting" @click="handleFeeExport">{{
                 feeExporting && feeProgressText ? feeProgressText : '导出 Excel'
               }}</ElButton>
+              <ColumnSettings v-model="feeCheckList" @reset="resetFeeColumns" />
             </div>
           </div>
           <!-- 配置驱动费用表：列由「投标费用/费用列表列」编排决定；status/操作走插槽，amount 走引擎千分位 -->
@@ -50,8 +47,10 @@
             sub-module="fee_list_column"
             :data="feeList"
             :data-loading="feeLoading"
+            :hidden-codes="feeHiddenCodes"
             empty-text="暂无费用记录"
             :action-width="260"
+            @columns-loaded="onFeeColumnsLoaded"
           >
             <!-- 费用状态：色由 feeStatusTag 映射，文案为原值 -->
             <template #col:status="{ row }">
@@ -70,9 +69,7 @@
                 延期申请
               </ElButton>
               <ElButton link type="primary" @click="editFee(row as BiddingFee)">编辑</ElButton>
-              <ElButton link type="primary" @click="openHistory(row as BiddingFee)"
-                >操作日志</ElButton
-              >
+              <AuditLogButton entity-type="biddingFee" :entity-id="(row as BiddingFee).id" />
               <ElButton link type="danger" @click="removeFee(row as BiddingFee)">删除</ElButton>
             </template>
           </DynamicTable>
@@ -92,9 +89,9 @@
         <!-- 用印申请 -->
         <ElTabPane label="用印申请" name="seal">
           <div class="toolbar">
-            <ElForm :model="sealFilter" :inline="true" class="filter-form">
+            <FilterBar :model="sealFilter" @search="searchSeals" @reset="resetSealFilter">
               <ElFormItem label="审批状态">
-                <ElSelect
+                <ElSelect fit-input-width filterable
                   v-model="sealFilter.status"
                   placeholder="全部"
                   clearable
@@ -103,16 +100,13 @@
                   <ElOption v-for="s in SEAL_STATUS" :key="s" :label="s" :value="s" />
                 </ElSelect>
               </ElFormItem>
-              <ElFormItem>
-                <ElButton type="primary" :icon="Search" @click="fetchSeals">搜索</ElButton>
-                <ElButton @click="resetSealFilter">重置</ElButton>
-              </ElFormItem>
-            </ElForm>
+            </FilterBar>
             <div class="toolbar-actions">
               <ElButton :icon="Document" :loading="sealExporting" @click="handleSealExport">{{
                 sealExporting && sealProgressText ? sealProgressText : '导出 Excel'
               }}</ElButton>
               <ElButton type="primary" :icon="Plus" @click="openSealForm">发起用印申请</ElButton>
+              <ColumnSettings v-model="sealCheckList" @reset="resetSealColumns" />
             </div>
           </div>
           <!-- 配置驱动用印表：列由「投标费用/用印列表列」编排决定；status/操作走插槽 -->
@@ -122,8 +116,10 @@
             sub-module="seal_list_column"
             :data="sealList"
             :data-loading="sealLoading"
+            :hidden-codes="sealHiddenCodes"
             empty-text="暂无用印申请"
             :action-width="120"
+            @columns-loaded="onSealColumnsLoaded"
           >
             <!-- 审批状态：色由 sealStatusTag 映射，文案为原值 -->
             <template #col:status="{ row }">
@@ -133,7 +129,7 @@
             </template>
             <!-- 操作列 -->
             <template #actions="{ row }">
-              <ElButton link type="primary" @click="openSealHistory(row)">操作日志</ElButton>
+              <AuditLogButton entity-type="sealApply" :entity-id="row.id as number" />
             </template>
           </DynamicTable>
           <div class="pager">
@@ -156,33 +152,61 @@
     <ExtensionDialog v-model:open="extVisible" :fee="currentFee" @success="fetchFees" />
     <SealForm v-model:open="sealFormVisible" @success="fetchSeals" />
 
-    <!-- 操作日志抽屉（费用/用印共用，按 historyType 切换实体类型） -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      :entity-type="historyType"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Document } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import {
     getFeeList,
     deleteFee,
     getSealList,
     type BiddingFee
   } from '@/api/biddingFee'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { useFeeExport, useSealExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import FeeForm from './components/FeeForm.vue'
   import ExtensionDialog from './components/ExtensionDialog.vue'
   import SealForm from './components/SealForm.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'BiddingFee' })
+
+  // 费用表列显示配置：勾选清单由费用表编排列动态构建（最全且以编排为准）
+  const {
+    checkList: feeCheckList,
+    syncColumns: syncFeeColumns,
+    reset: resetFeeColumns
+  } = useDynamicColumnSettings('bidding-fee-list')
+  // 用印表列显示配置：独立于费用表
+  const {
+    checkList: sealCheckList,
+    syncColumns: syncSealColumns,
+    reset: resetSealColumns
+  } = useDynamicColumnSettings('bidding-seal-list')
+
+  /** 费用表配置列加载完成：构建费用表「字段配置」勾选清单 */
+  function onFeeColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncFeeColumns(columns)
+  }
+  /** 用印表配置列加载完成：构建用印表「字段配置」勾选清单 */
+  function onSealColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncSealColumns(columns)
+  }
+
+  // 各表未勾选项 → 运行时隐藏列 dictCode，透传对应 DynamicTable
+  const feeHiddenCodes = computed(() =>
+    feeCheckList.value.filter((c) => !c.checked).map((c) => c.prop)
+  )
+  const sealHiddenCodes = computed(() =>
+    sealCheckList.value.filter((c) => !c.checked).map((c) => c.prop)
+  )
 
   // 费用类型与状态枚举（与 SRS 3.4.2-E 一致）
   const FEE_TYPES = ['投标报名费', '投标保证金', '投标代理费', '履约保证金']
@@ -239,6 +263,12 @@
     }
   }
 
+  /** 费用筛选查询：先回到第 1 页再查，避免停在旧页码上查出空表 */
+  function searchFees() {
+    feePage.page = 1
+    fetchFees()
+  }
+
   function resetFeeFilter() {
     Object.assign(feeFilter, { biddingName: '', feeType: '', status: '' })
     feePage.page = 1
@@ -255,23 +285,6 @@
   // 费用表单
   const feeFormVisible = ref(false)
   const currentFee = ref<BiddingFee | null>(null)
-
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  // 费用与用印共用一个日志抽屉，靠 historyType 区分实体类型
-  const historyType = ref<'biddingFee' | 'sealApply'>('biddingFee')
-  function openHistory(row: BiddingFee) {
-    historyType.value = 'biddingFee'
-    historyId.value = row.id
-    historyVisible.value = true
-  }
-  /** 打开用印申请的操作日志（用印列表数据为弱类型，参数放宽后内部取 id） */
-  function openSealHistory(row: Record<string, unknown>) {
-    historyType.value = 'sealApply'
-    historyId.value = row.id as number
-    historyVisible.value = true
-  }
 
   function editFee(row: BiddingFee) {
     currentFee.value = row
@@ -319,6 +332,12 @@
     } finally {
       sealLoading.value = false
     }
+  }
+
+  /** 用印筛选查询：先回到第 1 页再查，避免停在旧页码上查出空表 */
+  function searchSeals() {
+    sealPage.page = 1
+    fetchSeals()
   }
 
   function resetSealFilter() {
@@ -370,8 +389,10 @@
       margin-bottom: 12px;
       flex-wrap: wrap;
 
-      .filter-form {
-        @include responsiveFilterForm();
+      // FilterBar 占据剩余宽度，与右侧业务操作区并排
+      .filter-bar {
+        flex: 1;
+        min-width: 0;
       }
 
       .toolbar-actions {

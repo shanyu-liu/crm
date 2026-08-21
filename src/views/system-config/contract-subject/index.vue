@@ -3,9 +3,14 @@
   <div class="contract-subject">
     <!-- 筛选栏 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :inline="true" class="filter-form">
+      <FilterBar :model="filter" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="数据项ID">
-          <ElInput v-model="filter.id" placeholder="按数据项ID搜索" clearable @keyup.enter="handleSearch" />
+          <ElInput
+            v-model="filter.id"
+            placeholder="按数据项ID搜索"
+            clearable
+            @keyup.enter="handleSearch"
+          />
         </ElFormItem>
         <ElFormItem label="数据项名称">
           <ElInput
@@ -16,16 +21,34 @@
           />
         </ElFormItem>
         <ElFormItem label="启用状态">
-          <ElSelect v-model="filter.status" placeholder="全部状态" clearable style="width: 140px">
+          <ElSelect v-model="filter.status" placeholder="全部状态" clearable>
             <ElOption label="启用" :value="1" />
             <ElOption label="停用" :value="0" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">查询</ElButton>
-          <ElButton :icon="RefreshLeft" @click="handleReset">重置</ElButton>
+        <ElFormItem label="注册地">
+          <ElInput v-model="filter.registerPlace" placeholder="按注册地搜索" clearable />
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="数据项代码">
+          <ElInput v-model="filter.dataCode" placeholder="按数据项代码搜索" clearable />
+        </ElFormItem>
+        <ElFormItem label="财务编码">
+          <ElInput v-model="filter.financeCode" placeholder="按财务编码搜索" clearable />
+        </ElFormItem>
+        <ElFormItem label="创建人">
+          <ElInput v-model="filter.creatorName" placeholder="按创建人搜索" clearable />
+        </ElFormItem>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filter.dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            clearable
+          />
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 列表 -->
@@ -36,6 +59,7 @@
           <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
           <ElButton :icon="Upload" @click="handleOpenImport">批量导入</ElButton>
           <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同主体</ElButton>
+          <ColumnSettings v-model="checkList" @reset="resetColumns" />
         </div>
       </div>
       <div class="table-container">
@@ -46,19 +70,19 @@
           sub-module="subject_list"
           :data="list"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           :tag-maps="subjectTagMaps"
           :action-width="240"
           height="100%"
           empty-text="暂无合同主体"
+          @columns-loaded="onColumnsLoaded"
         >
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleEdit(row as ContractSubject)">编辑</ElButton>
             <ElButton link type="primary" @click="handleToggleStatus(row as ContractSubject)">
               {{ row.status === 1 ? '停用' : '启用' }}
             </ElButton>
-            <ElButton link type="primary" @click="openHistory(row as ContractSubject)"
-              >操作日志</ElButton
-            >
+            <AuditLogButton entity-type="contractSubject" :entity-id="(row as ContractSubject).id" />
             <ElButton link type="danger" @click="handleDelete(row as ContractSubject)">删除</ElButton>
           </template>
         </DynamicTable>
@@ -90,33 +114,42 @@
       @success="handleImportSuccess"
     />
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="contractSubject"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Plus, Search, RefreshLeft, Document, Upload } from '@element-plus/icons-vue'
+  import { Plus, Document, Upload } from '@element-plus/icons-vue'
   import {
     getContractSubjectList,
     updateContractSubjectStatus,
     deleteContractSubject,
     type ContractSubject
   } from '@/api/contractSubject'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { useContractSubjectExport } from './exportConfig'
   import { loadSubjectImportFields, enrichSubjectRow, submitSubjectRow } from './importConfig'
   import SubjectFormDialog from './components/SubjectFormDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import type { ImportFieldDef } from '@/utils/importExcel'
 
   defineOptions({ name: 'ContractSubject' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('contract-subject')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   // 列表 tag 列配色：启用状态启用/停用（注入 DynamicTable 渲染带色标签）
   const subjectTagMaps = {
@@ -128,10 +161,24 @@
 
   const loading = ref(false)
   const list = ref<ContractSubject[]>([])
-  const filter = reactive<{ id: string; subjectName: string; status: number | '' }>({
+  const filter = reactive<{
+    id: string
+    subjectName: string
+    status: number | ''
+    registerPlace: string
+    dataCode: string
+    financeCode: string
+    creatorName: string
+    dateRange: [string, string] | undefined
+  }>({
     id: '',
     subjectName: '',
-    status: ''
+    status: '',
+    registerPlace: '',
+    dataCode: '',
+    financeCode: '',
+    creatorName: '',
+    dateRange: undefined
   })
   const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 
@@ -144,18 +191,27 @@
   // 配置驱动的导入字段：从 subject_basic 编排派生，onMounted 异步拉取
   const subjectImportFields = ref<ImportFieldDef[]>([])
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
+  /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
+  function buildQuery() {
+    return {
+      id: filter.id ? Number(filter.id) : undefined,
+      subjectName: filter.subjectName || undefined,
+      status: filter.status === '' ? undefined : filter.status,
+      registerPlace: filter.registerPlace || undefined,
+      dataCode: filter.dataCode || undefined,
+      financeCode: filter.financeCode || undefined,
+      creatorName: filter.creatorName || undefined,
+      startTime: filter.dateRange?.[0],
+      endTime: filter.dateRange?.[1]
+    }
+  }
 
   /** 加载合同主体列表 */
   async function fetchList() {
     loading.value = true
     try {
       const { data } = await getContractSubjectList({
-        id: filter.id ? Number(filter.id) : undefined,
-        subjectName: filter.subjectName || undefined,
-        status: filter.status === '' ? undefined : filter.status,
+        ...buildQuery(),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -170,13 +226,7 @@
 
   // 导出：配置驱动主体列(跟随「系统配置/合同主体信息」编排),按当前筛选拉全量
   const { exporting, handleExport, loadExportColumns } = useContractSubjectExport(async () => {
-    const { data } = await getContractSubjectList({
-      id: filter.id ? Number(filter.id) : undefined,
-      subjectName: filter.subjectName || undefined,
-      status: filter.status === '' ? undefined : filter.status,
-      page: 1,
-      pageSize: 99999
-    })
+    const { data } = await getContractSubjectList({ ...buildQuery(), page: 1, pageSize: 99999 })
     return data?.list || []
   })
 
@@ -189,6 +239,11 @@
     filter.id = ''
     filter.subjectName = ''
     filter.status = ''
+    filter.registerPlace = ''
+    filter.dataCode = ''
+    filter.financeCode = ''
+    filter.creatorName = ''
+    filter.dateRange = undefined
     pagination.page = 1
     fetchList()
   }
@@ -244,12 +299,6 @@
     }
   }
 
-  /** 打开某合同主体的操作日志 */
-  function openHistory(row: ContractSubject) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
-
   onMounted(async () => {
     fetchList()
     loadExportColumns()
@@ -271,9 +320,6 @@
       box-shadow: none !important;
       border-radius: 12px;
 
-      .filter-form {
-        @include responsiveFilterForm();
-      }
     }
 
     .table-card {

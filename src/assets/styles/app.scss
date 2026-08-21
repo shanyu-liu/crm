@@ -235,3 +235,55 @@
   left: auto !important;
   transform: none !important;
 }
+
+// 原生表格操作列按钮容器：流式左对齐 + 固定间距，条件按钮缺失时后续按钮向前补位、每行统一左起点
+// （DynamicTable 页面用组件内建 .dt-actions，此类供未走 DynamicTable 的原生 ElTable 复用）
+.op-actions {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+
+  // 按钮去掉默认左边距，改由 gap 统一控制间距
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+// 全站表格表头文字强制单行不换行：ElTable 表头 .cell 默认 white-space:normal，
+// 列宽不足时表头会折成两行（如「客户等级」被拆行）。此处统一覆盖为 nowrap，
+// 表头始终单行；宽度不够时由列自身的 show-overflow-tooltip / 省略号收敛，而非折行。
+.el-table th.el-table__cell > .cell {
+  white-space: nowrap;
+}
+
+// 列表页顶部工具栏容器全局兜底：导出/字段配置/新增等按钮间统一 12px 间距。
+// 各页 .table-header / .table-toolbar 多为 flex 布局，若漏写 gap 按钮会贴在一起。
+// gap 仅对 flex/grid 生效，非 flex 容器为空操作；scoped 样式若显式声明 gap 优先级更高会覆盖此兜底。
+.table-header,
+.table-toolbar {
+  gap: 12px;
+}
+
+// 全站数字输入框（ElInputNumber）去掉上下步进箭头：产品要求所有页面数字框
+// 表现得像普通文本框，直接输入即可，不显示步进按钮。隐藏增减按钮后回收其占位内边距，
+// 并将文字恢复为左对齐（Element 默认 controls 在两侧时文字居中，去掉后左对齐更贴近文本框）。
+.el-input-number {
+  .el-input-number__decrease,
+  .el-input-number__increase {
+    display: none;
+  }
+
+  .el-input__wrapper {
+    // 去掉为步进按钮预留的左右内边距，与普通 ElInput 对齐
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  // 多加一层 .el-input__wrapper 提升特异度（0,3,0），压过 Element 自带的
+  // `.el-input-number .el-input__inner{text-align:center}`（0,2,0）。
+  // Element 组件样式按需注入、晚于本全局样式加载，同特异度下会覆盖我们，故靠特异度取胜。
+  .el-input__wrapper .el-input__inner {
+    text-align: left;
+  }
+}

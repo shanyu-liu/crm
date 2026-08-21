@@ -1,6 +1,6 @@
 <!-- 费用延期申请弹窗：保证金类费用临近到期发起延期，含历史延期记录展示 -->
 <template>
-  <ElDialog v-model="visible" title="费用延期申请" width="600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="费用延期申请" size="960px" @closed="handleClosed">
     <ElDescriptions v-if="fee" :column="2" border size="small" class="fee-info">
       <ElDescriptionsItem label="费用类型">{{ fee.feeType }}</ElDescriptionsItem>
       <ElDescriptionsItem label="费用金额(元)">{{
@@ -42,7 +42,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交申请</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

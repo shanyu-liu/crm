@@ -1,10 +1,18 @@
 <!-- 质疑回复登记弹窗：登记招标方回复内容并更新审核状态 -->
 <template>
-  <ElDialog v-model="visible" title="登记质疑回复" width="600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="登记质疑回复" size="960px" @closed="handleClosed">
     <ElDescriptions v-if="challenge" :column="1" border size="small" class="ch-info">
       <ElDescriptionsItem label="关联项目">{{ challenge.biddingName }}</ElDescriptionsItem>
       <ElDescriptionsItem label="质疑内容">{{ challenge.content }}</ElDescriptionsItem>
       <ElDescriptionsItem label="提交时间">{{ challenge.submitTime }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="质疑附件">
+        <template v-if="challenge.attachments && challenge.attachments.length">
+          <span v-for="(f, i) in challenge.attachments" :key="i" class="attach-name">{{
+            f.name
+          }}</span>
+        </template>
+        <template v-else>-</template>
+      </ElDescriptionsItem>
     </ElDescriptions>
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="100px" class="reply-form">
       <ElFormItem label="回复内容" prop="replyContent">
@@ -21,7 +29,7 @@
         <ElInput v-model="form.reviewer" maxlength="50" placeholder="处理该质疑的负责人" />
       </ElFormItem>
       <ElFormItem label="审核状态" prop="status">
-        <ElSelect v-model="form.status" placeholder="请选择状态" style="width: 100%">
+        <ElSelect fit-input-width filterable v-model="form.status" placeholder="请选择状态" style="width: 100%">
           <ElOption label="已回复" value="已回复" />
           <ElOption label="已关闭" value="已关闭" />
         </ElSelect>
@@ -31,7 +39,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -102,5 +110,11 @@
 <style lang="scss" scoped>
   .ch-info {
     margin-bottom: 16px;
+  }
+  // 附件文件名：多个横向排列，靠间距分隔
+  .attach-name {
+    & + .attach-name {
+      margin-left: 12px;
+    }
   }
 </style>

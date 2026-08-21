@@ -109,7 +109,7 @@ export function addFieldPlacementMock(data) {
     // 三期列表列属性（仅 nodeType=column 有意义）：表头/列宽/对齐/格式化/显隐
     columnLabel: data.columnLabel || '',
     columnWidth: data.columnWidth ?? null,
-    columnAlign: data.columnAlign || 'left',
+    columnAlign: data.columnAlign || 'center',
     columnFormat: data.columnFormat || 'text',
     visible: data.visible ?? 1,
     createTime: now(),

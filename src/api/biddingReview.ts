@@ -1,4 +1,5 @@
 import request from '@/utils/http'
+import type { BidDocAttachment } from '@/api/bidDocument'
 
 /** 开标质疑记录 */
 export interface OpenChallenge {
@@ -17,6 +18,8 @@ export interface OpenChallenge {
   reviewer: string
   /** 审核状态：待审核/已回复/已关闭 */
   status: string
+  /** 质疑附件（非必填，原型阶段仅记录文件名与大小） */
+  attachments?: BidDocAttachment[]
   createTime: string
 }
 
@@ -59,6 +62,8 @@ export interface BiddingReview {
   experience: string
   /** 复盘报告文件名 */
   reportFile: string
+  /** 复盘附件（非必填，原型阶段仅记录文件名与大小） */
+  attachments?: BidDocAttachment[]
   /** 复盘状态：待复盘/复盘中/已完成 */
   status: string
   /** 关联开标结果 ID */

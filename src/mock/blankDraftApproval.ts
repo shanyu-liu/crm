@@ -81,6 +81,18 @@ const mockApprovals = [
   }
 ]
 
+// 为存量种子补齐报备单新增字段的演示值（新字段随本次报备单重构引入，历史种子未含）
+const seedSupplements = [
+  { unsignedReason: '甲方订单审定后方可签订下游合同，时间滞后，现紧急需向下游付款', businessContent: '应急抢修支撑服务，涉及现场运维与备件供应', ourSignSubject: '国网江苏省电力有限公司', partnerSignSubject: '中城工联上海', invoiceContent: '*技术服务*技术服务费', invoiceTaxRate: '6%', taxMgmtFeeStandard: '开票金额1%', settleMode: '按月结算', needAdvance: '是', advanceRemark: '垫资不超过30万元' },
+  { unsignedReason: '框架合同外新增临时范围，暂无标准合同文本', businessContent: '临时运维补充服务，含设备巡检与故障处理', ourSignSubject: '中石化华东分公司', partnerSignSubject: '中城工联佛山', invoiceContent: '*信息技术服务*运维服务费', invoiceTaxRate: '6%', taxMgmtFeeStandard: '开票金额1.5%', settleMode: '按季度结算', needAdvance: '否', advanceRemark: '' },
+  { unsignedReason: '新业务方向探索，尚无标准合同模板', businessContent: '配网数据治理服务，含数据采集与建模', ourSignSubject: '南方电网广东电网有限责任公司', partnerSignSubject: '中城工联成都', invoiceContent: '*软件开发*软件开发费', invoiceTaxRate: '13%', taxMgmtFeeStandard: '开票金额1%', settleMode: '一次性结算', needAdvance: '否', advanceRemark: '' },
+  { unsignedReason: '零星技术服务金额较小，客户要求快速起拟', businessContent: '风电场零星技术服务，含设备调试', ourSignSubject: '华能山东发电有限公司', partnerSignSubject: '中城工联武汉', invoiceContent: '*技术服务*技术服务费', invoiceTaxRate: '6%', taxMgmtFeeStandard: '开票金额2%', settleMode: '按次结算', needAdvance: '是', advanceRemark: '垫资约10万元' },
+  { unsignedReason: '试点项目先行起拟，正式合同待商务谈判后补充', businessContent: '智能巡检试点服务，含无人机巡检与报告', ourSignSubject: '大唐国际发电股份有限公司', partnerSignSubject: '中城工联北京', invoiceContent: '*计算机网络设备*计算机', invoiceTaxRate: '13%', taxMgmtFeeStandard: '开票金额1%', settleMode: '分期结算', needAdvance: '否', advanceRemark: '' }
+]
+mockApprovals.forEach((record, index) => {
+  Object.assign(record, seedSupplements[index] || {})
+})
+
 let nextId = 6
 let nextCodeSeq = 6
 
@@ -94,21 +106,35 @@ function paginate(list, page = 1, pageSize = 20) {
 
 /** 无合同报备审批列表（按申请时间倒序） */
 export function getBlankDraftApprovalListMock(params = {}) {
-  const { applyItem, applicant, status, page = 1, pageSize = 20 } = params || {}
+  const { code, applyItem, applicant, status, startTime, endTime, page = 1, pageSize = 20 } =
+    params || {}
   let list = [...mockApprovals]
+  if (code) list = list.filter((a) => a.code.includes(code))
   if (applyItem) list = list.filter((a) => a.applyItem.includes(applyItem))
   if (applicant) list = list.filter((a) => a.applicant.includes(applicant))
   if (status) list = list.filter((a) => a.status === status)
+  // 申请时间范围过滤：含起止当日（止日补全天 23:59:59）
+  if (startTime) list = list.filter((a) => a.applyTime >= startTime)
+  if (endTime) list = list.filter((a) => a.applyTime <= endTime + ' 23:59:59')
   list.sort((a, b) => b.applyTime.localeCompare(a.applyTime))
   return paginate(list, page, pageSize)
 }
 
 /** 发起无合同报备审批申请 */
 export function applyBlankDraftApprovalMock(data) {
-  // 服务端侧必填校验，防止绕过前端表单创建空记录
+  // 服务端侧必填校验，防止绕过前端表单创建空记录（垫资备注为选填，不校验）
   if (!data.applyContent?.trim()) throw new Error('申请内容不能为空')
   if (!data.applyItem?.trim()) throw new Error('申请事项不能为空')
-  if (!data.expectedSignDate?.trim()) throw new Error('合同预计签订时间不能为空')
+  if (!data.expectedSignDate?.trim()) throw new Error('预计签约时间不能为空')
+  if (!data.unsignedReason?.trim()) throw new Error('未签合同原因不能为空')
+  if (!data.businessContent?.trim()) throw new Error('业务内容不能为空')
+  if (!data.ourSignSubject?.trim()) throw new Error('我方签约主体不能为空')
+  if (!data.partnerSignSubject?.trim()) throw new Error('贵司签约主体不能为空')
+  if (!data.invoiceContent?.trim()) throw new Error('开票内容不能为空')
+  if (!data.invoiceTaxRate?.trim()) throw new Error('开票税率不能为空')
+  if (!data.taxMgmtFeeStandard?.trim()) throw new Error('税金及管理费标准不能为空')
+  if (!data.settleMode?.trim()) throw new Error('合作的结算模式不能为空')
+  if (!data.needAdvance?.trim()) throw new Error('是否垫资不能为空')
   if (!data.approver?.trim()) throw new Error('审批人不能为空')
   const code = `BDA2026${String(nextCodeSeq++).padStart(3, '0')}`
   const newRecord = {
@@ -118,6 +144,16 @@ export function applyBlankDraftApprovalMock(data) {
     applyItem: data.applyItem || '',
     detail: data.detail || '',
     expectedSignDate: data.expectedSignDate || '',
+    unsignedReason: data.unsignedReason || '',
+    businessContent: data.businessContent || '',
+    ourSignSubject: data.ourSignSubject || '',
+    partnerSignSubject: data.partnerSignSubject || '',
+    invoiceContent: data.invoiceContent || '',
+    invoiceTaxRate: data.invoiceTaxRate || '',
+    taxMgmtFeeStandard: data.taxMgmtFeeStandard || '',
+    settleMode: data.settleMode || '',
+    needAdvance: data.needAdvance || '',
+    advanceRemark: data.advanceRemark || '',
     images: Array.isArray(data.images) ? data.images : [],
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     approver: data.approver || '',

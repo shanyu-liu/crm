@@ -1,17 +1,16 @@
 <!-- 投标结果登记/编辑弹窗：登记或修改中标/未中标结果、金额、排名、得分、说明 -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="isEditing ? '编辑开标结果' : '登记开标结果'"
-    width="760px"
-    top="6vh"
+    size="960px"
     @closed="handleClosed"
   >
     <ElForm ref="formRef" :model="form" :rules="formRules" label-width="120px">
       <ElRow :gutter="16">
         <ElCol :span="12">
           <ElFormItem label="开标结果" prop="result">
-            <ElSelect v-model="form.result" placeholder="请选择开标结果" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.result" placeholder="请选择开标结果" style="width: 100%">
               <ElOption label="中标" :value="1" />
               <ElOption label="未中标" :value="2" />
               <ElOption label="流标" :value="3" />
@@ -81,23 +80,14 @@
         </ElCol>
         <ElCol :span="8">
           <ElFormItem label="我司排名">
-            <ElInputNumber
-              v-model="form.winRank"
-              :min="1"
-              placeholder="我方排名"
-              style="width: 100%"
-            />
+            <!-- 文本录入：支持「并列第2」等非纯数字表述 -->
+            <ElInput v-model="form.winRank" maxlength="50" placeholder="如：并列第2" />
           </ElFormItem>
         </ElCol>
         <ElCol :span="8">
           <ElFormItem label="我司得分">
-            <ElInputNumber
-              v-model="form.score"
-              :min="0"
-              :precision="2"
-              placeholder="评分总分"
-              style="width: 100%"
-            />
+            <!-- 文本录入：支持「85.5分」等带单位表述 -->
+            <ElInput v-model="form.score" maxlength="50" placeholder="如：85.5分" />
           </ElFormItem>
         </ElCol>
         <ElCol :span="8">
@@ -177,7 +167,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -211,8 +201,9 @@
   const initialForm = () => ({
     result: undefined as number | undefined,
     winAmount: undefined as number | undefined,
-    winRank: undefined as number | undefined,
-    score: undefined as number | undefined,
+    // 排名/得分改为文本录入，支持「并列第2」「85.5分」等非纯数字表述
+    winRank: '',
+    score: '',
     remark: '',
     openTime: '',
     projectStartTime: '',
@@ -253,8 +244,8 @@
         Object.assign(form, {
           result: resultCode,
           winAmount: ed.winAmount ?? undefined,
-          winRank: ed.winRank ?? undefined,
-          score: ed.score ?? undefined,
+          winRank: ed.winRank ?? '',
+          score: ed.score ?? '',
           remark: ed.resultRemark || '',
           openTime: or?.openTime || ed.openTime || '',
           projectStartTime: or?.projectStartTime || '',
@@ -281,8 +272,8 @@
       await registerResult(props.biddingId, {
         result: form.result!,
         winAmount: form.winAmount,
-        winRank: form.winRank,
-        score: form.score,
+        winRank: form.winRank || undefined,
+        score: form.score || undefined,
         resultRemark: form.remark,
         openTime: form.openTime || undefined,
         projectStartTime: form.projectStartTime || undefined,

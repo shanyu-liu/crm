@@ -13,7 +13,7 @@
       </ElFormItem>
       <div class="dict-select-row">
         <ElFormItem label="上级字典" prop="parentDictCode">
-          <ElSelect
+          <ElSelect fit-input-width
             v-model="form.parentDictCode"
             placeholder="请选择上级字典"
             filterable
@@ -30,7 +30,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="下级字典" prop="childDictCode">
-          <ElSelect
+          <ElSelect fit-input-width
             v-model="form.childDictCode"
             placeholder="请选择下级字典"
             filterable
@@ -64,18 +64,20 @@
             <span v-if="!canAddRow" class="tip-text">请先选择上级字典和下级字典</span>
           </div>
           <ElTable :data="form.mappingItems" border size="small" empty-text="暂无映射明细，请添加">
-            <ElTableColumn label="上级字典项" min-width="200" show-overflow-tooltip>
+            <ElTableColumn label="上级字典项" min-width="200" align="center" show-overflow-tooltip>
               <template #default="{ row }">{{ parentItemName(row.parentItemId) }}</template>
             </ElTableColumn>
-            <ElTableColumn label="下级字典项（可多选）" min-width="280" show-overflow-tooltip>
+            <ElTableColumn label="下级字典项（可多选）" min-width="280" align="center" show-overflow-tooltip>
               <template #default="{ row }">{{ childItemNames(row.childItemIds) }}</template>
             </ElTableColumn>
-            <ElTableColumn label="操作" width="110" align="center">
+            <ElTableColumn label="操作" width="110" align="left">
               <template #default="{ row, $index }">
-                <ElButton link type="primary" @click="openItemDialog(row as MappingItem, $index)"
-                  >编辑</ElButton
-                >
-                <ElButton link type="danger" @click="removeRow($index)">删除</ElButton>
+                <div class="op-actions">
+                  <ElButton link type="primary" @click="openItemDialog(row as MappingItem, $index)"
+                    >编辑</ElButton
+                  >
+                  <ElButton link type="danger" @click="removeRow($index)">删除</ElButton>
+                </div>
               </template>
             </ElTableColumn>
           </ElTable>

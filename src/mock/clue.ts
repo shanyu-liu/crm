@@ -10,7 +10,7 @@
  * - 列表统一返回 { list, pagination: { page, pageSize, total } }
  */
 
-import { recordAudit } from './auditLog'
+import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
 import { getUserNameByIdMock } from './organization'
 import { getAssignConfigMock, addOpportunityMock, addFollowMock } from './opportunity'
@@ -22,13 +22,20 @@ registerEntityFields(
   'clue',
   {
     customerName: '客户名称',
+    customerUnitName: '客户单位',
     region: '地区',
     detail: '线索详情',
     source: '线索来源',
     assignStatus: '分配状态',
+    validStatus: '有效性状态',
     ownerName: '负责人'
   },
-  { enumMaps: { assignStatus: { 1: '待分配', 2: '已分配' } } }
+  {
+    enumMaps: {
+      assignStatus: { 1: '待分配', 2: '已分配' },
+      validStatus: { 1: '有效', 2: '无效' }
+    }
+  }
 )
 
 // 注册线索跟进记录审计字段中文名
@@ -170,23 +177,207 @@ export const mockClues = [
     creatorName: '系统',
     createTime: '2026-08-07 16:40:00',
     updateTime: '2026-08-07 16:40:00'
+  },
+  {
+    // 手工录入后标记无效的线索：已分配负责人，因信息不全作废，保留在列表可恢复
+    id: 8,
+    customerName: '西安高新数据服务有限公司',
+    regionPath: ['陕西省', '西安市'],
+    detail: '展会收集名片，客户仅表达初步兴趣，联系方式与预算信息均缺失，暂无法推进。',
+    source: '手工录入',
+    sourceType: 2,
+    ownerId: 3,
+    ownerName: '',
+    assignStatus: 2,
+    // 有效性状态标记为无效（2），无效原因 4 信息不全
+    validStatus: 2,
+    invalidReason: 4,
+    invalidReasonDesc: '联系方式与预算缺失，无法继续跟进',
+    creatorId: 1,
+    creatorName: '超级管理员',
+    createTime: '2026-08-08 11:20:00',
+    updateTime: '2026-08-09 09:10:00'
+  },
+  {
+    // 投标未中标衍生线索后标记无效：项目已结束无跟进价值，作废保留可恢复
+    id: 9,
+    customerName: '杭州市城建档案馆',
+    regionPath: ['浙江省', '杭州市'],
+    detail: '客户「杭州市城建档案馆」的招投标项目《城建档案数字化管理平台》未中标，系统自动生成跟进线索',
+    source: '投标未中标',
+    sourceType: 4,
+    sourceRefId: 6,
+    sourceRefName: '城建档案数字化管理平台',
+    // 已分配负责人（列表恒为已分配），后被标记无效保留在列表可恢复
+    ownerId: 5,
+    ownerName: '',
+    assignStatus: 2,
+    // 有效性状态标记为无效（2），无效原因 5 已结束
+    validStatus: 2,
+    invalidReason: 5,
+    invalidReasonDesc: '项目已结束，无二次合作机会',
+    creatorId: null,
+    creatorName: '系统',
+    createTime: '2026-08-08 15:30:00',
+    updateTime: '2026-08-08 16:00:00'
+  },
+  {
+    // 手工录入后标记无效：与已有线索重复录入，作废保留可恢复
+    id: 10,
+    customerName: '合肥智能网联汽车产业园',
+    regionPath: ['安徽省', '合肥市'],
+    detail: '产业园区车联网数据平台建设意向，经核查与市场部同事已录线索为同一项目。',
+    source: '手工录入',
+    sourceType: 2,
+    ownerId: 4,
+    ownerName: '',
+    assignStatus: 2,
+    // 有效性状态标记为无效（2），无效原因 1 重复商机
+    validStatus: 2,
+    invalidReason: 1,
+    invalidReasonDesc: '与线索「合肥车联网数据平台」重复，保留先录入的一条',
+    creatorId: 1,
+    creatorName: '超级管理员',
+    createTime: '2026-08-10 09:20:00',
+    updateTime: '2026-08-11 14:30:00'
+  },
+  {
+    // 手工录入后标记无效：客户所属行业非目标行业，作废保留可恢复
+    id: 11,
+    customerName: '济南明德文化传媒有限公司',
+    regionPath: ['山东省', '济南市'],
+    detail: '客户咨询短视频内容管理系统开发，属文化传媒行业，不在公司承接范围内。',
+    source: '手工录入',
+    sourceType: 2,
+    // 已分配负责人后才被标记无效（主列表恒为已分配，待分配的在公海页且公海排除无效线索）
+    ownerId: 5,
+    ownerName: '',
+    assignStatus: 2,
+    // 有效性状态标记为无效（2），无效原因 2 非目标行业
+    validStatus: 2,
+    invalidReason: 2,
+    invalidReasonDesc: '文化传媒行业非目标客户群，不予跟进',
+    creatorId: 1,
+    creatorName: '超级管理员',
+    createTime: '2026-08-11 10:40:00',
+    updateTime: '2026-08-12 09:15:00'
+  },
+  {
+    // 爬虫线索审核通过后标记无效：预算低于承接门槛，作废保留可恢复
+    // 注意：sourceType=1 的审核态与无效原因由 SEED_CLUE_CRAWLER_STATE 统一覆盖，须在该表登记 id
+    id: 12,
+    customerName: '洛阳市涧西区政务服务中心',
+    regionPath: ['河南省', '洛阳市'],
+    detail: '政务服务大厅排队叫号系统升级采购，公告预算 18 万元。',
+    source: '中国政府采购网',
+    sourceType: 1,
+    // 审核有效后已分配负责人，再被标记无效（实际值由 SEED_CLUE_CRAWLER_STATE 覆盖）
+    ownerId: 3,
+    ownerName: '',
+    assignStatus: 2,
+    // 有效性状态标记为无效（2），无效原因 3 预算不符（原因值实际取自爬虫状态表）
+    validStatus: 2,
+    creatorId: null,
+    creatorName: '系统爬虫',
+    createTime: '2026-08-12 08:00:00',
+    updateTime: '2026-08-13 11:20:00'
+  },
+  {
+    // 手工录入有效线索：已关联客户档案（customerId 见 SEED_CLUE_CUSTOMER_IDS），已分配负责人
+    id: 13,
+    customerName: '杭州智联信息服务有限公司',
+    regionPath: ['浙江省', '杭州市'],
+    detail: '客户计划升级人力资源共享服务平台，已明确年度预算约 120 万元，需在四季度完成选型。',
+    source: '手工录入',
+    sourceType: 2,
+    ownerId: 5,
+    ownerName: '',
+    assignStatus: 2,
+    creatorId: 1,
+    creatorName: '超级管理员',
+    createTime: '2026-08-13 09:40:00',
+    updateTime: '2026-08-17 15:20:00'
+  },
+  {
+    // 手工录入有效线索：未关联客户档案（转商机时补选客户单位）
+    id: 14,
+    customerName: '青岛港航数据服务中心',
+    regionPath: ['山东省', '青岛市'],
+    detail: '港区调度数据中台建设意向，客户信息化负责人已确认将于下季度启动招标准备。',
+    source: '手工录入',
+    sourceType: 2,
+    ownerId: 4,
+    ownerName: '',
+    assignStatus: 2,
+    creatorId: 1,
+    creatorName: '超级管理员',
+    createTime: '2026-08-14 11:05:00',
+    updateTime: '2026-08-18 10:30:00'
+  },
+  {
+    // 爬虫线索审核通过并已分配（审核态与分配态实际取自 SEED_CLUE_CRAWLER_STATE）
+    id: 15,
+    customerName: '长沙市轨道交通集团',
+    regionPath: ['湖南省', '长沙市'],
+    detail: '招标公告：轨道交通线网运营监测平台建设，预算约 560 万元，投标截止 2026-09-18。',
+    source: '中国招标投标公共服务平台',
+    sourceType: 1,
+    ownerId: 3,
+    ownerName: '',
+    assignStatus: 2,
+    creatorId: null,
+    creatorName: '系统爬虫',
+    createTime: '2026-08-15 08:00:00',
+    updateTime: '2026-08-18 09:10:00'
+  },
+  {
+    // 爬虫线索审核通过并已分配（审核态与分配态实际取自 SEED_CLUE_CRAWLER_STATE）
+    id: 16,
+    customerName: '福州市大数据发展管理委员会',
+    regionPath: ['福建省', '福州市'],
+    detail: '政务数据共享交换平台扩容采购，公告预算 340 万元，要求具备省级政务云项目业绩。',
+    source: '中国政府采购网',
+    sourceType: 1,
+    ownerId: 7,
+    ownerName: '',
+    assignStatus: 2,
+    creatorId: null,
+    creatorName: '系统爬虫',
+    createTime: '2026-08-17 08:00:00',
+    updateTime: '2026-08-19 14:25:00'
   }
 ]
 
 // 种子线索 → 关联客户档案 ID 映射（对齐客户模块 mock 的客户单位 ID）
-const SEED_CLUE_CUSTOMER_IDS = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 }
+const SEED_CLUE_CUSTOMER_IDS = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 13: 5 }
 
 // 爬虫线索种子审核态与分配态覆盖：审核走「待审核→有效(进公海)/无效」双轨，覆盖各状态示例
-// id1 待审核 / id2 有效(公海无主) / id3 无效
+// id1 待审核 / id2 有效(公海无主) / id3 无效 / id12 审核有效但被标记无效性(validStatus=2)
 const SEED_CLUE_CRAWLER_STATE = {
   1: { auditStatus: 1, ownerId: null, ownerName: '', assignStatus: 1 },
   2: { auditStatus: 2, ownerId: null, ownerName: '', assignStatus: 1 },
-  3: { auditStatus: 3, ownerId: null, ownerName: '', assignStatus: 1, invalidReason: 5, invalidReasonDesc: '项目已结束' }
+  3: { auditStatus: 3, ownerId: null, ownerName: '', assignStatus: 1, invalidReason: 5, invalidReasonDesc: '项目已结束' },
+  12: {
+    auditStatus: 2,
+    ownerId: 3,
+    ownerName: '',
+    assignStatus: 2,
+    invalidReason: 3,
+    invalidReasonDesc: '预算 18 万元，低于承接门槛'
+  },
+  // id15/16 审核有效且已分配，作为主列表的有效爬虫线索样本
+  15: { auditStatus: 2, ownerId: 3, ownerName: '', assignStatus: 2 },
+  16: { auditStatus: 2, ownerId: 7, ownerName: '', assignStatus: 2 }
 }
 
 // 补齐种子数据：客户关联 ID、审核/无效字段、转化状态默认值
 mockClues.forEach((c) => {
   c.customerId = SEED_CLUE_CUSTOMER_IDS[c.id] ?? null
+  // 有效性状态：默认有效（1），种子已显式声明无效（2）的保留其声明值，独立于爬虫审核 auditStatus
+  c.validStatus = c.validStatus ?? 1
+  // 客户单位档案名：仅关联了客户单位(customerId 有值)的线索才带出档案名，
+  // 种子 customerName 本为档案名，直接迁移；未关联(如合同到期/未中标衍生线索)留空，转商机时补选
+  c.customerUnitName = c.customerId != null ? c.customerName : ''
   c.converted = false
   c.convertedOpportunityId = null
   // 溯源实体字段：合同到期/未中标线索种子已写死，其余来源（爬虫/手工）补 null 保持字段一致
@@ -202,9 +393,10 @@ mockClues.forEach((c) => {
     c.invalidReason = state.invalidReason ?? null
     c.invalidReasonDesc = state.invalidReasonDesc || ''
   } else {
+    // 手工/系统衍生线索无需审核；无效原因保留种子声明值（标记无效的线索有值，其余为空）
     c.auditStatus = null
-    c.invalidReason = null
-    c.invalidReasonDesc = ''
+    c.invalidReason = c.invalidReason ?? null
+    c.invalidReasonDesc = c.invalidReasonDesc || ''
   }
   // 负责人姓名按 ownerId 反查补齐
   if (c.ownerId && !c.ownerName) c.ownerName = getUserNameByIdMock(c.ownerId) || ''
@@ -259,18 +451,45 @@ function matchClueOwner(regionPath) {
 
 /** 按查询条件过滤线索列表 */
 function filterClues(params = {}) {
-  const { customerName, source, sourceType, assignStatus, ownerId, creatorName } = params
+  const {
+    customerName,
+    source,
+    sourceType,
+    assignStatus,
+    validStatus,
+    ownerId,
+    creatorName,
+    regionKeyword,
+    startTime,
+    endTime
+  } = params
   return mockClues.filter((c) => {
     if (customerName && !c.customerName.includes(customerName)) return false
     if (source && c.source !== source) return false
     // 来源类型筛选：按 sourceType 枚举匹配（爬虫线索不细分平台）
     if (sourceType != null && c.sourceType !== Number(sourceType)) return false
     if (assignStatus != null && c.assignStatus !== Number(assignStatus)) return false
+    // 有效性状态筛选：1有效 2无效
+    if (validStatus != null && c.validStatus !== Number(validStatus)) return false
     if (ownerId != null && c.ownerId !== Number(ownerId)) return false
     // 创建人筛选：按创建人名称精确匹配（含「系统爬虫」「系统」等非人员账户）
     if (creatorName && c.creatorName !== creatorName) return false
+    // 地区关键词筛选：按省市路径拼接文本模糊匹配
+    if (regionKeyword && !(c.regionPath || []).join('/').includes(regionKeyword)) return false
+    // 创建时间范围筛选（含止日全天）
+    if (startTime && c.createTime < startTime) return false
+    if (endTime && c.createTime > endTime + ' 23:59:59') return false
     return true
   })
+}
+
+/**
+ * 按客户 ID 查询关联线索（供客户详情聚合展示）
+ * 按创建时间倒序，不做审核状态过滤（客户视角下所有关联线索均可见）
+ * @param {number} customerId 客户档案 ID
+ */
+export function getCluesByCustomerMock(customerId) {
+  return mockClues.filter((c) => c.customerId === customerId).sort((a, b) => b.id - a.id)
 }
 
 /** 通用分页 */
@@ -282,25 +501,35 @@ function paginate(list, page = 1, pageSize = 20) {
 
 /**
  * 获取线索列表（分页，按创建时间倒序）
- * 排除待审核(auditStatus=1)与无效(auditStatus=3)的爬虫线索——这两类在爬虫线索审核页处理
+ * 口径与商机列表一致：仅展示已分配(assignStatus=2、有负责人)的线索；
+ * 待分配线索(assignStatus=1)走「待分配线索」页处理，此处不展示。
+ * 同时排除待审核(auditStatus=1)与无效(auditStatus=3)的爬虫线索——这两类在爬虫线索审核页处理。
  */
 export function getClueListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
   const list = filterClues(params)
     .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3)
+    // 仅已分配线索进入主列表，待分配的在「待分配线索」页手动分配
+    .filter((c) => c.assignStatus === 2)
     .sort((a, b) => b.id - a.id)
   return paginate(list, page, pageSize)
 }
 
 /**
  * 获取线索创建人去重选项（供列表筛选下拉）
- * 与主列表口径一致（排除待审核/无效爬虫线索），按创建人名称去重，含「系统爬虫」「系统」等非人员账户
+ * 默认口径与主列表一致（仅已分配、排除待审核/无效爬虫线索）；
+ * scope==='sea' 时取公海池口径（有效 auditStatus===2 且无主、非无效），供公海页筛选。
+ * 按创建人名称去重，含「系统爬虫」「系统」等非人员账户
+ * @param {object} params 查询参数，含 scope
  * @returns {string[]} 去重后的创建人名称数组
  */
-export function getClueCreatorOptionsMock() {
-  const names = mockClues
-    .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3 && c.creatorName)
-    .map((c) => c.creatorName)
+export function getClueCreatorOptionsMock(params = {}) {
+  const { scope } = params || {}
+  const source =
+    scope === 'sea'
+      ? mockClues.filter((c) => c.auditStatus === 2 && !c.ownerId && c.validStatus !== 2)
+      : mockClues.filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3 && c.assignStatus === 2)
+  const names = source.filter((c) => c.creatorName).map((c) => c.creatorName)
   return Array.from(new Set(names))
 }
 
@@ -328,6 +557,8 @@ export function addClueMock(data) {
     id: nextClueId++,
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
+    // 客户单位档案名：选了客户单位则带出，未选留空（客户单位录入选填）
+    customerUnitName: data.customerUnitName || '',
     regionPath,
     detail: data.detail || '',
     source: '手工录入',
@@ -339,6 +570,8 @@ export function addClueMock(data) {
     auditStatus: null,
     invalidReason: null,
     invalidReasonDesc: '',
+    // 新录入线索默认有效
+    validStatus: 1,
     converted: false,
     convertedOpportunityId: null,
     creatorId,
@@ -359,6 +592,45 @@ export function addClueMock(data) {
 }
 
 /**
+ * 编辑线索基本信息
+ * 仅更新客户名称/客户单位/地区/线索详情 4 个基本字段，
+ * 不触发地域自动分配、不改动负责人/来源/分配状态/审核状态；
+ * 已转商机的线索不可编辑。按字段级 diff 记录编辑操作日志。
+ * @param {number} id 线索 ID
+ * @param {Object} data 待更新的基本字段
+ * @returns {Object} 更新后的线索
+ */
+export function updateClueMock(id, data = {}) {
+  const clue = mockClues.find((c) => c.id === id)
+  if (!clue) throw new Error('线索不存在')
+  if (clue.converted) throw new Error('该线索已转化为商机，不可编辑')
+  if (clue.validStatus === 2) throw new Error('该线索已标记无效，不可编辑')
+  const regionPath = Array.isArray(data.regionPath) ? data.regionPath : []
+  // 变更前快照（仅取参与 diff 的字段，region 用数组值供格式化器顿号拼接）
+  const before = {
+    customerName: clue.customerName,
+    customerUnitName: clue.customerUnitName,
+    region: clue.regionPath,
+    detail: clue.detail
+  }
+  // 落库更新（客户单位选填，未选时档案名留空）
+  clue.customerId = data.customerId ?? null
+  clue.customerName = data.customerName || ''
+  clue.customerUnitName = data.customerUnitName || ''
+  clue.regionPath = regionPath
+  clue.detail = data.detail || ''
+  clue.updateTime = new Date().toLocaleString('zh-CN')
+  // 字段级 diff 操作日志（无变化则不记录）
+  recordUpdate('clue', clue.id, clue.customerName, before, {
+    customerName: clue.customerName,
+    customerUnitName: clue.customerUnitName,
+    region: clue.regionPath,
+    detail: clue.detail
+  })
+  return { ...clue }
+}
+
+/**
  * 系统衍生线索入口（合同到期 sourceType=3 / 投标未中标 sourceType=4 等自动生成）
  * 与手工录入共用地域自动分配：命中→已分配；未命中/无地区→待分配。
  * @param {Object} data 已由字段转换引擎组装好的线索字段（customerName/regionPath/detail）
@@ -373,6 +645,9 @@ export function addSystemClueMock(data, meta = {}) {
     id: nextClueId++,
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
+    // 客户单位档案名：合同到期衍生线索传了 customerId(customerName 即档案名)则带出，
+    // 未中标衍生线索无 customerId 则留空，转商机时补选
+    customerUnitName: data.customerId != null ? data.customerName || '' : '',
     regionPath,
     detail: data.detail || '',
     source: meta.source || data.source || '系统衍生',
@@ -386,6 +661,8 @@ export function addSystemClueMock(data, meta = {}) {
     auditStatus: null,
     invalidReason: null,
     invalidReasonDesc: '',
+    // 系统衍生线索默认有效
+    validStatus: 1,
     converted: false,
     convertedOpportunityId: null,
     creatorId: 1,
@@ -404,33 +681,67 @@ export function addSystemClueMock(data, meta = {}) {
   return newClue
 }
 
-/** 删除线索 */
-export function deleteClueMock(id) {
-  const index = mockClues.findIndex((c) => c.id === id)
-  if (index === -1) throw new Error('线索不存在')
-  const removed = mockClues[index]
-  mockClues.splice(index, 1)
-  // 记录删除操作日志
+/**
+ * 标记线索无效（替代删除的作废操作）
+ * 线索保留在列表并置 validStatus=2 + 无效原因；已转商机的线索不可作废。
+ * @param {number} id 线索 ID
+ * @param {Object} data { invalidReason 无效原因(必填), invalidReasonDesc 原因说明 }
+ */
+export function voidClueMock(id, data = {}) {
+  const clue = mockClues.find((c) => c.id === id)
+  if (!clue) throw new Error('线索不存在')
+  if (clue.converted) throw new Error('该线索已转化为商机，不可标记无效')
+  if (clue.validStatus === 2) throw new Error('该线索已是无效状态')
+  if (data.invalidReason == null) throw new Error('请选择无效原因')
+  clue.validStatus = 2
+  clue.invalidReason = data.invalidReason
+  clue.invalidReasonDesc = data.invalidReasonDesc || ''
+  clue.updateTime = new Date().toLocaleString('zh-CN')
   recordAudit({
     entityType: 'clue',
     entityId: id,
-    entityName: removed.customerName,
-    action: 'delete',
-    summary: `删除线索「${removed.customerName}」`
+    entityName: clue.customerName,
+    action: 'action',
+    summary: `标记线索无效${clue.invalidReasonDesc ? `（${clue.invalidReasonDesc}）` : ''}`
+  })
+  return true
+}
+
+/** 恢复线索有效（无效线索 → 有效，清空无效原因） */
+export function restoreClueMock(id) {
+  const clue = mockClues.find((c) => c.id === id)
+  if (!clue) throw new Error('线索不存在')
+  if (clue.validStatus !== 2) throw new Error('该线索非无效状态，无需恢复')
+  clue.validStatus = 1
+  clue.invalidReason = null
+  clue.invalidReasonDesc = ''
+  clue.updateTime = new Date().toLocaleString('zh-CN')
+  recordAudit({
+    entityType: 'clue',
+    entityId: id,
+    entityName: clue.customerName,
+    action: 'action',
+    summary: '恢复线索有效'
   })
   return true
 }
 
 /**
- * 待分配线索列表（assignStatus===1，分页）
- * 包含手工录入未命中地域的线索，以及审核有效但未命中省份分配规则的爬虫线索
- *（后者同时出现在公海池，二者并存）；被认领或手动分配后 assignStatus 置 2，两处同步消失。
- * 仅排除待审核(auditStatus=1)与无效(auditStatus=3)。
+ * 线索分配列表（显示全量参与分配的线索，分页）
+ * 含已分配与待分配线索，供管理员统一调整负责人；可选按 assignStatus 筛选。
+ * 排除：待审核(auditStatus=1)、无效(auditStatus=3)、无效性(validStatus=2)、
+ * 已转化(converted=true)线索——这些不参与分配。已转化线索的负责人已与商机脱钩，
+ * 与 updateClueMock/voidClueMock 的 converted 锁定口径保持一致。
  */
 export function getCluePendingListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
-  const list = filterClues({ ...params, assignStatus: 1 })
+  // 透传 assignStatus 做可选筛选（不传则含已分配+待分配全量）
+  const list = filterClues(params)
     .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3)
+    // 无效线索不参与分配
+    .filter((c) => c.validStatus !== 2)
+    // 已转化商机的线索不再参与分配（负责人已交由商机独立管理）
+    .filter((c) => !c.converted)
     .sort((a, b) => b.id - a.id)
   return paginate(list, page, pageSize)
 }
@@ -442,6 +753,8 @@ export function assignClueMock(id, ownerId, ownerName) {
   clue.ownerId = Number(ownerId)
   clue.ownerName = ownerName || getUserNameByIdMock(Number(ownerId)) || ''
   clue.assignStatus = 2
+  // 打人工指派标记：此后自动分配（审核转有效等）不再覆盖其负责人
+  clue.manualAssigned = true
   clue.updateTime = new Date().toLocaleString('zh-CN')
   // 记录手动分配操作日志
   recordAudit({
@@ -454,7 +767,7 @@ export function assignClueMock(id, ownerId, ownerName) {
   return true
 }
 
-/** 批量分配待分配线索负责人 */
+/** 批量分配线索负责人（逐条走 assignClueMock，同样打人工指派标记） */
 export function batchAssignClueMock(ids = [], ownerId, ownerName) {
   ids.forEach((id) => assignClueMock(id, ownerId, ownerName))
   return { count: ids.length }
@@ -502,19 +815,32 @@ export function addClueFollowMock(data) {
  * 线索详情写入商机首条跟进记录留存；线索标记为已转化，不可重复转化。
  * @returns {{opportunityId:number}} 新生成的商机 ID
  */
-export function convertClueToOpportunityMock(id) {
+export function convertClueToOpportunityMock(id, data = {}) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
   if (clue.converted) throw new Error('该线索已转化为商机，不可重复转化')
+  if (clue.validStatus === 2) throw new Error('该线索已标记无效，不可转商机')
+  // 补选客户单位：线索未关联客户单位时须由调用方传入，落库到线索并作为商机客户单位
+  if (data.customerId != null) {
+    clue.customerId = Number(data.customerId)
+    clue.customerUnitName = data.customerUnitName || ''
+  }
+  // 客户单位为转商机必填项：仍无关联则阻断
+  if (clue.customerId == null) throw new Error('转商机前须先关联客户单位')
   // 复用商机新增逻辑：指定负责人（沿用线索负责人）走「指定优先」分支
+  // 商机客户单位取档案名 customerUnitName，商机名以线索客户名称(自由填)标识
   const opp = addOpportunityMock({
     name: `${clue.customerName}（线索转化）`,
     customerId: clue.customerId,
-    customerName: clue.customerName,
+    customerName: clue.customerUnitName || clue.customerName,
     businessRegion: (clue.regionPath || []).join('/'),
     source: 5,
     sourceClueId: clue.id,
     sourceClueName: clue.customerName,
+    // 溯源实体随线索带到商机：合同到期(3)→关联合同、投标未中标(4)→关联招投标项目，供商机追溯原始实体
+    sourceRefType: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceType : null,
+    sourceRefId: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceRefId : null,
+    sourceRefName: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceRefName : '',
     ownerId: clue.ownerId,
     ownerName: clue.ownerName
   })
@@ -570,6 +896,18 @@ export function markClueValidMock(id) {
   clue.auditStatus = 2
   clue.invalidReason = null
   clue.invalidReasonDesc = ''
+  // 已被人工手动指派过的线索：自动分配不覆盖，保留现负责人
+  if (clue.manualAssigned) {
+    clue.updateTime = new Date().toLocaleString('zh-CN')
+    recordAudit({
+      entityType: 'clue',
+      entityId: id,
+      entityName: clue.customerName,
+      action: 'action',
+      summary: `审核标记为有效，保留人工指派负责人${clue.ownerName}`
+    })
+    return true
+  }
   // 按爬虫线索专属规则的地区省份匹配，命中则直接配人，未命中则进公海池
   const matched = matchCrawlerClueOwner(clue.regionPath)
   if (matched) {
@@ -626,6 +964,18 @@ export function remarkClueValidMock(id) {
   clue.auditStatus = 2
   clue.invalidReason = null
   clue.invalidReasonDesc = ''
+  // 已被人工手动指派过的线索：自动分配不覆盖，保留现负责人
+  if (clue.manualAssigned) {
+    clue.updateTime = new Date().toLocaleString('zh-CN')
+    recordAudit({
+      entityType: 'clue',
+      entityId: id,
+      entityName: clue.customerName,
+      action: 'action',
+      summary: `重新标记为有效，保留人工指派负责人${clue.ownerName}`
+    })
+    return true
+  }
   // 按爬虫线索专属规则的地区省份匹配，命中则直接配人，未命中则进公海池
   const matched = matchCrawlerClueOwner(clue.regionPath)
   if (matched) {
@@ -653,6 +1003,8 @@ export function getClueSeaPoolListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
   const list = filterClues(params)
     .filter((c) => c.auditStatus === 2 && !c.ownerId)
+    // 无效线索不进入公海池
+    .filter((c) => c.validStatus !== 2)
     .sort((a, b) => b.id - a.id)
   return paginate(list, page, pageSize)
 }

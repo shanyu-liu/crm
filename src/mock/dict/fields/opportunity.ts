@@ -85,7 +85,8 @@ export const opportunityFields = [
   {
     id: 127,
     dictCode: 'budget',
-    dictName: '商机金额',
+    // 带单位「(万元)」与列表列 columnLabel 同名（详情/表单读 title||dictName，此处统一口径消除单位后缀异名）
+    dictName: '商机金额(万元)',
     ...loc('opportunity', 'opportunity_detail', 'basic_info'),
     fieldType: 'amount',
     placeholder: '万元',
@@ -135,19 +136,19 @@ export const opportunityFields = [
   {
     id: 131,
     dictCode: 'source',
-    dictName: '来源渠道',
+    dictName: '商机来源',
     ...loc('opportunity', 'opportunity_detail', 'basic_info'),
     fieldType: 'select',
-    placeholder: '请选择来源渠道',
+    placeholder: '请选择商机来源',
     status: 1,
-    remark: '线索来源渠道',
+    remark: '商机来源',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
   {
     id: 132,
     dictCode: 'leadLevel',
-    dictName: '线索级别',
+    dictName: '线索等级',
     ...loc('opportunity', 'opportunity_detail', 'basic_info'),
     fieldType: 'select',
     placeholder: '请选择线索级别',

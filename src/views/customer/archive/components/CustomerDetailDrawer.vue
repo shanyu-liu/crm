@@ -7,9 +7,7 @@
         <!-- 只读态显示编辑，编辑态显示保存/取消 -->
         <template #actions>
           <template v-if="!editMode">
-            <ElButton v-if="customer" link type="primary" @click="historyVisible = true"
-              >操作日志</ElButton
-            >
+            <AuditLogButton v-if="customer" entity-type="customer" :entity-id="customer?.id ?? null" />
             <ElButton v-if="customer" link type="primary" @click="editMode = true">编辑</ElButton>
           </template>
           <template v-else>
@@ -39,9 +37,6 @@
         >
           <!-- 地址/关联对象等不规则字段走插槽逃生舱，显示对应名称文案 -->
           <template #detail:region="{ entity }">{{ regionOf(entity) || '-' }}</template>
-          <template #detail:businessSegmentId="{ entity }">{{
-            entity.businessSegmentName || '-'
-          }}</template>
           <template #detail:departmentId="{ entity }">{{ entity.departmentName || '-' }}</template>
           <template #detail:ownerId="{ entity }">{{ entity.ownerName || '-' }}</template>
           <template #detail:parentId="{ entity }">{{ entity.parentName || '无' }}</template>
@@ -85,8 +80,8 @@
       <section class="tabs-block">
         <ElTabs v-model="activeTab">
           <ElTabPane :label="`关联商机 (${relations.opportunities.length})`" name="opportunity">
-            <!-- 列配置驱动：列的显隐/顺序/标题/宽度/对齐/格式化在「页面字段编排」维护，
-                 阶段列 tag 配色沿用全站 stageTagMap 经 tag-maps 注入 -->
+            <!-- 列配置驱动：列(ID/名称/地区/来源/创建时间/状态)在「页面字段编排 / 关联商机列表」维护，
+                 状态列 tag 配色沿用全站 stageTagMap 经 tag-maps 注入；名称列走插槽渲染为可点击链接 -->
             <DynamicTable
               menu="customer"
               sub-page="customer_detail"
@@ -94,7 +89,30 @@
               :data="relations.opportunities"
               empty-text="暂无关联商机"
               :tag-maps="{ stage: stageTagMap }"
-            />
+            >
+              <!-- 名称列：点击跳转商机列表并自动打开对应商机详情 -->
+              <template #col:name="{ row }">
+                <ElButton link type="primary" @click="goOpportunity(row.id)">{{ row.name }}</ElButton>
+              </template>
+            </DynamicTable>
+          </ElTabPane>
+
+          <ElTabPane :label="`关联线索 (${relations.clues.length})`" name="clue">
+            <!-- 列配置驱动：列(ID/名称/地区/来源/创建时间/状态)在「页面字段编排 / 关联线索列表」维护，
+                 状态列为分配状态，tag 配色经 clueAssignStatusMap 注入；名称列走插槽渲染为可点击链接 -->
+            <DynamicTable
+              menu="customer"
+              sub-page="customer_detail"
+              sub-module="rel_clue"
+              :data="relations.clues"
+              empty-text="暂无关联线索"
+              :tag-maps="{ assignStatus: clueAssignStatusMap }"
+            >
+              <!-- 名称列：点击跳转线索列表并自动打开对应线索详情 -->
+              <template #col:name="{ row }">
+                <ElButton link type="primary" @click="goClue(row.id)">{{ row.name }}</ElButton>
+              </template>
+            </DynamicTable>
           </ElTabPane>
 
           <ElTabPane :label="`拜访记录 (${relations.visits.length})`" name="visit">
@@ -105,7 +123,13 @@
               sub-module="rel_visit"
               :data="relations.visits"
               empty-text="暂无拜访记录"
+              row-key="id"
+              :default-expand-all="true"
             >
+              <!-- ID 列：点击跳转拜访记录列表并自动打开对应拜访详情 -->
+              <template #col:id="{ row }">
+                <ElButton link type="primary" @click="goVisit(row.id)">{{ row.id }}</ElButton>
+              </template>
               <!-- 展开行：展示该次拜访的 TO DO 清单及反馈结果 -->
               <template #expand="{ row }">
                   <div class="visit-todo-expand">
@@ -153,14 +177,19 @@
           </ElTabPane>
 
           <ElTabPane :label="`合同 (${relations.contracts.length})`" name="contract">
-            <!-- 列配置驱动：列在「页面字段编排 / 关联合同列表」维护 -->
+            <!-- 列配置驱动：列在「页面字段编排 / 关联合同列表」维护，合同名称列可点击跳合同详情 -->
             <DynamicTable
               menu="customer"
               sub-page="customer_detail"
               sub-module="rel_contract"
               :data="relations.contracts"
               empty-text="暂无合同"
-            />
+            >
+              <!-- 合同名称列：点击跳转合同列表并自动打开对应合同详情 -->
+              <template #col:name="{ row }">
+                <ElButton link type="primary" @click="goContract(row.id)">{{ row.name }}</ElButton>
+              </template>
+            </DynamicTable>
           </ElTabPane>
 
           <ElTabPane :label="`关键人信息 (${keyPersonCount})`" name="keyPerson">
@@ -171,7 +200,8 @@
           </ElTabPane>
 
           <ElTabPane :label="`下级客户 (${relations.subCustomers.length})`" name="sub">
-            <!-- 列配置驱动：列在「页面字段编排 / 下级客户列表」维护，客户状态标签配色由 tagMaps 注入 -->
+            <!-- 列配置驱动：列在「页面字段编排 / 下级客户列表」维护，客户状态标签配色由 tagMaps 注入，
+                 客户名称列可点击在本抽屉内切换到该下级客户的详情（下级客户即客户档案本身） -->
             <DynamicTable
               menu="customer"
               sub-page="customer_detail"
@@ -179,55 +209,66 @@
               :data="relations.subCustomers"
               empty-text="暂无下级客户"
               :tag-maps="{ customerStatus: statusTagMap }"
-            />
+            >
+              <!-- 客户名称列：点击在本抽屉内切换到该下级客户详情 -->
+              <template #col:name="{ row }">
+                <ElButton link type="primary" @click="goSubCustomer(row.id)">{{ row.name }}</ElButton>
+              </template>
+            </DynamicTable>
           </ElTabPane>
 
           <!-- 审批流程：独立展示本客户的审批流，为后续接入审批流系统预留 -->
-          <ElTabPane label="审批流程" name="approval" lazy>
-            <ApprovalFlow entity-type="customer" :entity-id="customer?.id ?? null" />
+          <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+            <ApprovalFlow
+              entity-type="customer"
+              :entity-id="customer?.id ?? null"
+              @count-change="approvalCount = $event"
+            />
           </ElTabPane>
         </ElTabs>
       </section>
     </div>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="customer"
-      :entity-id="customer?.id ?? null"
-    />
   </ElDrawer>
 </template>
 <script setup lang="ts">
   import { ref, reactive, computed, watch } from 'vue'
+  import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import {
     getCustomerRelations,
     gradeTagMap,
     type Customer,
     type RelatedOpportunity,
+    type RelatedClue,
     type RelatedContract,
     type RelatedVisit,
     type SubCustomer
   } from '@/api/customer'
   import { stageTagMap } from '@/api/opportunity'
+  import { clueAssignStatusMap } from '@/api/clue'
   import CustomerInfoEdit from './CustomerInfoEdit.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import KeyPersonTab from './KeyPersonTab.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
 
   defineOptions({ name: 'CustomerDetailDrawer' })
 
   const props = defineProps<{ open: boolean; customerId: number | null }>()
-  const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
+  const emit = defineEmits<{
+    'update:open': [value: boolean]
+    refresh: []
+    /** 请求在本抽屉内切换到指定下级客户的详情 */
+    'view-customer': [customerId: number]
+  }>()
 
   const editMode = ref(false)
   const editRef = ref<InstanceType<typeof CustomerInfoEdit>>()
-  // 操作日志抽屉开关
-  const historyVisible = ref(false)
+  // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
+  const approvalCount = ref(0)
 
   type TagType = 'info' | 'primary' | 'success' | 'danger'
 
@@ -249,6 +290,7 @@
     8: '其他'
   }
 
+  const router = useRouter()
   const visible = ref(false)
   const loading = ref(false)
   const activeTab = ref('opportunity')
@@ -275,10 +317,36 @@
   }))
   const relations = reactive({
     opportunities: [] as RelatedOpportunity[],
+    clues: [] as RelatedClue[],
     contracts: [] as RelatedContract[],
     visits: [] as RelatedVisit[],
     subCustomers: [] as SubCustomer[]
   })
+
+  /** 跳转商机列表并携带 detailId，自动打开对应商机详情 */
+  function goOpportunity(id: number) {
+    router.push({ name: 'OpportunityList', query: { detailId: String(id) } })
+  }
+
+  /** 跳转线索列表并携带 detailId，自动打开对应线索详情 */
+  function goClue(id: number) {
+    router.push({ name: 'ClueList', query: { detailId: String(id) } })
+  }
+
+  /** 跳转合同列表并携带 detailId，自动打开对应合同详情 */
+  function goContract(id: number) {
+    router.push({ name: 'ContractList', query: { detailId: String(id) } })
+  }
+
+  /** 跳转拜访记录列表并携带 detailId，自动打开对应拜访详情 */
+  function goVisit(id: number) {
+    router.push({ name: 'VisitRecord', query: { detailId: String(id) } })
+  }
+
+  /** 下级客户即客户档案本身：不跳页，交由父级在本抽屉内切换到该客户详情 */
+  function goSubCustomer(id: number) {
+    emit('view-customer', id)
+  }
 
   /** 加载客户详情聚合数据（带乱序保护：仅接受最新一次请求的结果） */
   async function fetchDetail(id: number) {
@@ -289,6 +357,7 @@
       if (id !== props.customerId) return
       customer.value = data?.customer || null
       relations.opportunities = data?.opportunities || []
+      relations.clues = data?.clues || []
       relations.contracts = data?.contracts || []
       relations.visits = data?.visits || []
       relations.subCustomers = data?.subCustomers || []

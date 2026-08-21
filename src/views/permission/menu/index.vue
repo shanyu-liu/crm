@@ -2,26 +2,27 @@
   <div class="permission-menu">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :inline="true" :model="filterForm" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="菜单名称">
-          <ElInput
-            v-model="filterForm.keyword"
-            placeholder="输入菜单名称"
-            clearable
-            class="filter-input"
-          />
+          <ElInput v-model="filterForm.keyword" placeholder="输入菜单名称" clearable />
         </ElFormItem>
         <ElFormItem label="菜单类型">
-          <ElSelect v-model="filterForm.type" placeholder="请选择" clearable class="filter-select">
+          <ElSelect fit-input-width filterable v-model="filterForm.type" placeholder="请选择" clearable>
             <ElOption label="目录" :value="0" />
             <ElOption label="菜单" :value="1" />
             <ElOption label="按钮" :value="2" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
+        <ElFormItem label="权限标识">
+          <ElInput v-model="filterForm.perms" placeholder="输入权限标识" clearable />
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="显示状态">
+          <ElSelect fit-input-width v-model="filterForm.isShow" placeholder="请选择" clearable>
+            <ElOption label="显示" :value="1" />
+            <ElOption label="隐藏" :value="0" />
+          </ElSelect>
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -30,6 +31,7 @@
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
@@ -40,6 +42,7 @@
           sub-module="menu_list"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           row-key="id"
           :tree-props="{ children: 'children' }"
           :default-expand-all="isExpanded"
@@ -47,6 +50,7 @@
           :action-width="260"
           height="100%"
           empty-text="暂无菜单数据"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 图标列：按图标名渲染 Element Plus 图标组件，无匹配回退文本 -->
           <template #col:icon="{ row }">
@@ -68,7 +72,7 @@
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleAdd((row as MenuItem).id)">新增</ElButton>
             <ElButton link type="primary" @click="handleEdit(row as MenuItem)">编辑</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as MenuItem)">操作日志</ElButton>
+            <AuditLogButton entity-type="menu" :entity-id="(row as MenuItem).id" />
             <ElButton link type="danger" @click="handleDelete(row as MenuItem)">删除</ElButton>
           </template>
         </DynamicTable>
@@ -76,7 +80,7 @@
     </ElCard>
 
     <!-- 新增/编辑对话框 -->
-    <ElDialog v-model="dialogVisible" :title="dialogTitle" width="600px" @closed="resetForm">
+    <ElDrawer v-model="dialogVisible" :title="dialogTitle" size="960px" @closed="resetForm">
       <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <ElFormItem label="菜单类型" prop="type">
           <ElRadioGroup v-model="form.type">
@@ -89,7 +93,7 @@
           <ElInput v-model="form.name" placeholder="请输入菜单名称" />
         </ElFormItem>
         <ElFormItem label="上级菜单">
-          <ElTreeSelect
+          <ElTreeSelect filterable
             v-model="form.parentId"
             :data="menuTreeOptions"
             :props="{ label: 'name' }"
@@ -133,25 +137,39 @@
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" @click="handleSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="menu" :entity-id="historyId" />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Document } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import * as Icons from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { getMenuTree, addMenu, updateMenu, deleteMenu, updateMenuStatus } from '@/api/permission'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useMenuExport } from './exportConfig'
+  import { applyMenuFilters, flattenMenus, type MenuItem } from './filterUtils'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'PermissionMenu' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('permission-menu')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   // 菜单类型标签配色（注入 DynamicTable 的 tag 列渲染，沿用原目录/菜单/按钮三色）
   const menuTagMaps = {
@@ -168,38 +186,16 @@
     return Icons[iconName as keyof typeof Icons] ?? null
   }
 
-  interface MenuItem {
-    id: number
-    parentId: number | null
-    name: string
-    router: string | null
-    perms: string | null
-    type: number
-    icon: string | null
-    orderNum: number
-    viewPath: string | null
-    keepAlive: number
-    isShow: number
-    createTime: string
-    updateTime: string
-    children?: MenuItem[]
-  }
-
   const filterForm = reactive({
     keyword: '',
-    type: undefined as number | undefined
+    type: undefined as number | undefined,
+    perms: '',
+    isShow: undefined as number | undefined
   })
 
   const loading = ref(false)
   const tableData = ref<MenuItem[]>([])
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: MenuItem) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
   const isExpanded = ref(true)
   const tableRef = ref()
 
@@ -240,14 +236,7 @@
     loading.value = true
     try {
       const { data } = await getMenuTree()
-      let list: MenuItem[] = data || []
-      if (filterForm.keyword) {
-        list = filterTreeByName(list, filterForm.keyword)
-      }
-      if (filterForm.type !== undefined) {
-        list = filterTreeByType(list, filterForm.type)
-      }
-      tableData.value = list
+      tableData.value = applyMenuFilters(data || [], filterForm)
     } catch {
       ElMessage.error('获取菜单列表失败')
     } finally {
@@ -255,49 +244,29 @@
     }
   }
 
-  const filterTreeByName = (tree: MenuItem[], keyword: string): MenuItem[] => {
-    return tree.reduce<MenuItem[]>((acc, item) => {
-      const children = item.children ? filterTreeByName(item.children, keyword) : []
-      if (item.name.includes(keyword) || children.length > 0) {
-        acc.push({ ...item, children: children.length > 0 ? children : item.children })
-      }
-      return acc
-    }, [])
-  }
-
-  const filterTreeByType = (tree: MenuItem[], type: number): MenuItem[] => {
-    return tree.reduce<MenuItem[]>((acc, item) => {
-      const children = item.children ? filterTreeByType(item.children, type) : []
-      if (item.type === type || children.length > 0) {
-        acc.push({ ...item, children })
-      }
-      return acc
-    }, [])
-  }
-
   const handleSearch = () => {
     fetchMenuList()
   }
 
-  // 将菜单树递归拍平成一维数组，供导出使用
-  const flattenMenus = (tree: MenuItem[]): MenuItem[] => {
-    return tree.reduce<MenuItem[]>((acc, item) => {
-      acc.push(item)
-      if (item.children && item.children.length > 0) {
-        acc.push(...flattenMenus(item.children))
-      }
-      return acc
-    }, [])
+  /** 重置筛选并重新查询 */
+  const handleReset = () => {
+    Object.assign(filterForm, {
+      keyword: '',
+      type: undefined,
+      perms: '',
+      isShow: undefined
+    })
+    handleSearch()
   }
 
-  // 菜单类型/显示枚举转中文
   // 导出：配置驱动主体列(跟随「权限管理/菜单信息」编排),按当前筛选拉全量菜单树拍平
   const { exporting, handleExport, loadExportColumns } = useMenuExport(async () => {
     const { data } = await getMenuTree()
-    let list: MenuItem[] = data || []
-    if (filterForm.keyword) list = filterTreeByName(list, filterForm.keyword)
-    if (filterForm.type !== undefined) list = filterTreeByType(list, filterForm.type)
-    return flattenMenus(list) as unknown as Record<string, unknown>[]
+    // 复用列表同一套筛选逻辑，避免导出漏应用部分筛选条件
+    return flattenMenus(applyMenuFilters(data || [], filterForm)) as unknown as Record<
+      string,
+      unknown
+    >[]
   })
 
   // 展开/折叠切换：更新 default-expand-all 值后触发引擎整表重渲染读取新值
@@ -433,10 +402,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

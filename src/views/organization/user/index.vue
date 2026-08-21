@@ -25,31 +25,32 @@
       <div class="user-content">
         <!-- 筛选卡片 -->
         <ElCard shadow="never" class="filter-card">
-          <ElForm :model="filterForm" :inline="true" class="filter-form">
+          <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
             <ElFormItem label="员工查询">
-              <ElInput
-                v-model="filterForm.keyword"
-                placeholder="输入姓名/账号/手机号"
-                clearable
-                class="filter-input"
-              />
+              <ElInput v-model="filterForm.keyword" placeholder="输入姓名/账号/手机号" clearable />
             </ElFormItem>
             <ElFormItem label="员工状态">
-              <ElSelect
-                v-model="filterForm.status"
-                placeholder="请选择"
-                clearable
-                class="filter-select"
-              >
+              <ElSelect v-model="filterForm.status" placeholder="全部" clearable filterable>
                 <ElOption label="启用" :value="1" />
                 <ElOption label="禁用" :value="0" />
               </ElSelect>
             </ElFormItem>
-            <ElFormItem class="filter-actions">
-              <ElButton type="primary" @click="handleSearch">搜索</ElButton>
-              <ElButton @click="handleReset">重置</ElButton>
+            <ElFormItem label="岗位">
+              <ElSelect v-model="filterForm.positionId" placeholder="全部" clearable filterable>
+                <ElOption v-for="pos in positionList" :key="pos.id" :label="pos.name" :value="pos.id" />
+              </ElSelect>
             </ElFormItem>
-          </ElForm>
+            <ElFormItem label="入职时间">
+              <ElDatePicker
+                v-model="filterForm.dateRange"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                clearable
+              />
+            </ElFormItem>
+          </FilterBar>
         </ElCard>
 
         <!-- 表格卡片 -->
@@ -81,6 +82,7 @@
               exporting && progressText ? progressText : '导出 Excel'
             }}</ElButton>
             <ElButton type="primary" @click="handleAdd">新增</ElButton>
+            <ColumnSettings v-model="checkList" @reset="resetColumns" />
           </div>
 
           <div class="table-container">
@@ -91,12 +93,14 @@
               sub-module="user_list"
               :data="tableData"
               :data-loading="loading"
+              :hidden-codes="hiddenCodes"
               selection
               row-key="id"
               :action-width="210"
               height="100%"
               empty-text="暂无用户数据"
               @selection-change="handleSelectionChange"
+              @columns-loaded="onColumnsLoaded"
             >
               <!-- 所属部门/岗位/角色：嵌套对象取值 -->
               <template #col:department="{ row }">{{
@@ -124,9 +128,7 @@
               <!-- 操作列：编辑/操作日志/删除，不参与编排 -->
               <template #actions="{ row }">
                 <ElButton link type="primary" @click="handleEdit(row as AdminUser)">编辑</ElButton>
-                <ElButton link type="primary" @click="openHistory(row as AdminUser)"
-                  >操作日志</ElButton
-                >
+                <AuditLogButton entity-type="user" :entity-id="(row as AdminUser).id" />
                 <ElButton link type="danger" @click="handleDelete(row as AdminUser)">删除</ElButton>
               </template>
             </DynamicTable>
@@ -153,7 +155,7 @@
     </div>
 
     <!-- 新增/编辑对话框 -->
-    <ElDialog v-model="dialogVisible" :title="dialogTitle" width="600px" @closed="resetForm">
+    <ElDrawer v-model="dialogVisible" :title="dialogTitle" size="960px" @closed="resetForm">
       <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <ElFormItem label="姓名" prop="name">
           <ElInput v-model="form.name" placeholder="请输入姓名" maxlength="20" />
@@ -168,7 +170,7 @@
           <ElInput v-model="form.phone" placeholder="请输入手机号" maxlength="11" />
         </ElFormItem>
         <ElFormItem label="所属部门" prop="departmentId">
-          <ElTreeSelect
+          <ElTreeSelect filterable
             v-model="form.departmentId"
             :data="departmentTree.filter((d: any) => d.id !== 0)"
             :props="{ label: 'name' }"
@@ -180,7 +182,7 @@
           />
         </ElFormItem>
         <ElFormItem label="岗位">
-          <ElSelect
+          <ElSelect fit-input-width filterable
             v-model="form.positionId"
             placeholder="请选择岗位"
             clearable
@@ -190,7 +192,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="角色">
-          <ElSelect
+          <ElSelect fit-input-width filterable
             v-model="form.roleIds"
             multiple
             placeholder="请选择角色"
@@ -208,10 +210,10 @@
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 批量设置岗位对话框 -->
-    <ElDialog v-model="positionDialogVisible" title="设置岗位" width="400px">
+    <!-- 批量设置岗位抽屉 -->
+    <ElDrawer v-model="positionDialogVisible" title="设置岗位" size="960px">
       <ElForm :model="positionForm" label-width="80px">
         <ElFormItem label="岗位">
           <ElInput v-model="positionForm.positionName" placeholder="请输入岗位" />
@@ -221,13 +223,13 @@
         <ElButton @click="positionDialogVisible = false">取消</ElButton>
         <ElButton type="primary" @click="handleConfirmSetPosition">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 批量设置角色对话框 -->
-    <ElDialog v-model="roleDialogVisible" title="设置角色" width="400px">
+    <!-- 批量设置角色抽屉 -->
+    <ElDrawer v-model="roleDialogVisible" title="设置角色" size="960px">
       <ElForm :model="roleForm" label-width="80px">
         <ElFormItem label="角色">
-          <ElSelect
+          <ElSelect fit-input-width filterable
             v-model="roleForm.roleIds"
             multiple
             placeholder="请选择角色"
@@ -242,10 +244,8 @@
         <ElButton @click="roleDialogVisible = false">取消</ElButton>
         <ElButton type="primary" @click="handleConfirmSetRole">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="user" :entity-id="historyId" />
   </div>
 </template>
 
@@ -253,15 +253,30 @@
   import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import { userApi, type AdminUser } from '@/api/user'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { useUserExport } from './exportConfig'
   import { departmentApi, type Department } from '@/api/department'
   import { getPositionList } from '@/api/organization'
   import { getRoleList } from '@/api/permission'
   import { maskPhone } from '@/utils/dataprocess/format'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'OrganizationUser' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('organization-user')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   // 用户列表行视图：列表接口返回嵌套对象（与详情态 AdminUser 的扁平字段不同），供列插槽取值
   interface UserRow {
@@ -283,7 +298,12 @@
   const tableData = ref<AdminUser[]>([])
   const selectedRows = ref<AdminUser[]>([])
 
-  const filterForm = reactive({ keyword: '', status: '' as any })
+  const filterForm = reactive({
+    keyword: '',
+    status: '' as any,
+    positionId: '' as number | '',
+    dateRange: undefined as [string, string] | undefined
+  })
 
   const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 
@@ -357,6 +377,9 @@
         keyword: filterForm.keyword || undefined,
         departmentId: selectedDeptId.value || undefined,
         status: filterForm.status !== '' ? filterForm.status : undefined,
+        positionId: filterForm.positionId === '' ? undefined : Number(filterForm.positionId),
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -377,6 +400,8 @@
   function handleReset() {
     filterForm.keyword = ''
     filterForm.status = ''
+    filterForm.positionId = ''
+    filterForm.dateRange = undefined
     pagination.page = 1
     loadUserList()
   }
@@ -541,6 +566,9 @@
       keyword: filterForm.keyword || undefined,
       departmentId: selectedDeptId.value || undefined,
       status: filterForm.status !== '' ? filterForm.status : undefined,
+      positionId: filterForm.positionId === '' ? undefined : Number(filterForm.positionId),
+      startTime: filterForm.dateRange?.[0],
+      endTime: filterForm.dateRange?.[1],
       page: 1,
       pageSize: 99999
     })
@@ -560,13 +588,6 @@
     }
   }
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: any) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   onMounted(async () => {
     await loadDepartmentList()
@@ -642,11 +663,6 @@
 
           :deep(.el-card__body) {
             padding: 12px 20px;
-          }
-
-          // 筛选表单：宽屏行内、窄屏堆叠（公共 mixin）
-          .filter-form {
-            @include responsiveFilterForm();
           }
         }
 

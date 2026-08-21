@@ -146,7 +146,7 @@ let nextPositionId = 24
 
 /** 获取岗位列表（分页） */
 export function getPositionListMock(params = {}) {
-  const { keyword, status, page = 1, pageSize = 100 } = params || {}
+  const { keyword, status, startTime, endTime, page = 1, pageSize = 100 } = params || {}
   let filtered = [...mockPositions]
   if (keyword) {
     filtered = filtered.filter((p) => p.name.includes(keyword))
@@ -154,6 +154,13 @@ export function getPositionListMock(params = {}) {
   if (status !== undefined && status !== null && status !== '') {
     const statusValue = typeof status === 'string' ? parseInt(status) : status
     filtered = filtered.filter((p) => p.status === statusValue)
+  }
+  if (startTime) {
+    filtered = filtered.filter((p) => p.createTime >= startTime)
+  }
+  if (endTime) {
+    const end = endTime + ' 23:59:59'
+    filtered = filtered.filter((p) => p.createTime <= end)
   }
   const start = (page - 1) * pageSize
   const list = filtered.slice(start, start + Number(pageSize))

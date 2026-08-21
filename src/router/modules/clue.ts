@@ -2,7 +2,7 @@ import { AppRouteRecord } from '@/types/router'
 
 /**
  * 线索管理路由
- * 包含：线索列表（爬虫抓取 + 手工录入统一接入）、待分配线索（手动分配）
+ * 包含：线索列表（爬虫抓取 + 手工录入统一接入）、线索分配（全量线索统一调整负责人）
  */
 export const clueRoutes: AppRouteRecord = {
   path: '/clue',
@@ -37,7 +37,7 @@ export const clueRoutes: AppRouteRecord = {
       name: 'CluePendingAssign',
       component: () => import('@/views/clue/pending-assign/index.vue'),
       meta: {
-        title: '待分配线索',
+        title: '线索分配',
         keepAlive: true
       }
     },

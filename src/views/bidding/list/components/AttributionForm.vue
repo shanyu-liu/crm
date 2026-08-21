@@ -1,9 +1,9 @@
 <!-- 未中标/废标归因录入弹窗：登记或修改归因类型、详细原因、改进建议 -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="isEditing ? '编辑归因分析' : '登记归因分析'"
-    width="560px"
+    size="960px"
     @closed="handleClosed"
   >
     <ElForm ref="formRef" :model="form" :rules="formRules" label-width="90px">
@@ -36,7 +36,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

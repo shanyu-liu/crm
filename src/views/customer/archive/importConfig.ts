@@ -1,7 +1,7 @@
 /**
  * 客户档案批量导入配置：配置驱动字段（跟随「客户详情/基本信息」编排）+ 关联反查 + 提交
  * 字段结构/顺序/必填由 basic_info 编排派生（编排增删字段 → 导入模板同步变化）；
- * 关联字段（业务板块/部门/客户经理/上级客户）按名称列反查 ID，枚举选项来自页面常量，
+ * 关联字段（部门/客户经理/上级客户）按名称列反查 ID，枚举选项来自页面常量，
  * 均由 CUSTOMER_IMPORT_OVERRIDES 注入（配置无法表达的定制逃生舱）。region 拆为 province/city。
  */
 import { addCustomer, GRADE_OPTIONS, getCustomerDeptTree, getManagerOptions, getCustomerTree, type Customer } from '@/api/customer'
@@ -43,13 +43,6 @@ const CUSTOMER_IMPORT_OVERRIDES: ImportOverrideMap = {
   region: { label: '所在地', width: 20 },
   address: { width: 30 },
   // 关联对象字段 → 名称列反查（type 降级 text，prop 改写为名称）
-  businessSegmentId: {
-    prop: 'businessSegmentName',
-    label: '所属业务板块',
-    type: 'text',
-    width: 18,
-    hint: '填写系统中已存在的部门名称'
-  },
   departmentId: {
     prop: 'departmentName',
     label: '所属部门',
@@ -121,13 +114,6 @@ export async function preloadCustomerRefs(): Promise<void> {
 export function enrichCustomerRow(payload: Record<string, unknown>, _raw: ParsedRow): string[] {
   const errors: string[] = []
 
-  // 业务板块（部门树）
-  const segName = String(payload.businessSegmentName ?? '').trim()
-  if (segName) {
-    const id = deptNameMap.get(segName)
-    if (!id) errors.push(`所属业务板块「${segName}」在系统中不存在`)
-    else payload.businessSegmentId = id
-  }
   // 所属部门
   const deptName = String(payload.departmentName ?? '').trim()
   if (deptName) {

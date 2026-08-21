@@ -7,8 +7,8 @@ export interface VisitAttachment {
   size: number
 }
 
-/** 待办任务状态：pending 待反馈 / done 已反馈完成 */
-export type VisitTodoStatus = 'pending' | 'done'
+/** 待办任务状态：pending 待反馈 / done 已反馈完成 / discarded 已废弃 */
+export type VisitTodoStatus = 'pending' | 'done' | 'discarded'
 
 /** TO DO 清单待办任务 */
 export interface VisitTodo {
@@ -25,6 +25,10 @@ export interface VisitTodo {
   feedbackAttachments?: VisitAttachment[]
   /** 反馈时间 */
   feedbackTime?: string
+  /** 创建时间 */
+  createTime?: string
+  /** 更新时间 */
+  updateTime?: string
 }
 
 /** 客户拜访数据结构（字段对照客户拜访管理清单） */
@@ -79,13 +83,27 @@ type PageData<T> = { list: T[]; pagination: { page: number; pageSize: number; to
 export function getVisitList(params?: {
   customerName?: string
   applicant?: string
+  /** 申请部门（文本模糊匹配） */
+  applicantDept?: string
   visitMethod?: string
+  /** 客户等级（A重点/B成长/C普通，精确匹配） */
+  customerGrade?: 'A' | 'B' | 'C'
+  /** 关键人职务层级（决策层/管理层/执行层，精确匹配） */
+  jobLevel?: string
   startDate?: string
   endDate?: string
   page?: number
   pageSize?: number
 }) {
   return request.get<PageData<Visit>>({ url: '/admin/crm/visit/list', params })
+}
+
+/**
+ * 获取单条拜访记录详情（供外部页面携带 id 跳转后打开详情）
+ * GET /admin/crm/visit/detail/:id
+ */
+export function getVisitDetail(id: number) {
+  return request.get<Visit>({ url: `/admin/crm/visit/detail/${id}` })
 }
 
 /**
@@ -131,4 +149,42 @@ export interface VisitTodoFeedbackParams {
  */
 export function submitVisitTodoFeedback(data: VisitTodoFeedbackParams) {
   return request.post({ url: '/admin/crm/visit/todo/feedback', data })
+}
+
+/** 待办新增/编辑参数（编辑时携带 todoId） */
+export interface VisitTodoSaveParams {
+  /** 拜访记录 ID */
+  visitId: number
+  /** 待办任务 ID（编辑时必传，新增时不传） */
+  todoId?: number
+  /** 待办内容 */
+  content: string
+  /** 负责人 */
+  assignee: string
+  /** 截止日期（可留空） */
+  dueDate?: string
+}
+
+/**
+ * 新增拜访待办任务（新增后自动生成对应的工作台待办提醒）
+ * POST /admin/crm/visit/todo/add
+ */
+export function addVisitTodo(data: VisitTodoSaveParams) {
+  return request.post<VisitTodo>({ url: '/admin/crm/visit/todo/add', data })
+}
+
+/**
+ * 编辑拜访待办任务（仅待反馈的待办可编辑，同步刷新工作台待办提醒）
+ * PUT /admin/crm/visit/todo/update
+ */
+export function updateVisitTodo(data: VisitTodoSaveParams & { todoId: number }) {
+  return request.put<VisitTodo>({ url: '/admin/crm/visit/todo/update', data })
+}
+
+/**
+ * 废弃拜访待办任务（软删除，标记为已废弃并关闭对应工作台待办提醒）
+ * POST /admin/crm/visit/todo/discard
+ */
+export function discardVisitTodo(data: { visitId: number; todoId: number }) {
+  return request.post<VisitTodo>({ url: '/admin/crm/visit/todo/discard', data })
 }

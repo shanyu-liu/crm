@@ -3,7 +3,7 @@
   <div class="customer-archive">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="客户名称">
           <ElInput v-model="filterForm.name" placeholder="输入客户名称" clearable />
         </ElFormItem>
@@ -11,7 +11,7 @@
           <ElInput v-model="filterForm.taxNumber" placeholder="输入客户税号" clearable />
         </ElFormItem>
         <ElFormItem label="行业线">
-          <ElSelect v-model="filterForm.industryLine" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.industryLine" placeholder="请选择" clearable>
             <ElOption
               v-for="item in INDUSTRY_LINE_OPTIONS"
               :key="item"
@@ -21,12 +21,12 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="所属类别">
-          <ElSelect v-model="filterForm.category" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.category" placeholder="请选择" clearable>
             <ElOption v-for="item in CATEGORY_OPTIONS" :key="item" :label="item" :value="item" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="客户类型">
-          <ElSelect v-model="filterForm.customerType" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.customerType" placeholder="请选择" clearable>
             <ElOption
               v-for="item in CUSTOMER_TYPE_OPTIONS"
               :key="item"
@@ -36,7 +36,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="客户状态">
-          <ElSelect v-model="filterForm.customerStatus" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.customerStatus" placeholder="请选择" clearable>
             <ElOption
               v-for="s in STATUS_OPTIONS"
               :key="s.value"
@@ -46,12 +46,12 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="客户等级">
-          <ElSelect v-model="filterForm.customerGrade" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.customerGrade" placeholder="请选择" clearable>
             <ElOption v-for="g in GRADE_OPTIONS" :key="g.value" :label="g.label" :value="g.value" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="客户来源">
-          <ElSelect v-model="filterForm.source" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.source" placeholder="请选择" clearable>
             <ElOption
               v-for="s in SOURCE_OPTIONS"
               :key="s.value"
@@ -70,11 +70,7 @@
             value-format="YYYY-MM-DD"
           />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
@@ -118,6 +114,7 @@
               >层级配置</ElButton
             >
             <ElButton link type="primary" @click="openOrgTree">组织树</ElButton>
+            <AuditLogButton entity-type="customer" :entity-id="(row as Customer).id" />
             <ElButton link type="danger" @click="handleDelete(row as Customer)">删除</ElButton>
           </template>
         </DynamicTable>
@@ -149,7 +146,7 @@
       :submit-row="submitCustomerRow"
       @success="handleImportSuccess"
     />
-    <ElDialog v-model="dialogVisible" title="新增客户" width="640px">
+    <ElDrawer v-model="dialogVisible" title="新增客户" size="960px">
       <CustomerInfoEdit v-if="dialogVisible" ref="editRef" :edit-data="null" @success="onAdded" />
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
@@ -157,16 +154,16 @@
           >确定</ElButton
         >
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 层级关系配置对话框 -->
-    <ElDialog v-model="hierarchyVisible" title="层级关系配置" width="520px">
+    <!-- 层级关系配置抽屉 -->
+    <ElDrawer v-model="hierarchyVisible" title="层级关系配置" size="960px">
       <ElForm label-width="100px">
         <ElFormItem label="当前客户">
           <span>{{ hierarchyCustomer?.name }}</span>
         </ElFormItem>
         <ElFormItem label="上级客户">
-          <ElTreeSelect
+          <ElTreeSelect filterable
             v-model="hierarchyParentId"
             :data="hierarchyTreeOptions"
             :props="{ label: 'name' }"
@@ -185,7 +182,7 @@
           >确定</ElButton
         >
       </template>
-    </ElDialog>
+    </ElDrawer>
 
     <!-- 组织树查看抽屉 -->
     <OrgTreeDrawer v-model:open="orgTreeVisible" />
@@ -195,6 +192,7 @@
       v-model:open="detailVisible"
       :customer-id="detailCustomerId"
       @refresh="fetchList"
+      @view-customer="detailCustomerId = $event"
     />
   </div>
 </template>
@@ -203,7 +201,7 @@
   import { ref, reactive, computed, onMounted } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Share, Document, Upload } from '@element-plus/icons-vue'
+  import { Plus, Share, Document, Upload } from '@element-plus/icons-vue'
   import {
     getCustomerList,
     deleteCustomer,
@@ -220,6 +218,8 @@
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import {
     loadCustomerImportFields,
@@ -228,7 +228,7 @@
     submitCustomerRow
   } from './importConfig'
   import type { ImportFieldDef } from '@/utils/importExcel'
-  import { useColumnSettings } from '@/composables/useColumnSettings'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import {
     INDUSTRY_LINE_OPTIONS,
     CATEGORY_OPTIONS,
@@ -243,23 +243,8 @@
 
   const router = useRouter()
 
-  // 列显示配置：重要字段默认显示，其余默认隐藏（运行时显隐，叠加在编排配置列之上）
-  const { checkList, reset: resetColumns } = useColumnSettings('customer-archive', [
-    { prop: 'id', label: '客户ID', defaultVisible: true },
-    { prop: 'customerCode', label: '客户编码', defaultVisible: true },
-    { prop: 'taxNumber', label: '客户税号', defaultVisible: false },
-    { prop: 'category', label: '所属类别', defaultVisible: true },
-    { prop: 'industryLine', label: '行业线', defaultVisible: true },
-    { prop: 'customerType', label: '客户类型', defaultVisible: true },
-    { prop: 'customerGrade', label: '客户等级', defaultVisible: true },
-    { prop: 'customerStatus', label: '客户状态', defaultVisible: true },
-    { prop: 'source', label: '客户来源', defaultVisible: false },
-    { prop: 'departmentName', label: '所属部门', defaultVisible: false },
-    { prop: 'parentName', label: '上级客户', defaultVisible: true },
-    { prop: 'ownerName', label: '客户经理', defaultVisible: true },
-    { prop: 'createTime', label: '创建时间', defaultVisible: true },
-    { prop: 'updateTime', label: '更新时间', defaultVisible: true }
-  ])
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('customer-archive')
 
   // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
   const hiddenCodes = computed(() =>
@@ -272,9 +257,9 @@
     customerStatus: statusTagMap
   }
 
-  /** 配置列加载完成回调（预留：后续可据配置列动态构建列设置清单） */
-  function onColumnsLoaded(_columns: PlacementFieldItem[]) {
-    // 当前列设置清单静态维护，dictCode 与配置列对齐；此处预留扩展点
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
   }
 
   // 列表状态
@@ -485,10 +470,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

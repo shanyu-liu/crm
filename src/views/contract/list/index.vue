@@ -1,9 +1,14 @@
 <!-- 合同列表页面：合同CRUD、详情（含收款计划、发票记录）、审批流程 -->
 <template>
   <div class="contract-list">
+    <!-- 状态 Tab：进行中(草稿/审批中/已生效/已到期/已终止) / 已作废，切换即重置分页并按状态拉取 -->
+    <ElTabs v-model="activeTab" class="status-tabs" @tab-change="handleTabChange">
+      <ElTabPane label="进行中" name="active" />
+      <ElTabPane label="已作废" name="void" />
+    </ElTabs>
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="合同编号">
           <ElInput v-model="filterForm.code" placeholder="输入合同编号" clearable />
         </ElFormItem>
@@ -13,13 +18,16 @@
         <ElFormItem label="客户名称">
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
+        <ElFormItem label="负责人">
+          <ElInput v-model="filterForm.ownerName" placeholder="输入负责人姓名" clearable />
+        </ElFormItem>
         <ElFormItem label="合同状态">
-          <ElSelect v-model="filterForm.status" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.status" placeholder="请选择" clearable>
             <ElOption v-for="s in STATUS_OPTIONS" :key="s" :label="s" :value="s" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="起拟方式">
-          <ElSelect v-model="filterForm.draftMode" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.draftMode" placeholder="请选择" clearable>
             <ElOption
               v-for="opt in DRAFT_MODE_OPTIONS"
               :key="opt.value"
@@ -29,15 +37,22 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="签订状态">
-          <ElSelect v-model="filterForm.signStatus" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.signStatus" placeholder="请选择" clearable>
             <ElOption v-for="s in SIGN_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filterForm.dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            clearable
+          />
         </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -46,7 +61,10 @@
         <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同</ElButton>
+        <!-- 新增仅进行中 Tab 可用，作废 Tab 为归档只读视图 -->
+        <ElButton v-if="activeTab === 'active'" type="primary" :icon="Plus" @click="handleAdd"
+          >新增合同</ElButton
+        >
         <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
@@ -62,6 +80,7 @@
           :action-width="240"
           height="100%"
           empty-text="暂无合同数据"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- name 列：可点跳合同详情（链接非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
@@ -94,11 +113,25 @@
               row.status
             }}</ElTag>
           </template>
-          <!-- 尾部操作列：详情/操作日志/删除，不参与编排 -->
+          <!-- 尾部操作列：详情/操作日志，不参与编排 -->
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleViewDetail(row as Contract)">详情</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as Contract)">操作日志</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as Contract)">删除</ElButton>
+            <AuditLogButton entity-type="contract" :entity-id="(row as Contract).id" />
+            <!-- 进行中 Tab：作废合同；作废 Tab：恢复合同 -->
+            <ElButton
+              v-if="activeTab === 'active'"
+              link
+              type="danger"
+              @click="handleVoid(row as Contract)"
+              >作废</ElButton
+            >
+            <ElButton
+              v-if="activeTab === 'void'"
+              link
+              type="success"
+              @click="handleRestore(row as Contract)"
+              >恢复</ElButton
+            >
           </template>
         </DynamicTable>
       </div>
@@ -118,14 +151,14 @@
 
     <!-- 详情抽屉（含收款计划、发票记录、续签/顺延） -->
     <ContractDetail v-model:open="detailVisible" :contract-id="currentId" @refresh="fetchList" />
+    <!-- 作废抽屉：填写作废原因后置为已作废 -->
+    <ContractVoidDrawer
+      v-model:open="voidVisible"
+      :contract-id="voidTargetId"
+      @success="fetchList"
+    />
     <!-- 新增合同弹窗：本页面弹出起拟，不跳转独立页面 -->
     <ContractCreateDialog v-model:open="createVisible" @success="fetchList" />
-    <!-- 操作日志抽屉：展示当前合同的全流程操作日志 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="contract"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
@@ -133,14 +166,17 @@
   import { ref, reactive, onMounted, computed } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Download } from '@element-plus/icons-vue'
-  import { getContractList, deleteContract, type Contract } from '@/api/contract'
+  import { Plus, Download } from '@element-plus/icons-vue'
+  import { getContractList, restoreContract, type Contract } from '@/api/contract'
   import ContractDetail from './components/ContractDetail.vue'
+  import ContractVoidDrawer from './components/ContractVoidDrawer.vue'
   import ContractCreateDialog from './components/ContractCreateDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
-  import { useColumnSettings } from '@/composables/useColumnSettings'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import { CONTRACT_TYPE_MAP, useContractExport } from './exportConfig'
   import {
     STATUS_OPTIONS,
@@ -148,14 +184,18 @@
     DRAFT_MODE_OPTIONS,
     DRAFT_MODE_MAP,
     draftModeTagMap,
-    SIGN_STATUS_OPTIONS,
-    CONTRACT_LIST_COLUMNS
+    SIGN_STATUS_OPTIONS
   } from './constants'
 
   defineOptions({ name: 'ContractList' })
 
-  // 枚举选项、标签配色、列显示配置统一由 constants.ts 提供
-  const { checkList, reset: resetColumns } = useColumnSettings('contract-list', CONTRACT_LIST_COLUMNS)
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('contract-list')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
 
   // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
   const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
@@ -167,28 +207,37 @@
     code: '',
     name: '',
     customerName: '',
+    ownerName: '',
     status: '',
     draftMode: '',
-    signStatus: ''
+    signStatus: '',
+    // 创建时间范围 [起, 止]，daterange 组件绑定
+    dateRange: undefined as [string, string] | undefined
   })
 
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
   const createVisible = ref(false)
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
+// 状态 Tab：active=进行中（草稿/审批中/已生效/已到期/已终止），void=已作废
+  const activeTab = ref<'active' | 'void'>('active')
+  // 作废抽屉状态
+  const voidVisible = ref(false)
+  const voidTargetId = ref<number | null>(null)
 
   async function fetchList() {
     loading.value = true
     try {
+      // 作废 Tab 固定按「已作废」拉取；进行中 Tab 沿用筛选状态（mock 默认排除已作废）
       const { data } = await getContractList({
         code: filterForm.code || undefined,
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
-        status: filterForm.status || undefined,
+        status: activeTab.value === 'void' ? '已作废' : filterForm.status || undefined,
         draftMode: filterForm.draftMode || undefined,
         signStatus: filterForm.signStatus || undefined,
+        ownerName: filterForm.ownerName || undefined,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -211,16 +260,54 @@
       code: '',
       name: '',
       customerName: '',
+      ownerName: '',
       status: '',
       draftMode: '',
-      signStatus: ''
+      signStatus: '',
+      dateRange: undefined
     })
     handleSearch()
   }
 
+  // 切换状态 Tab：清空筛选状态并回到首页重新拉取
+  function handleTabChange() {
+    filterForm.status = ''
+    pagination.page = 1
+    fetchList()
+  }
+
+  // 作废合同：打开作废抽屉填写作废原因
+  function handleVoid(row: Contract) {
+    voidTargetId.value = row.id
+    voidVisible.value = true
+  }
+
+  // 恢复合同：二次确认后还原至作废前状态
+  async function handleRestore(row: Contract) {
+    try {
+      await ElMessageBox.confirm(
+        `确认恢复合同「${row.name}」？将还原为作废前的状态。`,
+        '恢复确认',
+        { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+      )
+    } catch {
+      return
+    }
+    try {
+      await restoreContract(row.id)
+      ElMessage.success('已恢复合同')
+      fetchList()
+    } catch (error: any) {
+      ElMessage.error(error.message || '恢复合同失败')
+    }
+  }
+
   // 导出：主体列跟随「合同详情/基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
   // 一对多明细（收款计划/发票/审批历史）各成一个 Sheet，通过合同ID+名称关联主表
-  const { exporting, progressText, handleExport, loadExportColumns } = useContractExport(filterForm)
+  const { exporting, progressText, handleExport, loadExportColumns } = useContractExport(
+    filterForm,
+    () => activeTab.value === 'void'
+  )
 
   // 新增合同：本页面弹出起拟弹窗，不跳转独立页面
   function handleAdd() {
@@ -230,25 +317,6 @@
   function handleViewDetail(row: Contract) {
     currentId.value = row.id
     detailVisible.value = true
-  }
-
-  // 打开操作日志抽屉
-  function openHistory(row: Contract) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
-
-  async function handleDelete(row: Contract) {
-    try {
-      await ElMessageBox.confirm(`确定删除合同"${row.name}"吗？删除后将无法恢复`, '提示', {
-        type: 'warning'
-      })
-      await deleteContract(row.id)
-      ElMessage.success('删除成功')
-      fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
-    }
   }
 
   const route = useRoute()
@@ -276,6 +344,15 @@
     flex-direction: column;
     gap: 16px;
 
+    // 状态 Tab：紧贴顶部，去除默认下边距
+    .status-tabs {
+      flex-shrink: 0;
+
+      :deep(.el-tabs__header) {
+        margin-bottom: 0;
+      }
+    }
+
     .filter-card {
       flex-shrink: 0;
       border: none !important;
@@ -284,10 +361,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

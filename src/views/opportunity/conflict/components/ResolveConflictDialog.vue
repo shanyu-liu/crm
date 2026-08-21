@@ -1,6 +1,6 @@
 <!-- 冲突裁决弹窗：确认主商机、合并其余重复商机，为主商机指定唯一对接人 -->
 <template>
-  <ElDialog v-model="visible" title="冲突裁决" width="600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="冲突裁决" size="960px" @closed="handleClosed">
     <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px" class="annot-oppo-conflict-field-resolve-form">
       <ElFormItem label="涉及商机">
         <!-- 冲突涉及的全部重复商机，列表列走配置驱动，处理列派生标签走插槽逃生舱；原表无斑马纹 -->
@@ -22,7 +22,7 @@
         <span>{{ conflict?.primaryOpportunityName || '-' }}</span>
       </ElFormItem>
       <ElFormItem label="唯一对接人" prop="ownerId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.ownerId"
           filterable
           placeholder="请选择合并后唯一对接人"
@@ -41,7 +41,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

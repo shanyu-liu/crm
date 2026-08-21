@@ -1,9 +1,9 @@
 <!-- 借阅申请弹窗：填写借阅用途与使用起止时间，提交后进入借阅审批队列 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="modelValue"
     title="借阅申请"
-    width="520px"
+    size="960px"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @closed="resetForm"
   >
@@ -37,7 +37,7 @@
       <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">提交申请</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

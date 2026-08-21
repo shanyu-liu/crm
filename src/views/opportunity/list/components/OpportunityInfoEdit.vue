@@ -17,7 +17,7 @@
     >
       <!-- 客户单位：客户树选择，同步客户名称 -->
       <template #field:customerId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="customerTree"
           :props="{ label: 'name' }"
@@ -33,7 +33,7 @@
 
       <!-- 分配部门：部门树选择，同步部门名称 -->
       <template #field:deptId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="deptTree"
           :props="{ label: 'name' }"
@@ -56,7 +56,7 @@
       <CompactProjectFields v-if="businessTypes.includes(2)" v-model="fixedModel.compactFields" />
       <!-- 指定负责人：仅新增态，选填，指定他人后商机进入其待分配清单，留空则归属创建人本人 -->
       <ElFormItem v-if="!props.editData" label="指定负责人">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="fixedModel.ownerId"
           filterable
           clearable
@@ -271,7 +271,7 @@
         businessTypes: Array.isArray(d.businessTypes) ? [...d.businessTypes] : [],
         industryLine: d.industryLine || '',
         relatedTenderUrl: d.relatedTenderUrl || '',
-        source: d.source ?? 2,
+        source: d.source ?? 4,
         leadLevel: d.leadLevel || '',
         deptId: d.deptId ?? null,
         leadObtainDate: d.leadObtainDate || ''
@@ -282,7 +282,7 @@
       fixedModel.supportFields = { ...createSupportFields(), ...(d.supportFields || {}) }
       fixedModel.compactFields = { ...createCompactFields(), ...(d.compactFields || {}) }
     } else {
-      // 新增：显式重置全部配置字段，避免同实例从编辑态切回新增态残留旧值；来源默认招投标平台(2)
+      // 新增：显式重置全部配置字段，避免同实例从编辑态切回新增态残留旧值；来源默认其他(4)
       runtimeRef.value?.setModel({
         name: '',
         customerId: null,
@@ -294,7 +294,7 @@
         businessTypes: [],
         industryLine: '',
         relatedTenderUrl: '',
-        source: 2,
+        source: 4,
         leadLevel: '',
         deptId: null,
         leadObtainDate: ''

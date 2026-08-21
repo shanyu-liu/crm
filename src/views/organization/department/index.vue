@@ -2,20 +2,27 @@
   <div class="organization-department">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="部门名称">
-          <ElInput
-            v-model="filterForm.name"
-            placeholder="输入部门名称"
-            clearable
-            class="filter-input"
-          />
+          <ElInput v-model="filterForm.name" placeholder="输入部门名称" clearable />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
+        <ElFormItem label="负责人">
+          <ElInput v-model="filterForm.leader" placeholder="输入负责人" clearable />
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="部门类型">
+          <ElSelect fit-input-width filterable v-model="filterForm.type" placeholder="请选择" clearable>
+            <ElOption label="省公司" value="省公司" />
+            <ElOption label="分公司" value="分公司" />
+            <ElOption label="部门" value="部门" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="状态">
+          <ElSelect fit-input-width v-model="filterForm.status" placeholder="请选择" clearable>
+            <ElOption label="启用" :value="1" />
+            <ElOption label="禁用" :value="0" />
+          </ElSelect>
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -24,6 +31,7 @@
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
@@ -34,6 +42,7 @@
           sub-module="dept_list"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           row-key="id"
           :tree-props="{ children: 'children' }"
           :default-expand-all="isExpanded"
@@ -41,6 +50,7 @@
           :action-width="260"
           height="100%"
           empty-text="暂无部门数据"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 操作列：树形每行新增子部门/编辑/操作日志/删除，不参与编排 -->
           <template #actions="{ row }">
@@ -50,9 +60,7 @@
             <ElButton link type="primary" @click="handleEdit(row as unknown as Department)"
               >编辑</ElButton
             >
-            <ElButton link type="primary" @click="openHistory(row as unknown as Department)"
-              >操作日志</ElButton
-            >
+            <AuditLogButton entity-type="department" :entity-id="(row as unknown as Department).id" />
             <ElButton link type="danger" @click="handleDelete(row as unknown as Department)"
               >删除</ElButton
             >
@@ -62,13 +70,13 @@
     </ElCard>
 
     <!-- 新增/编辑对话框 -->
-    <ElDialog v-model="dialogVisible" :title="dialogTitle" width="600px" @closed="resetForm">
+    <ElDrawer v-model="dialogVisible" :title="dialogTitle" size="960px" @closed="resetForm">
       <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <ElFormItem label="部门名称" prop="name">
           <ElInput v-model="form.name" placeholder="请输入部门名称" />
         </ElFormItem>
         <ElFormItem label="上级部门">
-          <ElTreeSelect
+          <ElTreeSelect filterable
             v-model="form.parentId"
             :data="departmentTreeOptions"
             :props="{ label: 'name' }"
@@ -81,7 +89,7 @@
           />
         </ElFormItem>
         <ElFormItem label="部门类型" prop="type">
-          <ElSelect v-model="form.type" placeholder="请选择部门类型" style="width: 100%">
+          <ElSelect fit-input-width filterable v-model="form.type" placeholder="请选择部门类型" style="width: 100%">
             <ElOption label="省公司" value="省公司" />
             <ElOption label="分公司" value="分公司" />
             <ElOption label="部门" value="部门" />
@@ -101,27 +109,36 @@
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="department"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-  import { Search, Plus, Document } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import { departmentApi, type Department } from '@/api/department'
   import { useDepartmentExport } from './exportConfig'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'OrganizationDepartment' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('organization-department')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   // 部门类型标签配色（注入 DynamicTable 的 tag 列渲染，沿用原三色规则）
   const deptTagMaps = {
@@ -137,7 +154,12 @@
   const tableData = ref<Department[]>([])
   const isExpanded = ref(true)
 
-  const filterForm = reactive({ name: '', status: '' as any })
+  const filterForm = reactive({
+    name: '',
+    leader: '',
+    type: '' as string,
+    status: '' as number | ''
+  })
 
   const dialogVisible = ref(false)
   const isEditing = ref(false)
@@ -180,11 +202,7 @@
     loading.value = true
     try {
       const { data } = await departmentApi.getTree()
-      let list = data || []
-      if (filterForm.name) {
-        list = filterTreeByName(list, filterForm.name)
-      }
-      tableData.value = list
+      tableData.value = applyDeptFilters(data || [])
     } catch (error: any) {
       ElMessage.error(error.message || '加载部门列表失败')
     } finally {
@@ -202,13 +220,55 @@
     }, [])
   }
 
+  /** 按负责人模糊匹配部门树（命中项或含命中子节点则保留） */
+  function filterTreeByLeader(tree: Department[], keyword: string): Department[] {
+    return tree.reduce<Department[]>((acc, item) => {
+      const children = item.children ? filterTreeByLeader(item.children, keyword) : []
+      if ((item.leader && item.leader.includes(keyword)) || children.length > 0) {
+        acc.push({ ...item, children: children.length > 0 ? children : item.children })
+      }
+      return acc
+    }, [])
+  }
+
+  /** 按部门类型精确匹配部门树（命中项或含命中子节点则保留） */
+  function filterTreeByType(tree: Department[], type: string): Department[] {
+    return tree.reduce<Department[]>((acc, item) => {
+      const children = item.children ? filterTreeByType(item.children, type) : []
+      if (item.type === type || children.length > 0) {
+        acc.push({ ...item, children: children.length > 0 ? children : item.children })
+      }
+      return acc
+    }, [])
+  }
+
+  /** 按状态精确匹配部门树（命中项或含命中子节点则保留） */
+  function filterTreeByStatus(tree: Department[], status: number): Department[] {
+    return tree.reduce<Department[]>((acc, item) => {
+      const children = item.children ? filterTreeByStatus(item.children, status) : []
+      if (item.status === status || children.length > 0) {
+        acc.push({ ...item, children: children.length > 0 ? children : item.children })
+      }
+      return acc
+    }, [])
+  }
+
+  /** 综合应用当前筛选条件（名称/负责人/类型/状态）到部门树 */
+  function applyDeptFilters(tree: Department[]): Department[] {
+    let list = tree
+    if (filterForm.name) list = filterTreeByName(list, filterForm.name)
+    if (filterForm.leader) list = filterTreeByLeader(list, filterForm.leader)
+    if (filterForm.type) list = filterTreeByType(list, filterForm.type)
+    if (filterForm.status !== '') list = filterTreeByStatus(list, Number(filterForm.status))
+    return list
+  }
+
   function handleSearch() {
     loadDepartmentList()
   }
 
   function handleReset() {
-    filterForm.name = ''
-    filterForm.status = ''
+    Object.assign(filterForm, { name: '', leader: '', type: '', status: '' })
     loadDepartmentList()
   }
 
@@ -226,9 +286,7 @@
   // 导出：配置驱动主体列(跟随「组织管理/部门信息」编排),数据源为筛选后树拍平结果
   const { exporting, handleExport, loadExportColumns } = useDepartmentExport(async () => {
     const { data } = await departmentApi.getTree()
-    let list = data || []
-    if (filterForm.name) list = filterTreeByName(list, filterForm.name)
-    return flattenDepartments(list)
+    return flattenDepartments(applyDeptFilters(data || []))
   })
 
   // 展开/折叠切换：更新 default-expand-all 值后触发引擎整表重渲染读取新值
@@ -309,13 +367,6 @@
     })
   }
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Department) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   onMounted(() => {
     loadDepartmentList()
@@ -338,10 +389,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

@@ -118,8 +118,8 @@ const mockBiddings = [
     stage: 5,
     result: 1,
     winAmount: 255,
-    winRank: 1,
-    score: 92.5,
+    winRank: '1',
+    score: '92.5',
     resultRemark: '技术分领先，商务响应完整，一次性中标',
     bidRequirement: '',
     scoreRule: '',
@@ -198,8 +198,8 @@ const mockBiddings = [
     stage: 5,
     result: 2,
     winAmount: null,
-    winRank: 3,
-    score: 81.5,
+    winRank: '3',
+    score: '81.5',
     resultRemark: '技术方案得分低于前两名，价格无优势',
     bidRequirement: '需具备测绘甲级资质',
     scoreRule: '技术60分+商务40分',
@@ -251,8 +251,8 @@ const mockBiddings = [
     stage: 5,
     result: 1,
     winAmount: 742,
-    winRank: 1,
-    score: 94,
+    winRank: '1',
+    score: '94',
     resultRemark: '综合得分第一，已进入合同签订阶段',
     bidRequirement: '需具备港口自动化项目业绩',
     scoreRule: '技术50分+商务50分',
@@ -440,8 +440,8 @@ const mockBiddings = [
     stage: 4,
     result: 1,
     winAmount: 698,
-    winRank: 1,
-    score: 91,
+    winRank: '1',
+    score: '91',
     resultRemark: '技术与商务综合第一，等待发放中标通知书',
     bidRequirement: '需具备新能源功率预测软件著作权',
     scoreRule: '技术55分+商务45分',
@@ -467,8 +467,8 @@ const mockBiddings = [
     stage: 4,
     result: 2,
     winAmount: null,
-    winRank: 2,
-    score: 86.5,
+    winRank: '2',
+    score: '86.5',
     resultRemark: '综合排名第二，与第一名相差2分',
     bidRequirement: '需具备水电站监控系统集成业绩',
     scoreRule: '技术50分+商务50分',
@@ -494,8 +494,8 @@ const mockBiddings = [
     stage: 5,
     result: 1,
     winAmount: 625,
-    winRank: 1,
-    score: 93.5,
+    winRank: '1',
+    score: '93.5',
     resultRemark: '技术分领先，已签订合同',
     bidRequirement: '需具备储能电站信息化项目业绩',
     scoreRule: '技术55分+商务45分',
@@ -521,8 +521,8 @@ const mockBiddings = [
     stage: 5,
     result: 2,
     winAmount: null,
-    winRank: 4,
-    score: 78,
+    winRank: '4',
+    score: '78',
     resultRemark: '价格竞争激烈，排名第四未中标',
     attribution: {
       types: ['价格偏高', '技术方案'],
@@ -769,8 +769,8 @@ const mockBiddings = [
     stage: 4,
     result: 1,
     winAmount: 1245,
-    winRank: 1,
-    score: 95.5,
+    winRank: '1',
+    score: '95.5',
     resultRemark: '技术商务综合第一，待发中标通知书',
     bidRequirement: '需具备风电集控中心建设业绩',
     scoreRule: '技术55分+商务45分',
@@ -796,8 +796,8 @@ const mockBiddings = [
     stage: 5,
     result: 1,
     winAmount: 458,
-    winRank: 1,
-    score: 90.5,
+    winRank: '1',
+    score: '90.5',
     resultRemark: '综合第一，已进入合同签订阶段',
     bidRequirement: '需具备分布式光伏运维业绩',
     scoreRule: '技术55分+商务45分',
@@ -823,8 +823,8 @@ const mockBiddings = [
     stage: 5,
     result: 2,
     winAmount: null,
-    winRank: 3,
-    score: 82.5,
+    winRank: '3',
+    score: '82.5',
     resultRemark: '技术响应完整但价格无优势，排名第三',
     attribution: {
       types: ['价格偏高'],
@@ -931,6 +931,11 @@ function deriveRegionFromBidUnit(bidUnit) {
 }
 
 // 一次性归一化：旧种子数据 → 新数据模型（补齐新增字段、剥离已废弃字段）
+// 演示用作废项目 id 集合（在 normalize 阶段统一置「项目作废」）
+// 选型约束：避开被合同 biddingId 回指、被线索 sourceRefId 溯源、以及已合并(stage=6)的项目，
+// 保证每种作废前状态在默认列表中仍有剩余样本
+const VOID_BIDDING_IDS = [1, 2, 7, 10, 13, 25]
+
 mockBiddings.forEach((b) => {
   b.status = deriveStatus(b.stage, b.result)
   b.merged = b.stage === 6
@@ -951,9 +956,19 @@ mockBiddings.forEach((b) => {
   b.marketOwner = b.marketOwner ?? ''
   b.contractId = b.contractId ?? null
   // 行业线：优先沿用自身值，否则从关联商机带出（无关联商机则留空待手动补选）
-  b.industryLine = b.industryLine ?? (b.opportunityId != null ? getOpportunityIndustryLineMock(b.opportunityId) : '')
+  b.industryLine =
+    b.industryLine ??
+    (b.opportunityId != null ? getOpportunityIndustryLineMock(b.opportunityId) : '')
   // 关联招标信息：手填文本字段，历史种子默认空
   b.announcementInfo = b.announcementInfo ?? ''
+  // 作废前状态：历史种子均非作废态，默认 null
+  b.preVoidStatus = b.preVoidStatus ?? null
+  // 演示数据：批量置为「项目作废」，留存作废前状态供恢复演示
+  // 覆盖「已立项 / 编标中 / 已投标」三种作废前状态，避开被合同、线索溯源引用的项目
+  if (VOID_BIDDING_IDS.includes(b.id) && b.status !== '项目作废') {
+    b.preVoidStatus = b.status
+    b.status = '项目作废'
+  }
   // 已进入结果态的项目补齐开标结果模块明细种子
   const isResultState = ['已中标', '未中标', '已流标', '已废标'].includes(b.status)
   b.openResult = isResultState
@@ -1507,14 +1522,18 @@ export function getBiddingListMock(params = {}) {
     pageSize = 20
   } = params || {}
   let list = mockBiddings.filter((b) => !b.merged)
+  // 默认排除已作废项目（由列表页「已作废」Tab 单独承载）；显式传 status=项目作废 时才展示
+  if (status !== '项目作废') list = list.filter((b) => b.status !== '项目作废')
   if (name) list = list.filter((b) => b.name.includes(name))
   if (bidUnit) list = list.filter((b) => b.bidUnit.includes(bidUnit))
   if (ownerName) list = list.filter((b) => b.ownerName.includes(ownerName))
   if (status) list = list.filter((b) => b.status === status)
   if (createType) list = list.filter((b) => b.createType === createType)
   // 投标截止时间区间过滤（按日期前缀比较，忽略时分秒）
-  if (bidDeadlineStart) list = list.filter((b) => (b.bidDeadline || '').slice(0, 10) >= bidDeadlineStart)
-  if (bidDeadlineEnd) list = list.filter((b) => (b.bidDeadline || '').slice(0, 10) <= bidDeadlineEnd)
+  if (bidDeadlineStart)
+    list = list.filter((b) => (b.bidDeadline || '').slice(0, 10) >= bidDeadlineStart)
+  if (bidDeadlineEnd)
+    list = list.filter((b) => (b.bidDeadline || '').slice(0, 10) <= bidDeadlineEnd)
   return paginate(list, page, pageSize)
 }
 
@@ -1523,6 +1542,13 @@ export function getBiddingDetailMock(id) {
   const bidding = mockBiddings.find((b) => b.id === id)
   if (!bidding) throw new Error('招投标项目不存在')
   return bidding
+}
+
+/** 按 ID 反查招投标项目名称（供合同等关联模块回填冗余名，查不到返回 null，不抛错） */
+export function getBiddingNameByIdMock(id) {
+  if (id == null) return null
+  const bidding = mockBiddings.find((b) => b.id === id)
+  return bidding ? bidding.name : null
 }
 
 /** 新增招投标项目 */
@@ -1560,8 +1586,8 @@ export function addBiddingMock(data) {
     updateTime: new Date().toLocaleString('zh-CN')
   }
   mockBiddings.unshift(newBidding)
-  // 由商机转化立项：回写商机为「已立项」，关闭下属立项待办
-  if (fromOpportunity) markBiddingCreatedMock(data.opportunityId)
+  // 由商机转化立项：回写商机为「已立项」、关联本项目 ID + 名称，关闭下属立项待办
+  if (fromOpportunity) markBiddingCreatedMock(data.opportunityId, newBidding.id, newBidding.name)
   // 记录新增操作日志
   recordAudit({
     entityType: 'bidding',
@@ -1586,6 +1612,10 @@ export function updateBiddingMock(id, data) {
     delete patch.bidDeadline
     delete patch.openTime
   }
+  // 状态切换至「项目作废」时留存作废前状态，供恢复还原（非作废状态间切换不动 preVoidStatus）
+  if (patch.status === '项目作废' && current.status !== '项目作废') {
+    patch.preVoidStatus = current.status
+  }
   // 变更前快照，用于计算字段级差异
   const before = { ...current }
   mockBiddings[index] = { ...current, ...patch, updateTime: new Date().toLocaleString('zh-CN') }
@@ -1594,22 +1624,22 @@ export function updateBiddingMock(id, data) {
   return true
 }
 
-/** 删除招投标项目（已转合同不可删除） */
-export function deleteBiddingMock(id) {
+/** 恢复作废项目（项目作废 → 还原作废前状态，无留存则回待审核，清空 preVoidStatus） */
+export function restoreBiddingMock(id) {
   const index = mockBiddings.findIndex((b) => b.id === id)
   if (index === -1) throw new Error('招投标项目不存在')
-  if (mockBiddings[index].status === '已中标' && mockBiddings[index].contractId) {
-    throw new Error('该招投标项目已转为合同，无法删除')
-  }
-  const removed = mockBiddings[index]
-  mockBiddings.splice(index, 1)
-  // 记录删除操作日志
+  const bidding = mockBiddings[index]
+  if (bidding.status !== '项目作废') throw new Error('该项目非作废状态，无需恢复')
+  const target = bidding.preVoidStatus || '待审核'
+  bidding.status = target
+  bidding.preVoidStatus = null
+  bidding.updateTime = new Date().toLocaleString('zh-CN')
   recordAudit({
     entityType: 'bidding',
     entityId: id,
-    entityName: removed.name,
-    action: 'delete',
-    summary: `删除招投标项目「${removed.name}」`
+    entityName: bidding.name,
+    action: 'status',
+    summary: `恢复作废项目，状态还原为「${target}」`
   })
   return true
 }

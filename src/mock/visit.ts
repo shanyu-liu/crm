@@ -210,23 +210,29 @@ function createTodoReminder(visit, todo) {
   })
 }
 
-/** 规整单条待办：补齐 id 与默认状态，反馈字段缺省置空 */
+/** 规整单条待办：补齐 id/默认状态/时间戳，反馈字段缺省置空 */
 function normalizeTodo(todo) {
+  const now = new Date().toLocaleString('zh-CN')
+  const status = todo.status === 'done' ? 'done' : todo.status === 'discarded' ? 'discarded' : 'pending'
   return {
     id: todo.id ?? nextTodoId++,
     content: todo.content || '',
     assignee: todo.assignee || '',
     dueDate: todo.dueDate || '',
-    status: todo.status === 'done' ? 'done' : 'pending',
+    status,
     feedback: todo.feedback || '',
     feedbackAttachments: Array.isArray(todo.feedbackAttachments) ? todo.feedbackAttachments : [],
-    feedbackTime: todo.feedbackTime || ''
+    feedbackTime: todo.feedbackTime || '',
+    createTime: todo.createTime || now,
+    updateTime: todo.updateTime || now
   }
 }
 
-// 初始化存量拜访的 TODO：补齐 id/status，并为待处理项生成工作台待办
+// 初始化存量拜访的 TODO：补齐 id/status/时间戳（继承拜访创建时间），并为待处理项生成工作台待办
 mockVisits.forEach((visit) => {
-  visit.todoList = (visit.todoList || []).map(normalizeTodo)
+  visit.todoList = (visit.todoList || []).map((todo) =>
+    normalizeTodo({ createTime: visit.createTime, updateTime: visit.updateTime, ...todo })
+  )
   visit.todoList.forEach((todo) => {
     if (todo.status === 'pending' && todo.content) createTodoReminder(visit, todo)
   })
@@ -245,7 +251,10 @@ export function getVisitListMock(params = {}) {
   const {
     customerName,
     applicant,
+    applicantDept,
     visitMethod,
+    customerGrade,
+    jobLevel,
     startDate,
     endDate,
     page = 1,
@@ -254,7 +263,10 @@ export function getVisitListMock(params = {}) {
   let list = [...mockVisits]
   if (customerName) list = list.filter((v) => v.customerName.includes(customerName))
   if (applicant) list = list.filter((v) => v.applicant.includes(applicant))
+  if (applicantDept) list = list.filter((v) => v.applicantDept.includes(applicantDept))
   if (visitMethod) list = list.filter((v) => v.visitMethod === visitMethod)
+  if (customerGrade) list = list.filter((v) => v.customerGrade === customerGrade)
+  if (jobLevel) list = list.filter((v) => v.jobLevel === jobLevel)
   if (startDate) list = list.filter((v) => v.visitDate >= startDate)
   if (endDate) list = list.filter((v) => v.visitDate <= endDate)
   return paginate(list, page, pageSize)
@@ -367,12 +379,84 @@ export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackA
   if (!visit) throw new Error('拜访记录不存在')
   const todo = (visit.todoList || []).find((t) => t.id === todoId)
   if (!todo) throw new Error('待办任务不存在')
+  const now = new Date().toLocaleString('zh-CN')
   todo.feedback = feedback || ''
   todo.feedbackAttachments = Array.isArray(feedbackAttachments) ? feedbackAttachments : []
   todo.status = 'done'
-  todo.feedbackTime = new Date().toLocaleString('zh-CN')
-  visit.updateTime = new Date().toLocaleString('zh-CN')
+  todo.feedbackTime = now
+  todo.updateTime = now
+  visit.updateTime = now
   // 关闭对应的工作台待办
+  completeReminderBySourceMock('visit', todoId)
+  return { ...todo }
+}
+
+/**
+ * 新增单条拜访待办：追加到清单尾部，生成工作台待办提醒
+ * @param visitId 拜访记录 ID
+ * @param data 待办内容/负责人/截止日期
+ */
+export function addVisitTodoMock(visitId, data) {
+  const visit = mockVisits.find((v) => v.id === visitId)
+  if (!visit) throw new Error('拜访记录不存在')
+  if (!data.content || !String(data.content).trim()) throw new Error('待办任务内容不能为空')
+  const todo = normalizeTodo({
+    content: data.content,
+    assignee: data.assignee,
+    dueDate: data.dueDate,
+    status: 'pending'
+  })
+  visit.todoList = [...(visit.todoList || []), todo]
+  visit.updateTime = new Date().toLocaleString('zh-CN')
+  // 新增的待处理待办生成工作台待办提醒
+  createTodoReminder(visit, todo)
+  return { ...todo }
+}
+
+/**
+ * 编辑单条拜访待办：仅待反馈状态可编辑，同步刷新工作台待办提醒
+ * @param visitId 拜访记录 ID
+ * @param todoId 待办任务 ID
+ * @param data 待办内容/负责人/截止日期
+ */
+export function updateVisitTodoMock(visitId, todoId, data) {
+  const visit = mockVisits.find((v) => v.id === visitId)
+  if (!visit) throw new Error('拜访记录不存在')
+  const todo = (visit.todoList || []).find((t) => t.id === todoId)
+  if (!todo) throw new Error('待办任务不存在')
+  if (todo.status !== 'pending') throw new Error('仅待反馈的待办可编辑')
+  if (!data.content || !String(data.content).trim()) throw new Error('待办任务内容不能为空')
+  todo.content = data.content
+  todo.assignee = data.assignee || ''
+  todo.dueDate = data.dueDate || ''
+  todo.updateTime = new Date().toLocaleString('zh-CN')
+  visit.updateTime = todo.updateTime
+  // 同步更新对应工作台待办的展示字段
+  updateReminderBySourceMock('visit', todoId, {
+    content: todo.content,
+    project: visit.customerName,
+    deadline: todo.dueDate ? `${todo.dueDate} 18:00` : '',
+    assigneeName: todo.assignee,
+    priority: todoPriority(todo.dueDate)
+  })
+  return { ...todo }
+}
+
+/**
+ * 废弃单条拜访待办（软删除）：标记为已废弃，关闭对应工作台待办提醒
+ * @param visitId 拜访记录 ID
+ * @param todoId 待办任务 ID
+ */
+export function discardVisitTodoMock(visitId, todoId) {
+  const visit = mockVisits.find((v) => v.id === visitId)
+  if (!visit) throw new Error('拜访记录不存在')
+  const todo = (visit.todoList || []).find((t) => t.id === todoId)
+  if (!todo) throw new Error('待办任务不存在')
+  if (todo.status !== 'pending') throw new Error('仅待反馈的待办可废弃')
+  todo.status = 'discarded'
+  todo.updateTime = new Date().toLocaleString('zh-CN')
+  visit.updateTime = todo.updateTime
+  // 关闭对应的工作台待办提醒
   completeReminderBySourceMock('visit', todoId)
   return { ...todo }
 }
@@ -399,4 +483,11 @@ export function deleteVisitMock(id) {
 /** 按客户 ID 获取拜访记录（供客户详情聚合使用） */
 export function getVisitsByCustomerMock(customerId) {
   return mockVisits.filter((v) => v.customerId === customerId)
+}
+
+/** 按 ID 获取单条拜访记录详情（供携带 id 跳转后打开详情），不存在则抛错 */
+export function getVisitDetailMock(id) {
+  const visit = mockVisits.find((v) => v.id === id)
+  if (!visit) throw new Error('拜访记录不存在')
+  return visit
 }

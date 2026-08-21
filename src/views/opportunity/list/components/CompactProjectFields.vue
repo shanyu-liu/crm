@@ -2,7 +2,7 @@
 <template>
   <div class="compact-fields">
     <ElFormItem label="工程分包类型" prop="compactFields.subcontractTypes">
-      <ElSelect
+      <ElSelect fit-input-width filterable
         v-model="model.subcontractTypes"
         multiple
         collapse-tags
@@ -48,7 +48,7 @@
       <FileUploadField v-model="model.qualityStandardFile" accept="pdf/word" class="field-file" />
     </ElFormItem>
     <ElFormItem label="经济责任承担" prop="compactFields.economicResponsibility">
-      <ElSelect
+      <ElSelect fit-input-width filterable
         v-model="model.economicResponsibility"
         placeholder="请选择经济责任承担方"
         style="width: 100%"

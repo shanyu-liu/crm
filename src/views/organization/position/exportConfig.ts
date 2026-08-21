@@ -8,6 +8,8 @@ import type { ExportColumn } from '@/utils/exportExcel'
 /** 职位列表筛选表单（与列表页 filterForm 同构） */
 export interface PositionFilterForm {
   keyword: string
+  status?: number | ''
+  dateRange?: [string, string]
 }
 
 // 导出格式化器：描述空值兜底
@@ -32,6 +34,9 @@ export function usePositionExport(filterForm: PositionFilterForm) {
     fetchAll: async () => {
       const { data } = await getPositionList({
         keyword: filterForm.keyword || undefined,
+        status: filterForm.status === '' || filterForm.status === undefined ? undefined : Number(filterForm.status),
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         pageSize: 99999
       })
       return data?.list || []

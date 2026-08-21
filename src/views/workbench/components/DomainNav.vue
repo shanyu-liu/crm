@@ -1,6 +1,7 @@
-<!-- 工作台左侧业务域分组导航：按业务域折叠归组，带待办计数，支持选中全部/某域/某类型 -->
+<!-- 工作台左侧业务域导航：按业务域归组带计数与色点，附该域概览统计 -->
 <template>
   <nav class="domain-nav" aria-label="业务域导航">
+    <p class="nav-title">业务域</p>
     <!-- 全部待办入口 -->
     <button
       type="button"
@@ -9,7 +10,8 @@
       :aria-pressed="selection.domain === 'all' && !selection.type"
       @click="selectAll"
     >
-      <span>全部待办</span>
+      <span class="dot" :style="{ background: 'var(--el-text-color-secondary)' }" />
+      <span class="nav-name">全部</span>
       <em>{{ total }}</em>
     </button>
 
@@ -34,7 +36,8 @@
               :aria-pressed="selection.domain === node.key && !selection.type"
               @click="selectDomain(node.key)"
             >
-              <span>{{ node.label }}</span>
+              <span class="dot" :style="{ background: node.color }" />
+              <span class="nav-name">{{ node.label }}</span>
               <em>{{ node.count }}</em>
             </button>
           </div>
@@ -57,6 +60,13 @@
         </li>
       </ul>
     </ElScrollbar>
+
+    <!-- 当前选中范围的概览统计 -->
+    <dl class="nav-stat">
+      <div class="ns-row"><dt>待处理</dt><dd>{{ overview.pending }}</dd></div>
+      <div class="ns-row"><dt>今日到期</dt><dd class="warning">{{ overview.today }}</dd></div>
+      <div class="ns-row"><dt>已逾期</dt><dd class="danger">{{ overview.overdue }}</dd></div>
+    </dl>
   </nav>
 </template>
 
@@ -64,7 +74,7 @@
   // 业务域分组导航：受控组件，选中状态由父级维护，展开状态组件内部维护
   import { ref } from 'vue'
   import { ArrowRight } from '@element-plus/icons-vue'
-  import type { DomainKey, DomainNavNode, DomainSelection } from '../workbench'
+  import type { DomainKey, DomainNavNode, DomainSelection, DomainOverview } from '../workbench'
 
   const props = defineProps<{
     /** 业务域导航节点 */
@@ -73,27 +83,29 @@
     total: number
     /** 当前选中项 */
     selection: DomainSelection
+    /** 当前选中范围的概览统计 */
+    overview: DomainOverview
   }>()
 
   const emit = defineEmits<{
     select: [selection: DomainSelection]
   }>()
 
-  // 展开的业务域集合，默认全部展开
-  const expanded = ref<Set<DomainKey>>(new Set(props.nodes.map((node) => node.key)))
+  // 手动折叠的业务域集合；默认全部展开，只记录被用户折叠的域，规避 nodes 异步加载后展开态丢失
+  const collapsed = ref<Set<DomainKey>>(new Set())
 
   function isExpanded(key: DomainKey) {
-    return expanded.value.has(key)
+    return !collapsed.value.has(key)
   }
 
   function toggleExpand(key: DomainKey) {
-    const next = new Set(expanded.value)
+    const next = new Set(collapsed.value)
     if (next.has(key)) {
       next.delete(key)
     } else {
       next.add(key)
     }
-    expanded.value = next
+    collapsed.value = next
   }
 
   function selectAll() {
@@ -102,7 +114,7 @@
 
   function selectDomain(key: DomainKey) {
     // 选中业务域时确保其展开，方便查看下属类型
-    if (!expanded.value.has(key)) toggleExpand(key)
+    if (collapsed.value.has(key)) toggleExpand(key)
     emit('select', { domain: key, type: null })
   }
 
@@ -115,9 +127,69 @@
   .domain-nav {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 4px;
     height: 100%;
     min-height: 0;
+
+    // 分区小标题
+    .nav-title {
+      padding: 4px 12px 2px;
+      margin: 0;
+      font-size: 12px;
+      color: var(--el-text-color-placeholder);
+    }
+
+    // 业务域色点
+    .dot {
+      flex-shrink: 0;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .nav-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    // 概览统计页脚
+    .nav-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+      padding: 12px;
+      margin: 4px 0 0;
+      border-top: 1px solid var(--el-border-color-lighter);
+
+      .ns-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--el-text-color-secondary);
+
+        dt {
+          margin: 0;
+        }
+
+        dd {
+          margin: 0;
+          font-size: 14px;
+          font-weight: 600;
+          color: var(--el-text-color-primary);
+
+          &.warning {
+            color: var(--el-color-warning);
+          }
+
+          &.danger {
+            color: var(--el-color-danger);
+          }
+        }
+      }
+    }
 
     // 统一的可点击行样式
     .domain-all,

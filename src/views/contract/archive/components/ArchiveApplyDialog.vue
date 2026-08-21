@@ -1,7 +1,7 @@
 <!-- 归档申请弹窗：合同生效后发起归档申请，通知档案管理员。
      关联合同/档案管理员/纸质份数/归档说明由「页面字段编排」配置驱动（contract/contract_archive/archive_apply） -->
 <template>
-  <ElDialog v-model="visible" title="发起归档申请" width="560px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="发起归档申请" size="960px" @closed="handleClosed">
     <DynamicFormRuntime
       ref="runtimeRef"
       menu="contract"
@@ -12,7 +12,7 @@
     >
       <!-- 关联合同：合同列表数据源，选中后回填冗余展示字段 -->
       <template #field:contractId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="(value as number | null) ?? undefined"
           placeholder="请选择合同"
           filterable
@@ -32,7 +32,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

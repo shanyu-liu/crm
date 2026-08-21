@@ -986,7 +986,7 @@ const financeSeed = [
 export const mockCreditLicenses = [
   {
     id: 1,
-    licenseType: '企业资质证书',
+    licenseType: '企业资质证书/施工总承包',
     licenseName: '建筑工程施工总承包一级',
     licenseNo: 'JZ-2020-001',
     issuer: '北京市住房和城乡建设委员会',
@@ -1018,7 +1018,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 3,
-    licenseType: '安全生产许可证',
+    licenseType: '安全生产许可证/建筑施工',
     licenseName: '建筑施工企业安全生产许可证',
     licenseNo: 'AQ-2023-0301',
     issuer: '北京市住房和城乡建设委员会',
@@ -1034,7 +1034,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 4,
-    licenseType: '其他',
+    licenseType: '认证证书/ISO9001质量管理',
     licenseName: 'ISO9001质量管理体系认证',
     licenseNo: 'ISO-9001-2024-0088',
     issuer: '中国质量认证中心',
@@ -1050,7 +1050,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 5,
-    licenseType: '企业资质证书',
+    licenseType: '企业资质证书/施工总承包',
     licenseName: '电力工程施工总承包一级',
     licenseNo: 'DL-2021-0305',
     issuer: '住房和城乡建设部',
@@ -1066,7 +1066,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 6,
-    licenseType: '安全生产许可证',
+    licenseType: '安全生产许可证/建筑施工',
     licenseName: '电力施工企业安全生产许可证',
     licenseNo: 'AQ-2024-0306',
     issuer: '江苏省住房和城乡建设厅',
@@ -1082,7 +1082,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 7,
-    licenseType: '其他',
+    licenseType: '特种设备/压力容器使用登记',
     licenseName: '压力容器使用登记证',
     licenseNo: 'TZ-2020-0307',
     issuer: '国家市场监督管理总局',
@@ -1098,7 +1098,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 8,
-    licenseType: '企业资质证书',
+    licenseType: '企业资质证书/施工总承包',
     licenseName: '水利水电工程施工总承包特级',
     licenseNo: 'SL-2019-0308',
     issuer: '住房和城乡建设部',
@@ -1114,7 +1114,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 9,
-    licenseType: '其他',
+    licenseType: '认证证书/ISO14001环境管理',
     licenseName: 'ISO14001环境管理体系认证',
     licenseNo: 'ISO-14001-2023-0309',
     issuer: '中国质量认证中心',
@@ -1146,7 +1146,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 11,
-    licenseType: '其他',
+    licenseType: '特种设备/起重机械使用登记',
     licenseName: '起重机械使用登记证',
     licenseNo: 'TZ-2022-0311',
     issuer: '福建省市场监督管理局',
@@ -1162,7 +1162,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 12,
-    licenseType: '企业资质证书',
+    licenseType: '企业资质证书/专业承包',
     licenseName: '电子与智能化工程专业承包一级',
     licenseNo: 'ZN-2020-0312',
     issuer: '住房和城乡建设部',
@@ -1178,7 +1178,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 13,
-    licenseType: '其他',
+    licenseType: '认证证书/ISO45001职业健康安全',
     licenseName: 'ISO45001职业健康安全管理体系认证',
     licenseNo: 'ISO-45001-2024-0313',
     issuer: '方圆标志认证集团',
@@ -1194,7 +1194,7 @@ export const mockCreditLicenses = [
   },
   {
     id: 14,
-    licenseType: '安全生产许可证',
+    licenseType: '安全生产许可证/危化品经营',
     licenseName: '危险化学品经营许可证',
     licenseNo: 'AQ-2021-0314',
     issuer: '福建省应急管理厅',
@@ -1329,7 +1329,11 @@ export function getLicenseListMock(params = {}) {
     licenseStatus: l.licenseStatus === '已注销' ? '已注销' : calcLicenseStatus(l.validEnd)
   }))
   if (params?.subjectId) list = list.filter((l) => l.subjectId === Number(params.subjectId))
-  if (params?.licenseType) list = list.filter((l) => l.licenseType === params.licenseType)
+  // 证照类型前缀匹配：选一级大类（如「企业资质证书」）匹配其下全部；选到二级（「企业资质证书/施工总承包」）精确匹配
+  if (params?.licenseType) {
+    const key = params.licenseType
+    list = list.filter((l) => l.licenseType === key || l.licenseType.startsWith(`${key}/`))
+  }
   return paginate(list, params)
 }
 export function addLicenseMock(data) {

@@ -33,24 +33,22 @@
           >
           <dd>{{ todo.assigner }}</dd>
         </div>
+        <div v-if="todo.assigneeName" class="meta-row">
+          <dt
+            ><ElIcon><Avatar /></ElIcon>处理人</dt
+          >
+          <dd>{{ todo.assigneeName }}</dd>
+        </div>
       </dl>
 
-      <!-- 操作区：主操作突出，次要操作靠后 -->
+      <!-- 操作区：单一主操作。拜访待办→查看拜访（开抽屉内写反馈）；其余→查看详情跳转 -->
       <footer class="detail-actions">
-        <!-- 拜访待办：主操作为填写反馈，反馈即完成 -->
         <ElButton v-if="isVisitTodo" type="primary" @click="emit('feedback', todo)">
-          填写反馈<ElIcon class="go-icon"><EditPen /></ElIcon>
+          查看拜访<ElIcon class="go-icon"><ArrowRight /></ElIcon>
         </ElButton>
         <ElButton v-else type="primary" @click="emit('go', todo.path)">
-          立即处理<ElIcon class="go-icon"><ArrowRight /></ElIcon>
+          查看详情<ElIcon class="go-icon"><ArrowRight /></ElIcon>
         </ElButton>
-        <div class="secondary-actions">
-          <ElButton v-if="isVisitTodo" link type="primary" @click="emit('go', todo.path)">
-            查看拜访
-          </ElButton>
-          <ElButton v-else link type="success" @click="emit('complete', todo.id)">标记完成</ElButton>
-          <ElButton link type="info" @click="emit('ignore', todo.id)">忽略</ElButton>
-        </div>
       </footer>
     </template>
 
@@ -61,7 +59,7 @@
 <script setup lang="ts">
   // 详情面板：受控展示单条待办，操作以事件上抛给父级处理
   import { computed } from 'vue'
-  import { ArrowRight, Clock, EditPen, OfficeBuilding, User } from '@element-plus/icons-vue'
+  import { ArrowRight, Avatar, Clock, OfficeBuilding, User } from '@element-plus/icons-vue'
   import { getTypeTagType, type WorkbenchTodo } from '../workbench'
 
   const props = defineProps<{
@@ -71,12 +69,10 @@
 
   const emit = defineEmits<{
     go: [path: string]
-    complete: [id: number]
-    ignore: [id: number]
     feedback: [todo: WorkbenchTodo]
   }>()
 
-  // 拜访待办支持就地填写反馈（反馈即完成）
+  // 拜访待办的主操作为「查看拜访」（打开拜访详情抽屉，在抽屉内填写反馈）
   const isVisitTodo = computed(() => props.todo?.sourceType === 'visit')
 </script>
 
@@ -161,12 +157,12 @@
       }
     }
 
+    // 操作区紧跟字段，不再撑到面板底部（避免大段留白）
     .detail-actions {
       display: flex;
       flex-direction: column;
       gap: 12px;
-      margin-top: auto;
-      padding-top: 16px;
+      padding-top: 4px;
 
       .el-button {
         margin: 0;
@@ -174,12 +170,6 @@
 
       .go-icon {
         margin-left: 4px;
-      }
-
-      .secondary-actions {
-        display: flex;
-        gap: 16px;
-        align-items: center;
       }
     }
   }

@@ -1,4 +1,4 @@
-// 待分配商机导出配置：与商机主模块同实体，复用同一套 basic_info 编排取值口径
+// 商机分配导出配置：与商机主模块同实体，复用同一套 basic_info 编排取值口径
 // 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删；前置商机ID、尾部地域/创建人/时间为固定系统列
 import { ref } from 'vue'
 import { getPendingAssignList, formatRegionsText, type Opportunity } from '@/api/opportunity'
@@ -7,11 +7,25 @@ import { useExcelExport } from '@/composables/useExcelExport'
 import { fetchExportColumns } from '@/components/DynamicForm/exportColumns'
 import type { ExportColumn } from '@/utils/exportExcel'
 
-/** 待分配商机筛选表单（与列表页 filterForm 同构） */
+/** 商机分配筛选表单（与列表页 filterForm 同构） */
 export interface PendingAssignFilterForm {
   name: string
   customerName: string
+  /** 商机状态（stage 枚举） */
+  stage: number | undefined
+  /** 商机来源（source 枚举） */
+  source: number | undefined
+  /** 线索等级（A/B/C） */
+  leadLevel: string | undefined
+  /** 项目类型（单值，命中 businessTypes 数组即匹配） */
+  businessType: number | undefined
   creatorId: number | undefined
+  /** 负责人 */
+  ownerId: number | undefined
+  /** 分配状态筛选：1待分配 2已分配 */
+  assignStatus: number | undefined
+  /** 创建时间范围 [起, 止] */
+  createTimeRange: [string, string] | undefined
 }
 
 // 固定前置列：商机ID(不参与编排)
@@ -45,14 +59,22 @@ export function usePendingAssignExport(filterForm: PendingAssignFilterForm) {
       const { data } = await getPendingAssignList({
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
+        stage: filterForm.stage,
+        source: filterForm.source,
+        leadLevel: filterForm.leadLevel,
+        businessType: filterForm.businessType,
         creatorId: filterForm.creatorId,
+        ownerId: filterForm.ownerId,
+        assignStatus: filterForm.assignStatus,
+        startTime: filterForm.createTimeRange?.[0],
+        endTime: filterForm.createTimeRange?.[1],
         page: 1,
         pageSize: 99999
       })
       return data?.list || []
     },
     columns: buildExportColumns,
-    fileName: '待分配商机'
+    fileName: '商机分配'
   })
 
   async function loadExportColumns() {

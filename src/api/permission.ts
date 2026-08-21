@@ -6,6 +6,10 @@ import request from '@/utils/http'
 export function getRoleList(params?: {
   keyword?: string
   status?: number | string
+  /** 创建时间范围起（YYYY-MM-DD，含当日） */
+  startTime?: string
+  /** 创建时间范围止（YYYY-MM-DD，含当日全天） */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {

@@ -778,7 +778,16 @@ export function deleteDepartmentMock(id) {
 
 /** 获取用户列表（分页） */
 export function getUserListMock(params = {}) {
-  const { keyword, departmentId, status, page = 1, pageSize = 10 } = params || {}
+  const {
+    keyword,
+    departmentId,
+    status,
+    positionId,
+    startTime,
+    endTime,
+    page = 1,
+    pageSize = 10
+  } = params || {}
   let filtered = [...mockUsers]
 
   // 关键词匹配：姓名 / 账号 / 手机号
@@ -795,6 +804,17 @@ export function getUserListMock(params = {}) {
   if (status !== undefined && status !== null && status !== '') {
     const statusValue = typeof status === 'string' ? parseInt(status) : status
     filtered = filtered.filter((u) => u.status === statusValue)
+  }
+  if (positionId !== undefined && positionId !== null && positionId !== '') {
+    const posId = typeof positionId === 'string' ? parseInt(positionId) : positionId
+    filtered = filtered.filter((u) => u.positionId === posId)
+  }
+  if (startTime) {
+    filtered = filtered.filter((u) => u.createTime >= startTime)
+  }
+  if (endTime) {
+    const end = endTime + ' 23:59:59'
+    filtered = filtered.filter((u) => u.createTime <= end)
   }
 
   const start = (page - 1) * pageSize

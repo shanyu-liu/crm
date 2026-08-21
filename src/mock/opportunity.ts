@@ -14,7 +14,7 @@ import { recordAudit, recordUpdate } from './auditLog'
 import { getUserNameByIdMock } from './organization'
 
 // stage：1待跟进 2跟进中 3谈判中 4转招投标 5已赢单 6已输单 7已终止 8无效
-// source（线索来源渠道）：1客户转介绍 2招投标平台 3线下展会 4其他
+// source（商机来源）：1客户转介绍 3线下展会 4其他（2招投标平台已废弃；5线索转化为系统生成）
 // leadLevel（线索等级）：A高价值 / B中价值 / C低价值
 // auditStatus：1待审核 2有效 3无效（爬虫商机专用）
 
@@ -30,14 +30,22 @@ const STAGE_LABELS = {
   8: '无效'
 }
 const stageLabel = (stage) => STAGE_LABELS[stage] || '未知'
+// 无效原因值→文案，供置无效时状态调整留痕拼接（与 api/opportunity.ts 的 INVALID_REASON_OPTIONS 对齐）
+const INVALID_REASON_LABELS = {
+  1: '重复商机',
+  2: '非目标行业',
+  3: '预算不符',
+  4: '信息不全',
+  5: '已结束'
+}
 const mockOpportunities = [
   {
     id: 1,
-    name: '中石化华东智慧管网数字化项目',
+    name: '中石化华东分公司-支撑型项目-管网巡检运维人员派驻',
     customerId: 2,
     customerName: '中石化华东分公司',
     stage: 3,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 850,
@@ -76,11 +84,11 @@ const mockOpportunities = [
   },
   {
     id: 2,
-    name: '国网江苏电力营销系统升级',
+    name: '国家电网江苏电力公司-紧密型项目-营销系统升级开发',
     customerId: 3,
     customerName: '国家电网江苏电力公司',
     stage: 2,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 620,
@@ -107,7 +115,7 @@ const mockOpportunities = [
   },
   {
     id: 3,
-    name: '苏州工业园区智慧园区平台招标',
+    name: '苏州工业园区科技有限公司-支撑型项目-智慧园区平台运维驻场',
     customerId: 4,
     customerName: '苏州工业园区科技有限公司',
     stage: 1,
@@ -127,11 +135,11 @@ const mockOpportunities = [
   },
   {
     id: 4,
-    name: '华能山东火电厂智能运维平台',
+    name: '华能集团山东发电公司-紧密型项目-火电厂智能运维系统建设',
     customerId: 11,
     customerName: '华能集团山东发电公司',
     stage: 1,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 480,
@@ -147,7 +155,7 @@ const mockOpportunities = [
   },
   {
     id: 5,
-    name: '大唐甘肃风光储一体化管控系统',
+    name: '大唐新能源甘肃分公司-紧密型项目-风光储一体化管控系统',
     customerId: 12,
     customerName: '大唐新能源甘肃分公司',
     stage: 1,
@@ -167,11 +175,11 @@ const mockOpportunities = [
   },
   {
     id: 6,
-    name: '中科软件项目管理平台建设',
+    name: '北京中科软件技术股份有限公司-支撑型项目-项目管理平台开发人力外包',
     customerId: 13,
     customerName: '北京中科软件技术股份有限公司',
     stage: 2,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 260,
@@ -187,7 +195,7 @@ const mockOpportunities = [
   },
   {
     id: 7,
-    name: '工行江苏数据中台一期',
+    name: '工商银行江苏省分行-紧密型项目-数据中台一期建设',
     customerId: 19,
     customerName: '工商银行江苏省分行',
     stage: 2,
@@ -214,11 +222,11 @@ const mockOpportunities = [
   },
   {
     id: 8,
-    name: '南方电网广东输电线路监测项目',
+    name: '南方电网广东电网公司-紧密型项目-输电线路在线监测',
     customerId: 10,
     customerName: '南方电网广东电网公司',
     stage: 3,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1350,
@@ -241,7 +249,7 @@ const mockOpportunities = [
   },
   {
     id: 9,
-    name: '中建三局智慧工地平台二期',
+    name: '中建三局集团有限公司-紧密型项目-智慧工地平台二期',
     customerId: 25,
     customerName: '中建三局集团有限公司',
     stage: 3,
@@ -268,11 +276,11 @@ const mockOpportunities = [
   },
   {
     id: 10,
-    name: '中石化胜利油田数字化改造项目',
+    name: '中石化胜利油田分公司-紧密型项目-油田生产数字化改造',
     customerId: 6,
     customerName: '中石化胜利油田分公司',
     stage: 4,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1680,
@@ -295,7 +303,7 @@ const mockOpportunities = [
   },
   {
     id: 11,
-    name: '徐工集团设备远程运维平台',
+    name: '徐工集团工程机械股份有限公司-紧密型项目-设备远程运维平台',
     customerId: 35,
     customerName: '徐工集团工程机械股份有限公司',
     stage: 4,
@@ -317,16 +325,22 @@ const mockOpportunities = [
       remark: '审批通过',
       status: 2
     },
+    // 立项演示：已由超级管理员创建招投标项目(种子 #21)，处于「已立项」态并关联项目，供待立项页展示已立项行+跳转
+    biddingAssigneeId: 1,
+    biddingAssigneeName: '超级管理员',
+    biddingAssignStatus: '已立项',
+    biddingId: 21,
+    biddingName: '中广核核电站辐射监测数据平台',
     createTime: '2026-04-15 10:00:00',
     updateTime: '2026-06-16 11:00:00'
   },
   {
     id: 12,
-    name: '国网浙江配电自动化项目',
+    name: '国家电网浙江电力公司-紧密型项目-配电自动化系统改造',
     customerId: 9,
     customerName: '国家电网浙江电力公司',
     stage: 5,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 1120,
@@ -349,7 +363,7 @@ const mockOpportunities = [
   },
   {
     id: 13,
-    name: '成都天府云资源采购项目',
+    name: '成都天府云计算有限公司-紧密型项目-云计算资源采购',
     customerId: 14,
     customerName: '成都天府云计算有限公司',
     stage: 5,
@@ -376,11 +390,11 @@ const mockOpportunities = [
   },
   {
     id: 14,
-    name: '平安科技风控平台优化项目',
+    name: '平安科技深圳研发中心-支撑型项目-风控平台优化技术外包',
     customerId: 20,
     customerName: '平安科技深圳研发中心',
     stage: 6,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 430,
@@ -403,7 +417,7 @@ const mockOpportunities = [
   },
   {
     id: 15,
-    name: '招商港口调度系统项目',
+    name: '招商局港口集团深圳分公司-紧密型项目-港口调度系统建设',
     customerId: 18,
     customerName: '招商局港口集团深圳分公司',
     stage: 6,
@@ -430,11 +444,11 @@ const mockOpportunities = [
   },
   {
     id: 16,
-    name: '深圳前海数科合作项目',
+    name: '深圳前海数科信息服务有限公司-支撑型项目-数据服务合作驻场',
     customerId: 15,
     customerName: '深圳前海数科信息服务有限公司',
     stage: 7,
-    source: 2,
+    source: 1,
     ownerId: 1,
     ownerName: '超级管理员',
     budget: 150,
@@ -450,7 +464,7 @@ const mockOpportunities = [
   },
   {
     id: 17,
-    name: '兰州石化催化剂厂信息化项目',
+    name: '兰州石化催化剂厂-紧密型项目-生产信息化系统建设',
     customerId: 29,
     customerName: '兰州石化催化剂厂',
     stage: 7,
@@ -470,7 +484,7 @@ const mockOpportunities = [
   },
   {
     id: 18,
-    name: '青岛特锐德充电桩运营平台招标',
+    name: '青岛特锐德电气股份有限公司-紧密型项目-充电桩运营平台建设',
     customerId: 31,
     customerName: '青岛特锐德电气股份有限公司',
     stage: 1,
@@ -490,7 +504,7 @@ const mockOpportunities = [
   },
   {
     id: 19,
-    name: '潍柴动力能耗监测系统采购',
+    name: '潍柴动力股份有限公司-紧密型项目-能耗监测系统采购',
     customerId: 23,
     customerName: '潍柴动力股份有限公司',
     stage: 1,
@@ -510,7 +524,7 @@ const mockOpportunities = [
   },
   {
     id: 20,
-    name: '合肥智慧交通信号优化项目',
+    name: '合肥智慧交通科技有限公司-紧密型项目-交通信号优化系统',
     customerId: 30,
     customerName: '合肥智慧交通科技有限公司',
     stage: 1,
@@ -530,7 +544,7 @@ const mockOpportunities = [
   },
   {
     id: 21,
-    name: '宁波海天设备联网改造招标',
+    name: '宁波海天精工机械有限公司-紧密型项目-设备联网改造',
     customerId: 24,
     customerName: '宁波海天精工机械有限公司',
     stage: 1,
@@ -550,7 +564,7 @@ const mockOpportunities = [
   },
   {
     id: 22,
-    name: '中海油天津化工研究院信息化招标',
+    name: '中海油天津化工研究院-支撑型项目-科研信息化技术支持',
     customerId: 8,
     customerName: '中海油天津化工研究院',
     stage: 1,
@@ -570,7 +584,7 @@ const mockOpportunities = [
   },
   {
     id: 23,
-    name: '广铁集团货运信息化平台招标',
+    name: '广铁集团物流信息中心-紧密型项目-货运信息化平台建设',
     customerId: 17,
     customerName: '广铁集团物流信息中心',
     stage: 1,
@@ -590,7 +604,7 @@ const mockOpportunities = [
   },
   {
     id: 24,
-    name: '杭州联合农商银行核心系统招标',
+    name: '杭州联合农商银行-紧密型项目-核心业务系统升级',
     customerId: 21,
     customerName: '杭州联合农商银行',
     stage: 1,
@@ -610,7 +624,7 @@ const mockOpportunities = [
   },
   {
     id: 25,
-    name: '苏州建工市政设计协同平台招标',
+    name: '苏州建工市政设计院-紧密型项目-设计协同平台建设',
     customerId: 27,
     customerName: '苏州建工市政设计院',
     stage: 1,
@@ -630,7 +644,7 @@ const mockOpportunities = [
   },
   {
     id: 26,
-    name: '苏州工业园区智慧园区平台（重复）',
+    name: '苏州工业园区科技有限公司-支撑型项目-智慧园区平台运维驻场（重复）',
     customerId: 4,
     customerName: '苏州工业园区科技有限公司',
     stage: 8,
@@ -650,7 +664,7 @@ const mockOpportunities = [
   },
   {
     id: 27,
-    name: '某餐饮连锁点餐系统招标',
+    name: '味多多餐饮连锁-支撑型项目-点餐系统开发运维外包',
     customerId: null,
     customerName: '味多多餐饮连锁',
     stage: 8,
@@ -670,7 +684,7 @@ const mockOpportunities = [
   },
   {
     id: 28,
-    name: '某乡镇小型监控采购',
+    name: '临江镇政府-紧密型项目-乡镇视频监控采购',
     customerId: null,
     customerName: '临江镇政府',
     stage: 8,
@@ -690,7 +704,7 @@ const mockOpportunities = [
   },
   {
     id: 29,
-    name: '某校园网络升级项目',
+    name: '育才中学-紧密型项目-校园网络升级改造',
     customerId: null,
     customerName: '育才中学',
     stage: 8,
@@ -710,7 +724,7 @@ const mockOpportunities = [
   },
   {
     id: 30,
-    name: '某企业系统集成招标（信息缺失）',
+    name: '未知招标单位-紧密型项目-系统集成需求（信息缺失）',
     customerId: null,
     customerName: '未知招标单位',
     stage: 8,
@@ -730,7 +744,7 @@ const mockOpportunities = [
   },
   {
     id: 31,
-    name: '某平台开发需求（描述残缺）',
+    name: '信息不详-支撑型项目-平台开发需求（描述残缺）',
     customerId: null,
     customerName: '信息不详',
     stage: 8,
@@ -750,7 +764,7 @@ const mockOpportunities = [
   },
   {
     id: 32,
-    name: '某物业老旧改造项目（已结束）',
+    name: '安居物业管理公司-紧密型项目-老旧小区智能化改造（已结束）',
     customerId: null,
     customerName: '安居物业管理公司',
     stage: 8,
@@ -770,7 +784,7 @@ const mockOpportunities = [
   },
   {
     id: 33,
-    name: '某园区安防项目（已定标）',
+    name: '滨海科技园管委会-紧密型项目-园区安防监控建设（已定标）',
     customerId: null,
     customerName: '滨海科技园管委会',
     stage: 8,
@@ -790,7 +804,7 @@ const mockOpportunities = [
   },
   {
     id: 34,
-    name: '国网江苏营销系统（重复抓取）',
+    name: '国家电网江苏电力公司-紧密型项目-营销系统升级开发（重复抓取）',
     customerId: 3,
     customerName: '国家电网江苏电力公司',
     stage: 8,
@@ -810,7 +824,7 @@ const mockOpportunities = [
   },
   {
     id: 35,
-    name: '某美容连锁会员系统招标',
+    name: '雅美美容连锁-支撑型项目-会员管理系统开发外包',
     customerId: null,
     customerName: '雅美美容连锁',
     stage: 8,
@@ -830,7 +844,7 @@ const mockOpportunities = [
   },
   {
     id: 36,
-    name: '中石化销售华南加油站智慧运营平台',
+    name: '中石化销售华南分公司-紧密型项目-加油站智慧运营平台建设',
     customerId: 34,
     customerName: '中石化销售华南分公司',
     stage: 2,
@@ -911,11 +925,11 @@ mockOpportunities.push(
 // 中石化集团（customerId=1）集团级商机，供客户详情"关联商机"展示
 mockOpportunities.push({
   id: 67,
-  name: '中石化集团数字化转型总体平台建设',
+  name: '中石化集团有限公司-紧密型项目-数字化转型总体平台建设',
   customerId: 1,
   customerName: '中石化集团有限公司',
   stage: 2,
-  source: 2,
+  source: 1,
   ownerId: 1,
   ownerName: '超级管理员',
   budget: 2600,
@@ -940,7 +954,7 @@ mockOpportunities.push({
 // 线索转化而来的商机（source=5），供商机列表按「线索转化」筛选演示，可追溯来源线索
 mockOpportunities.push({
   id: 68,
-  name: '北京数字政务服务中心（线索转化）',
+  name: '北京数字政务服务中心-紧密型项目-政务服务平台建设（线索转化）',
   customerId: 4,
   customerName: '北京数字政务服务中心',
   businessRegion: '北京市',
@@ -1000,6 +1014,9 @@ mockOpportunities.forEach((opp) => {
   if (opp.biddingAssignStatus === undefined) {
     opp.biddingAssignStatus = opp.stage === 4 ? '待分配' : ''
   }
+  // 转化出的招投标项目 ID：立项后回写，历史数据默认未关联
+  if (opp.biddingId === undefined) opp.biddingId = null
+  if (opp.biddingName === undefined) opp.biddingName = null
   // 补齐商机基础新增字段：联系人/区域/行业线/招标公示/线索等级/分配部门/线索获取日期
   if (opp.contactName === undefined) opp.contactName = ''
   if (opp.contactPhone === undefined) opp.contactPhone = ''
@@ -1015,25 +1032,71 @@ mockOpportunities.forEach((opp) => {
   if (opp.leadObtainDate === undefined) {
     opp.leadObtainDate = (opp.createTime || '').slice(0, 10)
   }
-  // 来源渠道语义迁移：爬虫抓取来源（有爬虫平台或处于审核态）的商机归入「招投标平台(2)」；
-  // 线索转化(5)为系统生成来源，保留不动；其余保留原值，非法值兜底为招投标平台(2)
-  const isCrawlerSourced = !!opp.crawlerPlatform || opp.auditStatus != null
-  if (opp.source === 5) {
-    // 线索转化来源：保持原值
-  } else if (isCrawlerSourced) {
-    opp.source = 2
-  } else if (opp.source == null || opp.source < 1 || opp.source > 4) {
-    opp.source = 2
+  // 商机来源兜底：合法录入值 1客户转介绍/3线下展会/4其他，5线索转化为系统生成来源；
+  // 已废弃的 2招投标平台、空值、越界值统一兜底为「其他(4)」
+  const VALID_SOURCES = [1, 3, 4, 5]
+  if (!VALID_SOURCES.includes(opp.source)) {
+    opp.source = 4
   }
 })
 
 // 演示数据：为前 5 条商机补齐联系人/区域/行业线/分配部门等，保证详情页有内容展示
 const oppoDemoBasics = [
-  { contactName: '刘建国', contactPhone: '13805100001', contactAddress: '上海市浦东新区世纪大道100号', businessRegion: '华东', industryLine: '能源石化', source: 2, deptId: 3, deptName: '华东大区', relatedTenderUrl: 'https://www.chinabidding.com/notice/2026-hd-001' },
-  { contactName: '陈晓芳', contactPhone: '13805100002', contactAddress: '江苏省南京市玄武区中山路8号', businessRegion: '华东', industryLine: '电信', source: 1, deptId: 3, deptName: '华东大区', relatedTenderUrl: '' },
-  { contactName: '王志明', contactPhone: '13805100003', contactAddress: '江苏省苏州市工业园区星湖街', businessRegion: '华东', industryLine: '移动', source: 2, deptId: 3, deptName: '华东大区', relatedTenderUrl: 'https://ggzy.suzhou.gov.cn/notice/2026-sz-018' },
-  { contactName: '赵丽华', contactPhone: '13805100004', contactAddress: '山东省济南市历下区经十路', businessRegion: '华北', industryLine: '能源石化', source: 3, deptId: 2, deptName: '华北大区', relatedTenderUrl: '' },
-  { contactName: '孙国庆', contactPhone: '13805100005', contactAddress: '甘肃省兰州市城关区南昌路', businessRegion: '西北', industryLine: '联通', source: 4, deptId: 4, deptName: '西北大区', relatedTenderUrl: '' }
+  {
+    contactName: '刘建国',
+    contactPhone: '13805100001',
+    contactAddress: '上海市浦东新区世纪大道100号',
+    businessRegion: '华东',
+    industryLine: '能源石化',
+    source: 1,
+    deptId: 3,
+    deptName: '华东大区',
+    relatedTenderUrl: 'https://www.chinabidding.com/notice/2026-hd-001'
+  },
+  {
+    contactName: '陈晓芳',
+    contactPhone: '13805100002',
+    contactAddress: '江苏省南京市玄武区中山路8号',
+    businessRegion: '华东',
+    industryLine: '电信',
+    source: 1,
+    deptId: 3,
+    deptName: '华东大区',
+    relatedTenderUrl: ''
+  },
+  {
+    contactName: '王志明',
+    contactPhone: '13805100003',
+    contactAddress: '江苏省苏州市工业园区星湖街',
+    businessRegion: '华东',
+    industryLine: '移动',
+    source: 1,
+    deptId: 3,
+    deptName: '华东大区',
+    relatedTenderUrl: 'https://ggzy.suzhou.gov.cn/notice/2026-sz-018'
+  },
+  {
+    contactName: '赵丽华',
+    contactPhone: '13805100004',
+    contactAddress: '山东省济南市历下区经十路',
+    businessRegion: '华北',
+    industryLine: '能源石化',
+    source: 3,
+    deptId: 2,
+    deptName: '华北大区',
+    relatedTenderUrl: ''
+  },
+  {
+    contactName: '孙国庆',
+    contactPhone: '13805100005',
+    contactAddress: '甘肃省兰州市城关区南昌路',
+    businessRegion: '西北',
+    industryLine: '联通',
+    source: 4,
+    deptId: 4,
+    deptName: '西北大区',
+    relatedTenderUrl: ''
+  }
 ]
 oppoDemoBasics.forEach((demo, i) => {
   const opp = mockOpportunities[i]
@@ -1043,18 +1106,27 @@ oppoDemoBasics.forEach((demo, i) => {
 // 立项分配演示：部分已转招投标商机预置为「已分配」，保证列表两种状态都有内容
 const mockBiddingAssignRecords = []
 let nextBiddingAssignRecordId = 1
+// 已分配演示：分批归属两名立项负责人（超级管理员 id=1 / 张伟 id=2），
+// 保证默认登录人(admin,id=1)在「招投标待立项」页开箱即有专属任务
+const biddingAssigneeRotation = [
+  { id: 1, name: '超级管理员' },
+  { id: 2, name: '张伟' }
+]
+let assignedSeq = 0
 mockOpportunities
   .filter((o) => o.stage === 4)
   .forEach((o, index) => {
     if (index % 3 === 0) {
-      o.biddingAssigneeId = 2
-      o.biddingAssigneeName = '张伟'
+      const assignee = biddingAssigneeRotation[assignedSeq % biddingAssigneeRotation.length]
+      assignedSeq++
+      o.biddingAssigneeId = assignee.id
+      o.biddingAssigneeName = assignee.name
       o.biddingAssignStatus = '已分配'
       mockBiddingAssignRecords.push({
         id: nextBiddingAssignRecordId++,
         opportunityId: o.id,
-        assigneeId: 2,
-        assigneeName: '张伟',
+        assigneeId: assignee.id,
+        assigneeName: assignee.name,
         remark: '按行业归口分配立项',
         operator: '超级管理员',
         createTime: '2026-07-06 10:00:00'
@@ -1094,7 +1166,7 @@ const pendingAssignScenarios = [
   customerId: item.customerId,
   customerName: item.customerName,
   stage: 1,
-  source: 2,
+  source: 1,
   ownerId: 1,
   ownerName: '超级管理员',
   creatorId: item.creatorId,
@@ -1174,6 +1246,26 @@ mockOpportunities.forEach((opp) => {
       sourceUrl: `${domain}/bidding/file/${opp.id}-doc.docx`
     }
   ]
+})
+
+// 已作废商机(stage=8)的作废前阶段种子：id → 作废前 stage
+// 无此留存时「恢复」会一律回落到「待跟进」，补齐后恢复演示可还原到真实的作废前阶段
+const PRE_VOID_STAGE_SEEDS = {
+  26: 2,
+  27: 1,
+  28: 2,
+  29: 3,
+  30: 1,
+  31: 2,
+  32: 3,
+  33: 1,
+  34: 4,
+  35: 2
+}
+
+// 补齐作废前阶段：仅作废态(stage=8)且命中种子的写入，其余统一给 null 保持字段一致
+mockOpportunities.forEach((opp) => {
+  opp.preVoidStage = opp.stage === 8 ? (PRE_VOID_STAGE_SEEDS[opp.id] ?? null) : null
 })
 
 let nextOpportunityId = 69
@@ -1284,6 +1376,7 @@ function filterOpportunities(params = {}) {
     invalidReason,
     assignStatus,
     bidUnit,
+    businessType,
     keywords,
     startTime,
     endTime
@@ -1294,6 +1387,11 @@ function filterOpportunities(params = {}) {
   if (stage) list = list.filter((o) => o.stage === Number(stage))
   if (source) list = list.filter((o) => o.source === Number(source))
   if (leadLevel) list = list.filter((o) => o.leadLevel === leadLevel)
+  // 项目类型：单值命中商机 businessTypes 多值数组即匹配
+  if (businessType)
+    list = list.filter(
+      (o) => Array.isArray(o.businessTypes) && o.businessTypes.includes(Number(businessType))
+    )
   if (ownerId) list = list.filter((o) => o.ownerId === Number(ownerId))
   if (creatorId) list = list.filter((o) => o.creatorId === Number(creatorId))
   if (auditStatus) list = list.filter((o) => o.auditStatus === Number(auditStatus))
@@ -1320,6 +1418,35 @@ export function getOpportunityListMock(params = {}) {
     (o) => o.stage !== 8 && o.auditStatus !== 1 && o.assignStatus !== 1
   )
   return paginate(list, page, pageSize)
+}
+
+/** 作废商机列表（仅 stage=8 无效商机，供列表页「已作废」Tab 承载） */
+export function getVoidOpportunityListMock(params = {}) {
+  const { page = 1, pageSize = 20 } = params || {}
+  const list = filterOpportunities(params).filter((o) => o.stage === 8)
+  return paginate(list, page, pageSize)
+}
+
+/** 恢复作废商机：stage=8 还原到作废前阶段（无留存则回待跟进 1），清空无效原因 */
+export function restoreOpportunityMock(id) {
+  const opp = mockOpportunities.find((o) => o.id === id)
+  if (!opp) throw new Error('商机不存在')
+  if (opp.stage !== 8) throw new Error('该商机非作废状态，无需恢复')
+  const target = opp.preVoidStage || 1
+  opp.stage = target
+  opp.preVoidStage = null
+  opp.invalidReason = null
+  opp.invalidReasonDesc = ''
+  opp.updateTime = new Date().toLocaleString('zh-CN')
+  // 记录恢复操作日志
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: id,
+    entityName: opp.name,
+    action: 'status',
+    summary: `恢复作废商机，状态还原为「${stageLabel(target)}」`
+  })
+  return opp
 }
 
 /** 商机详情 */
@@ -1399,13 +1526,19 @@ function matchRegionOwner(regions, config) {
  * 2) 未指定 + 启用自动分配且规则为按地域 → 匹配商机地域：
  *    命中 → 归属命中人员，已分配；未命中/无地域 → 进入待分配（owner 置空，assignStatus=1）
  * 3) 未指定 + 未启用自动分配或规则非按地域 → 降级归属创建人，已分配
+ * 注：自动分配仅在新增时跑一次，当前无重跑入口；manualAssigned 标记为防御性预留——
+ * 若后续新增重跑分配路径，需在其中前置判断 manualAssigned 以免覆盖人工指派结果。
  * @returns {{ownerId:number|null, ownerName:string, assignStatus:number}}
  */
 function resolveOwnerOnCreate(data, creatorId, creatorName) {
   const hasAssignee = data.ownerId != null && data.ownerId !== ''
   // 分支1：指定优先——直接归属指定负责人
   if (hasAssignee) {
-    return { ownerId: Number(data.ownerId), ownerName: data.ownerName || '指定负责人', assignStatus: 2 }
+    return {
+      ownerId: Number(data.ownerId),
+      ownerName: data.ownerName || '指定负责人',
+      assignStatus: 2
+    }
   }
   // 分支2：未指定 + 启用按地域自动分配——按商机地域匹配配置
   if (mockAssignConfig.enabled && mockAssignConfig.ruleType === 2) {
@@ -1447,8 +1580,8 @@ export function addOpportunityMock(data) {
     industryLine: data.industryLine || '',
     relatedTenderUrl: data.relatedTenderUrl || '',
     stage: 1,
-    // 线索来源渠道：取表单入参，缺省为招投标平台(2)
-    source: data.source ?? 2,
+    // 商机来源：取表单入参，缺省为其他(4)
+    source: data.source ?? 4,
     // 线索等级：取表单入参，缺省为 B 级
     leadLevel: data.leadLevel || 'B',
     // 线索获取日期：取表单入参，缺省为当天
@@ -1473,6 +1606,10 @@ export function addOpportunityMock(data) {
     // 来源线索追溯（线索转化而来时透传，普通新增为空）
     sourceClueId: data.sourceClueId ?? null,
     sourceClueName: data.sourceClueName || '',
+    // 溯源实体追溯（合同到期/投标未中标线索转化时透传，供追溯原始招投标项目/合同）
+    sourceRefType: data.sourceRefType ?? null,
+    sourceRefId: data.sourceRefId ?? null,
+    sourceRefName: data.sourceRefName || '',
     crawlerPlatform: '',
     crawlerKeywords: '',
     costEstimations: [],
@@ -1505,24 +1642,6 @@ export function updateOpportunityMock(id, data) {
   }
   // 记录编辑操作日志（自动计算字段差异，无变化则不记录）
   recordUpdate('opportunity', id, mockOpportunities[index].name, before, data)
-  return true
-}
-
-/** 删除商机 */
-export function deleteOpportunityMock(id) {
-  const index = mockOpportunities.findIndex((o) => o.id === id)
-  if (index === -1) throw new Error('商机不存在')
-  if (mockOpportunities[index].stage === 4) throw new Error('该商机已转为招投标项目，无法删除')
-  const removed = mockOpportunities[index]
-  mockOpportunities.splice(index, 1)
-  // 记录删除操作日志
-  recordAudit({
-    entityType: 'opportunity',
-    entityId: id,
-    entityName: removed.name,
-    action: 'delete',
-    summary: `删除商机「${removed.name}」`
-  })
   return true
 }
 
@@ -1608,11 +1727,22 @@ export function adjustOpportunityStageMock(id, data) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
   if (opp.stage === 4) throw new Error('商机已转招投标，无法手动调整状态')
-  if (opp.stage === 8) throw new Error('无效商机请通过无效池流程处理')
+  if (opp.stage === 8) throw new Error('无效商机不可再调整状态')
   const target = Number(data?.stage)
-  // 仅允许调整到跟进类/结果类状态，禁止手动切到转招投标/无效
-  if (![1, 2, 3, 5, 6, 7].includes(target)) throw new Error('目标状态不合法')
+  // 允许调整到跟进类/结果类状态，以及置为无效(8)替代删除；禁止手动切到转招投标(4)
+  if (![1, 2, 3, 5, 6, 7, 8].includes(target)) throw new Error('目标状态不合法')
+  // 置无效必须填写无效原因
+  if (target === 8 && data?.invalidReason == null) throw new Error('请选择无效原因')
   const from = opp.stage
+  // 置无效时留存作废前阶段（供恢复还原）；调整为其他状态时清空
+  if (target === 8) {
+    opp.preVoidStage = from
+    opp.invalidReason = data.invalidReason
+    opp.invalidReasonDesc = data.invalidReasonDesc || ''
+  } else {
+    opp.invalidReason = null
+    opp.invalidReasonDesc = ''
+  }
   opp.stage = target
   opp.updateTime = new Date().toLocaleString('zh-CN')
   // 记录状态调整操作日志
@@ -1628,7 +1758,10 @@ export function adjustOpportunityStageMock(id, data) {
     id: nextFollowId++,
     opportunityId: id,
     followType: '状态调整',
-    content: `状态由「${stageLabel(from)}」调整为「${stageLabel(target)}」。调整原因：${data?.remark || '未填写'}`,
+    content:
+      target === 8
+        ? `状态由「${stageLabel(from)}」调整为「无效」。无效原因：${INVALID_REASON_LABELS[data?.invalidReason] || '未填写'}${data?.invalidReasonDesc ? `（${data.invalidReasonDesc}）` : ''}`
+        : `状态由「${stageLabel(from)}」调整为「${stageLabel(target)}」。调整原因：${data?.remark || '未填写'}`,
     stage: target,
     nextPlan: '',
     nextFollowTime: null,
@@ -1707,10 +1840,36 @@ export function convertToBiddingMock(id) {
 /** 招投标立项分配列表：已转招投标(stage=4)、待/已指定立项负责人的商机（已立项移出） */
 export function getBiddingAssignListMock(params = {}) {
   const { name, customerName, biddingAssignStatus } = params || {}
+  // 含三态：待分配/已分配 + 已立项（已立项行保留，供招投标负责人查看下属立项结果及跳转项目）
   let list = mockOpportunities.filter(
     (o) =>
-      o.stage === 4 && (o.biddingAssignStatus === '待分配' || o.biddingAssignStatus === '已分配')
+      o.stage === 4 &&
+      (o.biddingAssignStatus === '待分配' ||
+        o.biddingAssignStatus === '已分配' ||
+        o.biddingAssignStatus === '已立项')
   )
+  if (name) list = list.filter((o) => o.name.includes(name))
+  if (customerName) list = list.filter((o) => (o.customerName || '').includes(customerName))
+  if (biddingAssignStatus) {
+    list = list.filter((o) => o.biddingAssignStatus === biddingAssignStatus)
+  }
+  return list
+}
+
+/**
+ * 招投标待立项列表：已转招投标(stage=4)、归属指定立项负责人、「已分配 + 已立项」两态的商机
+ * 与立项分配列表数据同源但维度不同：本函数含已立项态（立项后仍保留，供专员看本人任务全景），且强制按 assigneeId 过滤
+ * 真实后端应从会话/Token 解析当前登录人 ID，不信任前端传入，防越权查看他人立项任务
+ */
+export function getBiddingPendingInitListMock(params = {}) {
+  const { name, customerName, biddingAssignStatus, assigneeId } = params || {}
+  let list = mockOpportunities.filter(
+    (o) =>
+      o.stage === 4 && (o.biddingAssignStatus === '已分配' || o.biddingAssignStatus === '已立项')
+  )
+  if (assigneeId != null) {
+    list = list.filter((o) => o.biddingAssigneeId === Number(assigneeId))
+  }
   if (name) list = list.filter((o) => o.name.includes(name))
   if (customerName) list = list.filter((o) => (o.customerName || '').includes(customerName))
   if (biddingAssignStatus) {
@@ -1745,6 +1904,14 @@ export function assignBiddingOwnerMock(data) {
     operator: '超级管理员',
     createTime: new Date().toLocaleString('zh-CN')
   })
+  // 记录操作日志：立项分配动作纳入商机通用操作日志，与全系统口径一致（分配说明并入摘要）
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: opp.id,
+    entityName: opp.name,
+    action: 'assign',
+    summary: `指定立项负责人：${data.assigneeName || ''}${data.remark ? `（分配说明：${data.remark}）` : ''}`
+  })
   // 生成待办给被指派的立项负责人，跳转招投标列表并携带商机 ID 预填新建表单
   addReminderMock({
     type: '二次分配',
@@ -1767,15 +1934,26 @@ export function getBiddingAssignHistoryMock(opportunityId) {
     .sort((a, b) => b.createTime.localeCompare(a.createTime))
 }
 
-/** 供招投标建项后回写：标记商机已立项，关闭下属立项待办 */
-export function markBiddingCreatedMock(opportunityId) {
+/** 供招投标建项后回写：标记商机已立项、关联招投标项目 ID/名称、关闭下属立项待办、记录操作日志 */
+export function markBiddingCreatedMock(opportunityId, biddingId, biddingName) {
   const opp = mockOpportunities.find((o) => o.id === opportunityId)
   if (!opp) return false
   opp.biddingAssignStatus = '已立项'
+  // 回写关联招投标项目 ID + 名称，供商机↔招投标项目双向跳转及列表「立项名称」展示
+  if (biddingId != null) opp.biddingId = biddingId
+  if (biddingName != null) opp.biddingName = biddingName
   opp.updateTime = new Date().toLocaleString('zh-CN')
   resolveRemindersMock(
     (r) => r.type === '二次分配' && r.project === opp.name && r.content.includes('请创建招投标项目')
   )
+  // 记录操作日志：立项动作纳入商机通用操作日志
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: opp.id,
+    entityName: opp.name,
+    action: 'action',
+    summary: `已创建招投标项目并立项${biddingId != null ? `（关联项目 #${biddingId}）` : ''}`
+  })
   return true
 }
 
@@ -1951,13 +2129,15 @@ export function saveAssignConfigMock(data) {
 }
 
 /**
- * 待分配商机列表（分页）
- * 待分配：assignStatus===1，即自动分配未匹配到负责人、等待管理员手动分配的商机
- * 支持按商机名称、客户名称、创建人筛选
+ * 商机分配列表（分页）
+ * 显示全量参与分配的商机（含已分配），供管理员统一调整负责人；可按 assignStatus 筛选。
+ * 排除无效商机(stage===8，作废终态，分配无意义)与未过审爬虫商机(auditStatus===1)。
+ * 支持按商机名称、客户名称、创建人筛选。
  */
 export function getPendingAssignListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
-  const list = filterOpportunities(params).filter((o) => o.assignStatus === 1)
+  // 透传 assignStatus 由 filterOpportunities 做可选筛选（不传则含已分配+待分配全量）
+  const list = filterOpportunities(params).filter((o) => o.stage !== 8 && o.auditStatus !== 1)
   return paginate(list, page, pageSize)
 }
 
@@ -1969,6 +2149,8 @@ export function manualAssignMock(id, ownerId, ownerName) {
   opp.ownerName = ownerName || '指定负责人'
   // 手动分配后置为已分配，商机移出待分配列表回到商机列表
   opp.assignStatus = 2
+  // 打人工指派标记：此后自动分配不再覆盖其负责人
+  opp.manualAssigned = true
   opp.updateTime = new Date().toLocaleString('zh-CN')
   // 记录分配操作日志
   recordAudit({
@@ -1999,6 +2181,8 @@ export function batchAssignMock(ids, ownerId, ownerName) {
     opp.ownerName = ownerName || '指定负责人'
     // 批量分配后置为已分配，商机移出待分配列表回到商机列表
     opp.assignStatus = 2
+    // 打人工指派标记：此后自动分配不再覆盖其负责人
+    opp.manualAssigned = true
     opp.updateTime = new Date().toLocaleString('zh-CN')
     recordAudit({
       entityType: 'opportunity',

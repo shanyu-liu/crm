@@ -8,6 +8,7 @@
       <div class="table-header">
         <ElButton type="primary" :icon="Plus" class="annot-oppo-conflict-action-add" @click="addVisible = true">添加冲突商机</ElButton>
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <!-- 冲突列表：列由「认领冲突处理/列表列」编排决定；涉及商机为数组拼接派生列走插槽 -->
@@ -19,9 +20,11 @@
           sub-module="list_column"
           :data="conflictList"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
           empty-text="暂无待处理冲突"
           :action-width="190"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 涉及商机：opportunities 数组 → 名称拼接 -->
           <template #col:opportunities="{ row }">
@@ -36,13 +39,11 @@
               @click="handleResolve(row as AssignConflict)"
               >裁决</ElButton
             >
-            <ElButton
-              link
-              type="primary"
+            <AuditLogButton
               class="annot-oppo-conflict-action-history"
-              @click="openHistory((row as AssignConflict).primaryOpportunityId)"
-              >操作日志</ElButton
-            >
+              entity-type="opportunity"
+              :entity-id="(row as AssignConflict).primaryOpportunityId"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -59,28 +60,36 @@
       @success="loadConflicts"
     />
 
-    <!-- 操作日志抽屉（查看冲突对应商机的操作日志） -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="opportunity"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue'
+  import { ref, computed, onMounted } from 'vue'
   import { ElMessage } from 'element-plus'
   import { Plus, Document } from '@element-plus/icons-vue'
   import { getAssignConflictList, type AssignConflict } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import AddConflictDialog from './components/AddConflictDialog.vue'
   import ResolveConflictDialog from './components/ResolveConflictDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useExcelExport } from '@/composables/useExcelExport'
 
   defineOptions({ name: 'OpportunityConflict' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('opportunity-conflict')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   interface UserOption {
     id: number
@@ -94,16 +103,6 @@
   const addVisible = ref(false)
   const resolveVisible = ref(false)
   const currentConflict = ref<AssignConflict | null>(null)
-
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-
-  /** 打开冲突对应商机的操作日志 */
-  function openHistory(opportunityId: number) {
-    historyId.value = opportunityId
-    historyVisible.value = true
-  }
 
   /** 加载市场人员选项 */
   async function loadUsers() {

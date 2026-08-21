@@ -132,7 +132,7 @@ export const biddingDetailSheets = [
  * @param filterForm 当前筛选表单（reactive），导出时按筛选拉全量
  * @returns exporting/progressText/handleExport 及 loadExportColumns（onMounted 调用）
  */
-export function useBiddingExport(filterForm: BiddingFilterForm) {
+export function useBiddingExport(filterForm: BiddingFilterForm, isVoid?: () => boolean) {
   // 配置驱动的主体列：跟随「页面字段编排 / 招投标详情 / 基本信息」增删，onMounted 拉取
   const exportMainColumns = ref<ExportColumn[]>([])
   // 完整导出列 getter：前置 + 动态主体 + 尾部（导出时惰性求值，配置变更即生效）
@@ -144,11 +144,13 @@ export function useBiddingExport(filterForm: BiddingFilterForm) {
 
   const { exporting, progressText, handleExport } = useExcelExport<Bidding>({
     fetchAll: async () => {
+      const voided = isVoid ? isVoid() : false
       const { data } = await getBiddingList({
         name: filterForm.name || undefined,
         bidUnit: filterForm.bidUnit || undefined,
         ownerName: filterForm.ownerName || undefined,
-        status: filterForm.status,
+        // 作废 Tab 固定按「项目作废」导出，进行中 Tab 沿用筛选状态
+        status: voided ? '项目作废' : filterForm.status,
         createType: filterForm.createType || undefined,
         bidDeadlineStart: filterForm.deadlineRange?.[0] || undefined,
         bidDeadlineEnd: filterForm.deadlineRange?.[1] || undefined,
@@ -158,7 +160,7 @@ export function useBiddingExport(filterForm: BiddingFilterForm) {
       return data?.list || []
     },
     columns: buildExportColumns,
-    fileName: '招投标项目列表',
+    fileName: () => (isVoid && isVoid() ? '招投标项目列表-已作废' : '招投标项目列表'),
     mainSheetName: '招投标项目',
     detailSheets: biddingDetailSheets
   })

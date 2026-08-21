@@ -40,8 +40,8 @@
         :key="col.id"
         type="index"
         :label="col.columnLabel || col.dictName"
-        :width="col.columnMinWidth ? undefined : col.columnWidth || undefined"
-        :min-width="col.columnMinWidth || undefined"
+        :width="colWidth(col)"
+        :min-width="colMinWidth(col)"
         :align="col.columnAlign || 'center'"
         :fixed="col.columnFixed || undefined"
       />
@@ -50,9 +50,9 @@
         :key="col.id"
         :prop="col.dictCode"
         :label="col.columnLabel || col.dictName"
-        :width="col.columnMinWidth ? undefined : col.columnWidth || undefined"
-        :min-width="col.columnMinWidth || undefined"
-        :align="col.columnAlign || 'left'"
+        :width="colWidth(col)"
+        :min-width="colMinWidth(col)"
+        :align="col.columnAlign || 'center'"
         :fixed="col.columnFixed || undefined"
         show-overflow-tooltip
       >
@@ -83,12 +83,17 @@
         v-if="hasActions"
         :label="actionLabel"
         :width="actionWidth"
-        align="center"
+        :align="actionsAlign ? 'left' : 'center'"
         fixed="right"
         :resizable="false"
       >
         <template #default="{ row }">
-          <slot name="actions" :row="row" />
+          <!-- 操作按钮统一出口：actionsAlign 开启时套流式左对齐补位容器，
+               条件按钮(如调整状态/转招投标)缺失时后续按钮向前补位，每行统一左起点、无空白 -->
+          <div v-if="actionsAlign" class="dt-actions">
+            <slot name="actions" :row="row" />
+          </div>
+          <slot v-else name="actions" :row="row" />
         </template>
       </ElTableColumn>
     </ElTable>
@@ -153,6 +158,9 @@
       size?: '' | 'small' | 'default' | 'large'
       /** 斑马纹，透传 ElTable stripe，默认 true；个别原表无斑马纹时传 false 以零偏差 */
       stripe?: boolean
+      /** 操作列按钮左对齐补位（默认 true）：条件按钮缺失时后续按钮向前补位、每行统一左起点；
+       *  个别确需居中的页面传 false 回退居中 */
+      actionsAlign?: boolean
     }>(),
     {
       data: () => [],
@@ -171,7 +179,8 @@
       reserveSelection: false,
       selectable: undefined,
       size: undefined,
-      stripe: true
+      stripe: true,
+      actionsAlign: true
     }
   )
 
@@ -218,6 +227,41 @@
   const dataColumns = computed(() =>
     visibleColumns.value.filter((c) => c.columnFormat !== 'index')
   )
+
+  /**
+   * 自适应填充列 id：ElTable 中只有设了 min-width 的列参与瓜分剩余空间，
+   * 固定 width 列不拉伸。当整表所有可见列都是固定 width（无任一 min-width 列）、
+   * 列宽总和小于容器时，右侧会留白。此处兜底挑一列转 min-width 撑满：
+   *   - 若已有任一列配了 columnMinWidth，尊重编排配置，不干预（返回 null）
+   *   - 否则优先选最后一个文本列（长文本列拉伸最自然），无则退选最后一个数据列
+   * 空间不足时该列保持原宽、整表横向滚动，两种场景均正确。
+   */
+  const fillColumnId = computed<number | null>(() => {
+    const cols = [...indexColumns.value, ...dataColumns.value]
+    // 已有自适应列（含 min-width 的序号/数据列）则不干预
+    if (cols.some((c) => c.columnMinWidth)) return null
+    // 候选池排除固定列（columnFixed）：冻结列依赖确定宽度与主表体对齐，
+    // 改成可伸缩 min-width 会导致 Element Plus 固定列叠加层与主体错位
+    const candidates = dataColumns.value.filter((c) => !c.columnFixed)
+    if (!candidates.length) return null
+    // 优先最后一个文本列（长文本拉伸最自然），否则末列候选；
+    // 只按格式挑，不看对齐——对齐是显示、拉伸是宽度，两者正交
+    const textCols = candidates.filter((c) => c.columnFormat === 'text')
+    const target = textCols.length ? textCols[textCols.length - 1] : candidates[candidates.length - 1]
+    return target.id
+  })
+
+  /** 该列渲染用的固定宽度：填充列与 min-width 列不占固定宽（返回 undefined 由 min-width 接管） */
+  function colWidth(col: PlacementFieldItem): number | string | undefined {
+    if (col.id === fillColumnId.value || col.columnMinWidth) return undefined
+    return col.columnWidth || undefined
+  }
+
+  /** 该列渲染用的最小宽度：填充列取原固定宽为下限（保底不被压缩），否则用编排 min-width */
+  function colMinWidth(col: PlacementFieldItem): number | string | undefined {
+    if (col.id === fillColumnId.value) return col.columnWidth || 120
+    return col.columnMinWidth || undefined
+  }
 
   /** ElTag 支持的类型（不含空串，'' 由下方兜底为 info） */
   type ElTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
@@ -284,5 +328,19 @@
     width: 100%;
     /* 撑满父容器，使内部 ElTable 的 height="100%"（主列表固定表头滚动）能正确解析 */
     height: 100%;
+  }
+
+  /* 操作列按钮统一容器：撑满单元格 + 流式左对齐，条件按钮缺失时后续按钮向前补位、每行统一左起点 */
+  .dt-actions {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  /* 按钮去掉默认左边距，改由 gap 统一控制间距 */
+  .dt-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
   }
 </style>

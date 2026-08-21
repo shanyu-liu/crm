@@ -230,6 +230,13 @@ export interface DictDefinition {
   status: number
   remark: string
   itemCount?: number
+  /** 创建人姓名（列表展示，缺省由服务端补默认） */
+  creatorName?: string
+  /**
+   * 所属位置列表（列表展示用）：取字典定义自身的主归属位置，形如「菜单 / 子页面 / 子模块」。
+   * 数组形式仅为兼容多标签渲染，当前每条定义对应唯一位置。
+   */
+  placementLocations?: string[]
   createTime: string
   updateTime: string
 }
@@ -283,6 +290,14 @@ export interface DictDefinitionListParams {
   subPage?: string
   /** 按所属位置-子模块筛选 */
   subModule?: string
+  /** 按字段类型筛选 */
+  fieldType?: DictFieldType
+  /** 按状态筛选：1 启用 / 0 停用 */
+  status?: number
+  /** 按字典编码筛选（模糊匹配） */
+  dictCode?: string
+  /** 按是否必填筛选：1 必填 / 0 非必填 */
+  required?: number
   page?: number
   pageSize?: number
 }

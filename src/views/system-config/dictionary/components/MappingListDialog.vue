@@ -1,8 +1,8 @@
 <!-- 枚举映射管理弹窗：列出已配置的映射，支持新增/编辑/删除，内嵌映射配置表单 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
-    width="820px"
+    size="960px"
     @update:model-value="handleClose"
   >
     <template #header>
@@ -28,13 +28,13 @@
       stripe
       empty-text="暂无枚举映射，请新增"
     >
-      <ElTableColumn prop="mappingName" label="映射名称" min-width="180" show-overflow-tooltip />
-      <ElTableColumn label="上级字典" min-width="130">
+      <ElTableColumn prop="mappingName" label="映射名称" min-width="180" align="center" show-overflow-tooltip />
+      <ElTableColumn label="上级字典" min-width="130" align="center">
         <template #default="{ row }">{{
           dictNameMap[row.parentDictCode] || row.parentDictCode
         }}</template>
       </ElTableColumn>
-      <ElTableColumn label="下级字典" min-width="130">
+      <ElTableColumn label="下级字典" min-width="130" align="center">
         <template #default="{ row }">{{
           dictNameMap[row.childDictCode] || row.childDictCode
         }}</template>
@@ -55,11 +55,13 @@
       <ElTableColumn prop="updateTime" label="更新时间" width="160" align="center">
         <template #default="{ row }">{{ row.updateTime || '-' }}</template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="200" align="center" fixed="right">
+      <ElTableColumn label="操作" width="200" align="left" fixed="right">
         <template #default="{ row }">
-          <ElButton link type="primary" @click="handleEdit(row as DictMapping)">编辑</ElButton>
-          <ElButton link type="primary" @click="openHistory(row as DictMapping)">操作日志</ElButton>
-          <ElButton link type="danger" @click="handleDelete(row as DictMapping)">删除</ElButton>
+          <div class="op-actions">
+            <ElButton link type="primary" @click="handleEdit(row as DictMapping)">编辑</ElButton>
+            <AuditLogButton entity-type="dictMapping" :entity-id="(row as DictMapping).id" />
+            <ElButton link type="danger" @click="handleDelete(row as DictMapping)">删除</ElButton>
+          </div>
         </template>
       </ElTableColumn>
     </ElTable>
@@ -74,13 +76,7 @@
       :edit-data="editingMapping"
       @success="fetchList"
     />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="dictMapping"
-      :entity-id="historyId"
-    />
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -94,7 +90,7 @@
     type DictOption
   } from '@/api/dictionary'
   import MappingConfigDialog from './MappingConfigDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   const props = defineProps<{
     open: boolean
@@ -113,14 +109,6 @@
   const filterName = ref('')
   const formVisible = ref(false)
   const editingMapping = ref<DictMapping | null>(null)
-
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: DictMapping) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   // 字典编码→名称映射，用于列表展示
   const dictNameMap = computed<Record<string, string>>(() => {

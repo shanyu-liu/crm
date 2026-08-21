@@ -1,9 +1,9 @@
 <!-- 添加认领冲突弹窗：选择多条疑似重复商机（≥2）+ 指定主商机 -->
 <template>
-  <ElDialog v-model="visible" title="添加冲突商机" width="560px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="添加冲突商机" size="960px" @closed="handleClosed">
     <ElForm ref="formRef" :model="form" :rules="formRules" label-width="96px" class="annot-oppo-conflict-field-add-form">
       <ElFormItem label="重复商机" prop="opportunityIds">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.opportunityIds"
           multiple
           filterable
@@ -26,7 +26,7 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem label="主商机" prop="primaryOpportunityId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.primaryOpportunityId"
           filterable
           placeholder="从上方商机中指定保留的主商机"
@@ -51,7 +51,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

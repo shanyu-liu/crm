@@ -28,14 +28,14 @@
           />
         </ElFormItem>
         <ElFormItem label="对齐方式">
-          <ElSelect v-model="form.columnAlign" style="width: 100%" @change="emitSave">
+          <ElSelect fit-input-width filterable v-model="form.columnAlign" style="width: 100%" @change="emitSave">
             <ElOption label="左对齐" value="left" />
             <ElOption label="居中" value="center" />
             <ElOption label="右对齐" value="right" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="格式化">
-          <ElSelect v-model="form.columnFormat" style="width: 100%" @change="emitSave">
+          <ElSelect fit-input-width filterable v-model="form.columnFormat" style="width: 100%" @change="emitSave">
             <ElOption label="纯文本" value="text" />
             <ElOption label="标签" value="tag" />
             <ElOption label="金额（千分位）" value="amount" />
@@ -77,7 +77,7 @@
   const form = reactive({
     columnLabel: '',
     columnWidth: null as number | null,
-    columnAlign: 'left',
+    columnAlign: 'center',
     columnFormat: 'text'
   })
 
@@ -87,7 +87,7 @@
     (col) => {
       form.columnLabel = col?.columnLabel || ''
       form.columnWidth = col?.columnWidth ?? null
-      form.columnAlign = col?.columnAlign || 'left'
+      form.columnAlign = col?.columnAlign || 'center'
       form.columnFormat = col?.columnFormat || 'text'
     },
     { immediate: true }

@@ -1,9 +1,9 @@
 <!-- 上传标书材料弹窗：选择分类、上传文件、填写说明，提交后进入待审核队列 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="modelValue"
     title="上传标书材料"
-    width="560px"
+    size="960px"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @closed="resetForm"
   >
@@ -12,7 +12,7 @@
         <ElInput v-model="form.name" placeholder="请输入材料名称" maxlength="100" />
       </ElFormItem>
       <ElFormItem label="所属分类" prop="categoryId">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           v-model="form.categoryId"
           :data="categoryTree"
           :props="{ label: 'name', children: 'children' }"
@@ -23,17 +23,18 @@
           style="width: 100%"
         />
       </ElFormItem>
-      <ElFormItem label="文件" prop="fileName">
+      <ElFormItem label="文件" prop="attachments">
         <ElUpload
           :auto-upload="false"
-          :limit="1"
+          multiple
+          :file-list="fileList"
           :on-change="handleFileChange"
           :on-remove="handleFileRemove"
           accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg"
         >
           <ElButton :icon="Upload">选择文件</ElButton>
           <template #tip>
-            <div class="upload-tip">支持 PDF/Word/Excel/图片，单文件 ≤50MB</div>
+            <div class="upload-tip">支持 PDF/Word/Excel/图片，可上传多个文件，单文件 ≤50MB</div>
           </template>
         </ElUpload>
       </ElFormItem>
@@ -51,14 +52,25 @@
       <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, computed } from 'vue'
-  import { ElMessage, type FormInstance, type FormRules, type UploadFile } from 'element-plus'
+  import {
+    ElMessage,
+    type FormInstance,
+    type FormRules,
+    type UploadFile,
+    type UploadFiles,
+    type UploadUserFile
+  } from 'element-plus'
   import { Upload } from '@element-plus/icons-vue'
-  import { uploadMaterial, type MaterialCategory } from '@/api/biddingMaterial'
+  import {
+    uploadMaterial,
+    type MaterialAttachment,
+    type MaterialCategory
+  } from '@/api/biddingMaterial'
 
   defineOptions({ name: 'MaterialUploadDialog' })
 
@@ -86,38 +98,59 @@
 
   const formRef = ref<FormInstance>()
   const submitLoading = ref(false)
+  // ElUpload 受控文件列表（多选）
+  const fileList = ref<UploadUserFile[]>([])
   const initialForm = () => ({
     name: '',
     categoryId: null as number | null,
-    fileName: '',
-    fileFormat: '',
-    fileSize: 0,
+    /** 已选附件清单（供表单必填校验与提交） */
+    attachments: [] as MaterialAttachment[],
     description: ''
   })
   const form = reactive(initialForm())
   const rules: FormRules = {
     name: [{ required: true, message: '请输入材料名称', trigger: 'blur' }],
     categoryId: [{ required: true, message: '请选择所属分类', trigger: 'change' }],
-    fileName: [{ required: true, message: '请选择文件', trigger: 'change' }]
+    attachments: [
+      {
+        required: true,
+        validator: (_r, _v, cb) =>
+          form.attachments.length ? cb() : cb(new Error('请至少上传一个文件')),
+        trigger: 'change'
+      }
+    ]
   }
 
-  /** 校验文件大小并记录文件信息 */
-  function handleFileChange(file: UploadFile) {
-    const raw = file.raw
-    if (raw && raw.size > 50 * 1024 * 1024) {
-      ElMessage.error('文件大小不得超过50MB')
-      form.fileName = ''
-      return
+  /** 由 ElUpload 文件列表同步附件清单（多选，超限文件剔除并提示） */
+  function syncAttachments(files: UploadFiles) {
+    const oversized: string[] = []
+    const kept = files.filter((f) => {
+      const size = f.raw?.size ?? f.size ?? 0
+      if (size > 50 * 1024 * 1024) {
+        oversized.push(f.name)
+        return false
+      }
+      return true
+    })
+    if (oversized.length) {
+      ElMessage.error(`文件「${oversized.join('、')}」超过50MB，已忽略`)
+      // 从受控列表中剔除超限文件
+      fileList.value = kept
     }
-    form.fileName = file.name
-    form.fileSize = Math.round((file.size || 0) / 1024)
-    form.fileFormat = file.name.split('.').pop()?.toUpperCase() || ''
+    form.attachments = kept.map((f) => ({
+      fileName: f.name,
+      fileFormat: f.name.split('.').pop()?.toUpperCase() || '',
+      fileSize: Math.round((f.raw?.size ?? f.size ?? 0) / 1024)
+    }))
+    formRef.value?.validateField('attachments').catch(() => {})
   }
 
-  function handleFileRemove() {
-    form.fileName = ''
-    form.fileSize = 0
-    form.fileFormat = ''
+  function handleFileChange(_file: UploadFile, files: UploadFiles) {
+    syncAttachments(files)
+  }
+
+  function handleFileRemove(_file: UploadFile, files: UploadFiles) {
+    syncAttachments(files)
   }
 
   async function handleSubmit() {
@@ -127,8 +160,7 @@
       await uploadMaterial({
         categoryId: form.categoryId,
         name: form.name,
-        fileFormat: form.fileFormat,
-        fileSize: form.fileSize,
+        attachments: form.attachments,
         description: form.description
       })
       ElMessage.success('材料已提交，等待审核')
@@ -143,6 +175,7 @@
 
   function resetForm() {
     formRef.value?.resetFields()
+    fileList.value = []
     Object.assign(form, initialForm())
   }
 </script>

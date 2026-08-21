@@ -41,6 +41,7 @@
         <ElSelect
           :model-value="value as number | undefined"
           filterable
+          fit-input-width
           clearable
           placeholder="请选择投标负责人"
           style="width: 100%"
@@ -54,6 +55,7 @@
         <ElSelect
           :model-value="value as number | undefined"
           filterable
+          fit-input-width
           clearable
           placeholder="请选择关联合同"
           style="width: 100%"
@@ -73,7 +75,7 @@
          结果终态只能经开标结果登记变更，此处禁用 -->
     <ElForm v-if="isEditing" :model="fixedModel" label-width="120px">
       <ElFormItem label="投标状态">
-        <ElSelect
+        <ElSelect fit-input-width filterable
           v-model="fixedModel.status"
           :disabled="frozen"
           placeholder="请选择投标状态"

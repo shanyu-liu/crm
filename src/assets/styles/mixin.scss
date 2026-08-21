@@ -158,64 +158,55 @@
     var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);
 }
 
-// 列表页筛选表单的响应式布局
-// 用法：在 .filter-form 上 @include responsiveFilterForm()
-// 约定：搜索控件加 .filter-input / .filter-select class，按钮放在末尾的 ElFormItem 内
-// 宽屏行内排列且控件可随容器收缩；窄屏（iPad Pro 及以下）每项独占一行、控件撑满，避免标签与输入框挤压
-@mixin responsiveFilterForm($input-width: 220px, $select-width: 150px) {
+/**
+* 列表页统一布局骨架：筛选卡片 + 表格卡片（含表格区与分页区）
+* 用法：在页面根类上 @include listPageLayout()
+* 约定的 DOM 结构：根 > .filter-card + .table-card > (.table-container + .pagination-container)
+* 只含各列表页逐字相同的骨架，工具栏（.table-toolbar / .table-header）等页面差异部分仍写在页面内
+*/
+@mixin listPageLayout() {
+  height: 100%;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  // 换行后各排之间保留垂直间距，避免多排筛选项挤在一起（列间距仍由表单项自带的右外边距控制）
-  row-gap: 16px;
+  flex-direction: column;
+  gap: 16px;
 
-  :deep(.el-form-item) {
-    margin-bottom: 0;
+  .filter-card {
+    flex-shrink: 0;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 12px;
+
+    :deep(.el-card__body) {
+      padding: 12px 20px;
+    }
   }
 
-  .filter-input {
-    width: $input-width;
-    max-width: 100%;
-  }
+  .table-card {
+    flex: 1;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
 
-  .filter-select {
-    width: $select-width;
-    max-width: 100%;
-  }
-
-  // 默认宽度：未显式加 .filter-input / .filter-select 的筛选控件也保持统一宽度，
-  // 避免下拉选择框收缩成仅容纳箭头的窄条，与文本输入框宽度不协调
-  :deep(.el-form-item__content > .el-select) {
-    width: $select-width;
-    max-width: 100%;
-  }
-
-  :deep(.el-form-item__content > .el-input),
-  :deep(.el-form-item__content > .el-cascader),
-  :deep(.el-form-item__content > .el-tree-select) {
-    width: $input-width;
-    max-width: 100%;
-  }
-
-  @media only screen and (max-width: $device-ipad-pro) {
-    // 窄屏每项独占一行，行间距统一由容器 row-gap 控制，无需再设 margin-bottom（避免间距叠加）
-    :deep(.el-form-item) {
+    :deep(.el-card__body) {
+      padding: 20px;
+      height: 100%;
       display: flex;
-      width: 100%;
-
-      .el-form-item__content {
-        flex: 1;
-        gap: 12px;
-      }
+      flex-direction: column;
     }
 
-    .filter-input,
-    .filter-select,
-    :deep(.el-form-item__content > .el-select),
-    :deep(.el-form-item__content > .el-input),
-    :deep(.el-form-item__content > .el-cascader),
-    :deep(.el-form-item__content > .el-tree-select) {
-      width: 100%;
+    .table-container {
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .pagination-container {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 16px;
+      flex-shrink: 0;
     }
   }
 }

@@ -1,9 +1,9 @@
 <!-- 客户拜访新增弹窗：包裹 VisitInfoEdit 表单，仅用于新增拜访记录 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
     title="新增拜访"
-    width="720px"
+    size="960px"
     @update:model-value="handleOpenChange"
   >
     <VisitInfoEdit v-if="open" ref="editRef" :record="null" @success="handleSuccess" />
@@ -11,7 +11,7 @@
       <ElButton @click="handleOpenChange(false)">取消</ElButton>
       <ElButton type="primary" :loading="editRef?.submitting" @click="handleConfirm">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

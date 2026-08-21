@@ -134,92 +134,42 @@ test('智能视图叠加筛选：今日、逾期、全部', () => {
   )
   assert.equal(filterBySmartView(todos, 'all', '2026-07-10').length, 4)
 })
-// ==================== 挂件布局纯函数测试 ====================
-import {
-  getDefaultLayout,
-  validateLayout,
-  buildWidgetInstance,
-  getAvailableWidgetTypes,
-  GRID_COL_NUM,
-  VALID_WIDGET_TYPES
-} from './composables/useWorkbenchLayout'
-import type { WorkbenchLayoutItem } from '@/types/workbench-widget'
+// ==================== 时间分组与概览统计测试 ====================
+import { groupTodosByTime, buildDomainOverview } from './workbench'
 
-test('默认布局每类型一个实例且不超出网格列数', () => {
-  const layout = getDefaultLayout()
-  assert.equal(layout.length, VALID_WIDGET_TYPES.length)
-  for (const item of layout) {
-    // 类型合法，坐标不越界（i 为实例标识，type 指向注册表）
-    assert.ok(VALID_WIDGET_TYPES.includes(item.type))
-    assert.ok(item.x + item.w <= GRID_COL_NUM)
-    assert.ok(item.x >= 0 && item.y >= 0)
-  }
-})
-
-test('校验布局：非数组或损坏结构回退默认布局', () => {
-  assert.deepEqual(validateLayout(null), getDefaultLayout())
-  assert.deepEqual(validateLayout('bad'), getDefaultLayout())
-  assert.deepEqual(validateLayout(undefined), getDefaultLayout())
-})
-
-test('校验布局：按实例 ID 去重、过滤非法类型', () => {
-  const raw = [
-    { i: 'a', type: 'todoInbox', x: 0, y: 0, w: 6, h: 13 },
-    { i: 'a', type: 'calendar', x: 0, y: 2, w: 6, h: 13 }, // 实例 ID 重复
-    { i: 'b', type: '不存在的挂件', x: 0, y: 4, w: 4, h: 4 }, // 非法类型
-    { i: 'c', type: 'calendar', x: 5, y: 2, w: 4, h: 12 }
-  ]
-  const result = validateLayout(raw)
-  // 首个 a 保留、重复 a 丢弃、非法类型 b 过滤、c 保留
+test('按时间分组：逾期优先，其次今日到期，其余归更晚', () => {
+  // id3 逾期 → 已逾期；id1/id2 截止 2026-07-10 → 今日；id4 次日 → 更晚
+  const groups = groupTodosByTime(sortTodos(todos), '2026-07-10')
   assert.deepEqual(
-    result.map((item) => item.i),
-    ['a', 'c']
+    groups.map((group) => group.bucket),
+    ['overdue', 'today', 'later']
   )
   assert.deepEqual(
-    result.map((item) => item.type),
-    ['todoInbox', 'calendar']
+    groups.find((group) => group.bucket === 'overdue')?.todos.map((todo) => todo.id),
+    [3]
+  )
+  assert.deepEqual(
+    groups.find((group) => group.bucket === 'today')?.todos.map((todo) => todo.id),
+    [2, 1]
+  )
+  assert.deepEqual(
+    groups.find((group) => group.bucket === 'later')?.todos.map((todo) => todo.id),
+    [4]
   )
 })
 
-test('校验布局：兼容旧数据（i 即类型名，无 type 字段）', () => {
-  const legacy = [{ i: 'calendar', x: 6, y: 0, w: 6, h: 13 }]
-  const [item] = validateLayout(legacy)
-  assert.equal(item.type, 'calendar')
-  assert.equal(item.i, 'calendar')
+test('时间分组：空组不返回', () => {
+  const onlyLater: WorkbenchTodo[] = [{ ...todos[3] }]
+  const groups = groupTodosByTime(onlyLater, '2026-07-10')
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].bucket, 'later')
 })
 
-test('校验布局：坐标尺寸越界时按元数据 clamp 兜底', () => {
-  const raw = [{ i: 'x', type: 'calendar', x: 99, y: -3, w: 99, h: NaN }]
-  const [item] = validateLayout(raw)
-  assert.equal(item.type, 'calendar')
-  // 宽度裁剪到网格列数内，x 保证不越界，y 非法归零，h 回退默认
-  assert.ok(item.w <= GRID_COL_NUM)
-  assert.ok(item.x >= 0 && item.x + item.w <= GRID_COL_NUM)
-  assert.equal(item.y, 0)
-  assert.ok(item.h > 0)
-})
-
-test('新增挂件落位于当前布局底部并生成唯一实例 ID', () => {
-  const current: WorkbenchLayoutItem[] = [
-    { i: 'todoInbox', type: 'todoInbox', x: 0, y: 0, w: 6, h: 13 }
-  ]
-  const added = buildWidgetInstance('calendar', current)
-  assert.equal(added.type, 'calendar')
-  assert.equal(added.i, 'calendar-1') // 类型-序号
-  assert.equal(added.y, 13) // 落在 todoInbox 下方
-  assert.equal(added.x, 0)
-})
-
-test('可添加挂件类型：允许同类多实例，返回全部类型', () => {
-  const current: WorkbenchLayoutItem[] = [
-    { i: 'calendar-1', type: 'calendar', x: 0, y: 0, w: 6, h: 13 }
-  ]
-  const available = getAvailableWidgetTypes(current)
-  // 允许多实例，已用类型不排除
-  assert.equal(available.length, VALID_WIDGET_TYPES.length)
-  assert.ok(available.includes('calendar'))
-  assert.ok(available.includes('todoInbox'))
-  assert.ok(available.includes('recentVisit'))
+test('业务域概览统计：待处理/今日到期/已逾期', () => {
+  const overview = buildDomainOverview(todos, '2026-07-10')
+  assert.equal(overview.pending, 4)
+  assert.equal(overview.today, 2) // id1/id2
+  assert.equal(overview.overdue, 1) // id3
 })
 
 

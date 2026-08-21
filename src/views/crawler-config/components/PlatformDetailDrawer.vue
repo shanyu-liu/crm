@@ -1,4 +1,4 @@
-<!-- 爬虫平台配置详情抽屉：只读展示平台的基本信息与采集配置（密码脱敏，URL 仅安全协议可点击） -->
+<!-- 爬虫平台配置详情抽屉：展示平台的基本信息与采集配置，支持就地编辑全部字段（编辑态由统一表单承载、采集配置只读区隐藏；密码脱敏，URL 仅安全协议可点击） -->
 <template>
   <ElDrawer v-model="visible" title="平台配置详情" size="680px">
     <div v-if="detail" class="detail-wrap">
@@ -13,7 +13,21 @@
             {{ detail.status === 1 ? '启用' : '停用' }}
           </ElTag>
         </template>
-        <ElDescriptions :column="1" border>
+        <!-- 只读态显示编辑，编辑态显示保存/取消 -->
+        <template #actions>
+          <template v-if="!editMode">
+            <ElButton link type="primary" @click="editMode = true">编辑</ElButton>
+          </template>
+          <template v-else>
+            <ElButton link @click="editMode = false">取消</ElButton>
+            <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave"
+              >保存</ElButton
+            >
+          </template>
+        </template>
+        <!-- 编辑态：复用统一编辑表单（含基本信息 + 采集配置全部字段） -->
+        <PlatformInfoEdit v-if="editMode" ref="editRef" :edit-data="detail" @success="handleSaved" />
+        <ElDescriptions v-else :column="1" border>
           <ElDescriptionsItem label="平台ID">{{ detail.id ?? '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="平台名称">{{ detail.name || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="平台URL">
@@ -47,8 +61,8 @@
           <ElDescriptionsItem label="更新时间">{{ detail.updateTime || '-' }}</ElDescriptionsItem>
         </ElDescriptions>
       </DetailSection>
-      <!-- 采集配置：字段顺序与新增/编辑表单保持一致（关键词→频率→时间） -->
-      <DetailSection title="采集配置">
+      <!-- 采集配置：字段顺序与新增/编辑表单保持一致（关键词→频率→时间）；编辑态由上方统一表单承载，此处隐藏 -->
+      <DetailSection v-if="!editMode" title="采集配置">
         <ElDescriptions :column="1" border>
           <ElDescriptionsItem label="抓取关键词">
             <div v-if="keywordList.length" class="tag-list">
@@ -94,16 +108,40 @@
   import { View, Hide } from '@element-plus/icons-vue'
   import { getCrawlerPlatformPassword, type CrawlerPlatform } from '@/api/crawlerConfig'
   import DetailSection from '@/components/business/DetailSection/index.vue'
+  import PlatformInfoEdit from './PlatformInfoEdit.vue'
 
   defineOptions({ name: 'PlatformDetailDrawer' })
 
   const props = defineProps<{ open: boolean; detail: CrawlerPlatform | null }>()
-  const emit = defineEmits<{ 'update:open': [value: boolean] }>()
+  // 编辑保存后通知父级刷新列表
+  const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
 
   // 抓取频率枚举映射
   const FREQUENCY_MAP: Record<string, string> = { daily: '每天', weekly: '每周' }
 
   const visible = ref(false)
+
+  // 详情内部副本：props.detail 为列表下发的只读行，编辑保存后就地更新此副本刷新展示
+  const detail = ref<CrawlerPlatform | null>(props.detail)
+
+  // 基本信息就地编辑态 + 编辑表单引用
+  const editMode = ref(false)
+  const editRef = ref<InstanceType<typeof PlatformInfoEdit>>()
+
+  /** 点击保存：触发子表单提交 */
+  async function handleSave() {
+    await editRef.value?.submit()
+  }
+
+  /** 编辑保存成功：更新本地详情、回到只读态、重置密码明文状态、通知父级刷新列表 */
+  function handleSaved(saved: CrawlerPlatform) {
+    detail.value = saved
+    editMode.value = false
+    passwordVisible.value = false
+    plainPassword.value = ''
+    hasFetched.value = false
+    emit('refresh')
+  }
 
   // 登录密码明文查看：列表下发的密码已脱敏，明文需点击后单独按需拉取
   const passwordVisible = ref(false)
@@ -123,7 +161,7 @@
       passwordVisible.value = false
       return
     }
-    const id = props.detail?.id
+    const id = detail.value?.id
     if (!id) return
     // 已拉取过则直接展示，避免重复请求（空密码同样命中缓存）
     if (hasFetched.value) {
@@ -145,7 +183,7 @@
 
   // 关键词按逗号（中英文）拆分为标签，过滤空项
   const keywordList = computed(() =>
-    (props.detail?.keywords || '')
+    (detail.value?.keywords || '')
       .split(/[,，]/)
       .map((k) => k.trim())
       .filter(Boolean)
@@ -153,14 +191,14 @@
 
   // 抓取时间点列表：兼容数组与历史单值字符串，过滤空项
   const crawlTimeList = computed(() => {
-    const raw = props.detail?.crawlTimes
+    const raw = detail.value?.crawlTimes
     const arr = Array.isArray(raw) ? raw : raw ? [raw] : []
     return arr.map((t) => String(t).trim()).filter(Boolean)
   })
 
   // URL 仅在 http/https 协议下才渲染为可点击外链，防止 javascript: 等恶意协议
   const safeUrl = computed(() => {
-    const raw = props.detail?.url?.trim()
+    const raw = detail.value?.url?.trim()
     if (!raw) return ''
     return /^https?:\/\//i.test(raw) ? raw : ''
   })
@@ -171,6 +209,9 @@
     [() => props.open, () => props.detail?.id],
     ([open]) => {
       visible.value = open
+      // 同步列表下发的最新行到内部副本，并回到只读态
+      detail.value = props.detail
+      editMode.value = false
       passwordVisible.value = false
       plainPassword.value = ''
       hasFetched.value = false

@@ -39,6 +39,50 @@
 
   <body>
     <div id="app"></div>
+
+    <script>
+      // 启动兜底：应用在超时窗口内仍未挂载（如依赖缓存损坏导致 chunk 加载失败，
+      // main.ts 后续代码不会执行），或挂载阶段同步抛错时，渲染可操作的错误提示，
+      // 避免纯白屏无从下手。此脚本内联、不走模块系统，依赖加载失败时仍可运行。
+      ;(function () {
+        var BOOT_TIMEOUT = 12000 // 12s 内未挂载视为启动失败
+        function showBootError(detail) {
+          if (window.__APP_MOUNTED__) return
+          var app = document.getElementById('app')
+          if (!app || app.childElementCount > 0) return // 已挂载则不打扰
+          app.innerHTML =
+            '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,\'Microsoft YaHei\',sans-serif;">' +
+            '<div style="max-width:420px;padding:32px 36px;text-align:center;">' +
+            '<div style="font-size:44px;line-height:1;margin-bottom:16px;">😵</div>' +
+            '<div style="font-size:18px;font-weight:600;color:#1f2329;margin-bottom:10px;">页面加载失败</div>' +
+            '<div style="font-size:13px;color:#8a9099;line-height:1.7;margin-bottom:22px;">核心资源未能加载，通常是本地缓存损坏所致。<br/>请点击下方按钮硬刷新；若仍失败，请清空浏览器缓存后重试。</div>' +
+            '<button id="__boot_reload__" style="cursor:pointer;border:none;border-radius:8px;padding:9px 22px;font-size:14px;color:#fff;background:#4f7cff;">重新加载</button>' +
+            '<div id="__boot_detail__" style="margin-top:18px;font-size:11px;color:#c0c4cc;word-break:break-all;"></div>' +
+            '</div></div>'
+          // detail 用 textContent 承载，避免拼入 innerHTML 造成 HTML 注入
+          if (detail) {
+            var detailEl = document.getElementById('__boot_detail__')
+            if (detailEl) detailEl.textContent = detail
+          }
+          var btn = document.getElementById('__boot_reload__')
+          if (btn) btn.onclick = function () { location.reload() }
+        }
+        // 超时哨兵
+        window.__bootTimer__ = setTimeout(function () { showBootError('') }, BOOT_TIMEOUT)
+        // 捕获模块脚本加载失败（chunk 缓存损坏会在此触发）
+        window.addEventListener('error', function (e) {
+          var t = e && e.target
+          if (t && t.tagName === 'SCRIPT') showBootError('资源加载失败: ' + (t.src || ''))
+        }, true)
+        // 暴露给 main.ts
+        window.__showBootError__ = showBootError
+        window.__markAppMounted__ = function () {
+          window.__APP_MOUNTED__ = true
+          if (window.__bootTimer__) { clearTimeout(window.__bootTimer__); window.__bootTimer__ = null }
+        }
+      })()
+    </script>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

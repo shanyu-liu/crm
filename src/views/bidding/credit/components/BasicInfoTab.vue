@@ -40,10 +40,7 @@
       >
         <template #actions="{ row }">
           <ElButton link type="primary" @click="handleDetail(row as CreditBasic)">详情</ElButton>
-          <ElButton link type="primary" @click="handleEdit(row as CreditBasic)">编辑</ElButton>
-          <ElButton link type="primary" @click="openHistory((row as CreditBasic).id)"
-            >操作日志</ElButton
-          >
+          <AuditLogButton entity-type="creditBasic" :entity-id="(row as CreditBasic).id" />
           <ElButton link type="danger" @click="handleDelete(row as CreditBasic)">删除</ElButton>
         </template>
       </DynamicTable>
@@ -60,39 +57,45 @@
       />
     </div>
 
-    <ElDialog
-      v-model="dialogVisible"
-      :title="isEditing ? '编辑投标主体' : '新增投标主体'"
-      width="760px"
-    >
-      <!-- 配置驱动表单子组件：v-if 保证每次打开重新挂载，触发按 editData 回填/清空 -->
+    <!-- 新增投标主体弹窗（编辑已迁入详情抽屉就地编辑） -->
+    <ElDrawer v-model="dialogVisible" title="新增投标主体" size="960px">
+      <!-- 配置驱动表单子组件：v-if 保证每次打开重新挂载，触发清空 -->
       <CreditBasicInfoEdit
         v-if="dialogVisible"
-        ref="editRef"
-        :edit-data="editData"
-        @success="handleSaved"
+        ref="addRef"
+        :edit-data="null"
+        @success="handleAdded"
       />
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="editRef?.submitting" @click="handleSubmit">确定</ElButton>
+        <ElButton type="primary" :loading="addRef?.submitting" @click="handleAddSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
+    <!-- 详情抽屉（含基本信息就地编辑） -->
     <AssetDetailDrawer
       v-model="detailVisible"
+      v-model:edit-mode="detailEditMode"
       :title="detailTitle"
       :field-location="{ menu: 'bidding', subPage: 'bidding_credit', subModule: 'credit_basic_detail' }"
       :entity="detailEntity as unknown as Record<string, unknown>"
       :table-configs="detailTableConfigs"
       :attachments="detailAttachments"
-    />
+      editable
+      :saving="detailEditRef?.submitting"
+      @save="handleDetailSave"
+    >
+      <!-- 编辑态：复用统一编辑表单 -->
+      <template #edit>
+        <CreditBasicInfoEdit
+          v-if="detailEditMode"
+          ref="detailEditRef"
+          :edit-data="detailEntity"
+          @success="handleDetailSaved"
+        />
+      </template>
+    </AssetDetailDrawer>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="creditBasic"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
@@ -110,20 +113,12 @@
   import CreditBasicInfoEdit from './CreditBasicInfoEdit.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import AssetDetailDrawer from '@/components/AssetDetailDrawer/index.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useCreditList } from '../useCreditList'
   import { useCreditAssets } from '../useCreditAssets'
 
   const filterName = ref('')
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  /** 打开某条记录的操作日志 */
-  function openHistory(id: number) {
-    historyId.value = id
-    historyVisible.value = true
-  }
   const { loading, list, pagination, fetchList } = useCreditList<CreditBasic>((p) =>
     getBasicList({ companyName: filterName.value || undefined, ...p })
   )
@@ -176,34 +171,34 @@
     ]
   })
 
+  /** 由主体数据装配详情附件清单 */
+  function buildDetailAttachments(row: CreditBasic) {
+    return [
+      { label: '营业执照', fileName: row.licenseFile },
+      { label: '租赁地址合同', fileName: row.leaseFile },
+      { label: '公司简介', fileName: row.introFile }
+    ]
+  }
+
   function handleDetail(row: CreditBasic) {
     detailEntity.value = row
+    detailEditMode.value = false
     // openDetail 复用抽屉标题/附件状态与显隐；字段与子表改由配置驱动，fields 传空占位
     openDetail({
       title: `投标主体详情 - ${row.companyName}`,
       fields: [],
-      attachments: [
-        { label: '营业执照', fileName: row.licenseFile },
-        { label: '租赁地址合同', fileName: row.leaseFile },
-        { label: '公司简介', fileName: row.introFile }
-      ]
+      attachments: buildDetailAttachments(row)
     })
   }
 
+  // 新增弹窗
   const dialogVisible = ref(false)
-  const isEditing = ref(false)
-  // 当前编辑的投标主体（新增为 null）；传给配置驱动子组件回填
-  const editData = ref<CreditBasic | null>(null)
-  const editRef = ref<InstanceType<typeof CreditBasicInfoEdit>>()
+  const addRef = ref<InstanceType<typeof CreditBasicInfoEdit>>()
+  // 详情内就地编辑
+  const detailEditMode = ref(false)
+  const detailEditRef = ref<InstanceType<typeof CreditBasicInfoEdit>>()
 
   function handleAdd() {
-    isEditing.value = false
-    editData.value = null
-    dialogVisible.value = true
-  }
-  function handleEdit(row: CreditBasic) {
-    isEditing.value = true
-    editData.value = row
     dialogVisible.value = true
   }
   async function handleDelete(row: CreditBasic) {
@@ -218,13 +213,25 @@
       if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '删除失败')
     }
   }
-  /** 触发子组件提交 */
-  function handleSubmit() {
-    editRef.value?.submit()
+  /** 新增弹窗：触发子组件提交 */
+  function handleAddSubmit() {
+    addRef.value?.submit()
   }
-  /** 子组件保存成功：关闭弹窗并刷新列表 */
-  function handleSaved() {
+  /** 新增保存成功：关闭弹窗并刷新列表 */
+  function handleAdded() {
     dialogVisible.value = false
+    fetchList()
+  }
+
+  /** 详情就地编辑：触发子组件提交 */
+  function handleDetailSave() {
+    detailEditRef.value?.submit()
+  }
+  /** 详情就地编辑保存成功：更新详情实体与附件、退出编辑态、刷新列表 */
+  function handleDetailSaved(saved: CreditBasic) {
+    detailEntity.value = saved
+    detailAttachments.value = buildDetailAttachments(saved)
+    detailEditMode.value = false
     fetchList()
   }
 

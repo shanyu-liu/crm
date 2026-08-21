@@ -18,6 +18,7 @@
           <!-- 只读态显示编辑，编辑态显示保存/取消 -->
           <template #actions>
             <template v-if="!editMode">
+              <AuditLogButton entity-type="contract" :entity-id="props.contractId" />
               <!-- 无合同报备起拟且未签订：提供登记正式合同签订入口 -->
               <ElButton
                 v-if="canRegisterSign"
@@ -114,12 +115,13 @@
       <ElTabs v-model="activeTab" class="detail-tabs">
         <!-- 回款情况：展示已回款明细及累计回款金额 -->
         <ElTabPane :label="`回款情况 (${receivedPayments.length})`" name="payment">
-          <!-- 回款汇总：累计回款金额 -->
-          <ElDescriptions :column="1" border size="small" class="receipt-summary">
-            <ElDescriptionsItem label="累计回款金额"
-              >{{ receivedTotal.toFixed(2) }} 万元</ElDescriptionsItem
+          <!-- 回款汇总：累计回款金额，紧凑统计卡，紧贴下方明细表 -->
+          <div class="receipt-summary">
+            <span class="receipt-summary__label">累计回款金额</span>
+            <span class="receipt-summary__value"
+              >{{ receivedTotal.toFixed(2) }} <em>万元</em></span
             >
-          </ElDescriptions>
+          </div>
           <!-- 配置驱动：列由「合同详情/回款情况列」编排；均纯文本，备注空值引擎'-' -->
           <DynamicTable
             menu="contract"
@@ -189,8 +191,12 @@
         </ElTabPane>
 
         <!-- 审批流程：独立展示本合同的审批流，为后续接入审批流系统预留 -->
-        <ElTabPane label="审批流程" name="approval" lazy>
-          <ApprovalFlow entity-type="contract" :entity-id="detail?.id ?? null" />
+        <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <ApprovalFlow
+            entity-type="contract"
+            :entity-id="detail?.id ?? null"
+            @count-change="approvalCount = $event"
+          />
         </ElTabPane>
       </ElTabs>
     </div>
@@ -248,6 +254,7 @@
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'ContractDetail' })
 
@@ -278,6 +285,8 @@
   const payments = ref<Payment[]>([])
   const invoices = ref<Invoice[]>([])
   const renewals = ref<RenewalRecord[]>([])
+  // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
+  const approvalCount = ref(0)
 
   // 已回款明细：仅展示确认到账的记录（有实际金额且已收款）
   const receivedPayments = computed(() =>
@@ -428,9 +437,37 @@
       gap: 8px;
     }
 
-    // 回款汇总与明细表之间留出间距
+    // 回款汇总：左对齐紧凑卡，小号灰标签在上、大号金额在下，紧贴下方明细表（无缝衔接）
     .receipt-summary {
-      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 14px 16px;
+      background: var(--el-fill-color-light);
+      border: 1px solid var(--el-border-color-lighter);
+      border-bottom: 0; // 去掉底边与明细表表头拼接
+      border-radius: 8px 8px 0 0;
+
+      &__label {
+        font-size: 12px;
+        color: var(--el-text-color-secondary);
+      }
+
+      &__value {
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.1;
+        color: var(--el-text-color-primary);
+
+        // 「万元」单位弱化：小号常规字重
+        em {
+          margin-left: 4px;
+          font-size: 13px;
+          font-weight: 400;
+          font-style: normal;
+          color: var(--el-text-color-secondary);
+        }
+      }
     }
   }
 </style>

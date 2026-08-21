@@ -133,7 +133,7 @@
   // 经济责任承担枚举映射：1甲方 2我方
   const economicRespMap: Record<number, string> = { 1: '甲方', 2: '我方' }
 
-  // 配置驱动详情：编码→文案映射(线索来源渠道)，与详情页取值口径一致
+  // 配置驱动详情：编码→文案映射(商机来源)，与详情页取值口径一致
   const detailValueMaps = computed(() => ({ source: sourceMap }))
 
   // 关联招标公示链接安全校验：仅放行 http/https，防止 javascript: 等危险协议注入

@@ -31,7 +31,7 @@
         />
       </ElFormItem>
       <ElFormItem label="完成状态">
-        <ElSelect v-model="form.status" placeholder="请选择状态" style="width: 100%">
+        <ElSelect fit-input-width filterable v-model="form.status" placeholder="请选择状态" style="width: 100%">
           <ElOption v-for="s in IMPROVEMENT_STATUS" :key="s" :label="s" :value="s" />
         </ElSelect>
       </ElFormItem>

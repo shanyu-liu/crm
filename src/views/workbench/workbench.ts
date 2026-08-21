@@ -20,6 +20,10 @@ export interface WorkbenchTodo {
   sourceId?: number
   /** 来源业务子项 ID */
   sourceTodoId?: number
+  /** 处理人姓名，用于详情展示 */
+  assigneeName?: string
+  /** 创建时间，用于合成处理记录时间轴 */
+  createTime?: string
 }
 
 /** 从截止时间提取日期键 */
@@ -51,15 +55,21 @@ export function isTodoOverdue(todo: Pick<WorkbenchTodo, 'deadline'>, now: Date) 
   return now.getTime() > deadline.getTime()
 }
 
-/** 业务域标识 */
+/**
+ * 业务域标识。
+ * 以字符串字面量联合列出已知域，同时保留 (string & {}) 逃生口，
+ * 使未来社保/公积金/商保等新模块只需追加一份贡献配置即可扩展，无需改动此类型。
+ */
 export type DomainKey =
   | 'opportunity'
-  | 'visit'
+  | 'clue'
   | 'bidding'
   | 'approval'
   | 'finance'
   | 'warning'
   | 'other'
+  // eslint-disable-next-line @typescript-eslint/ban-types
+  | (string & {})
 
 /** 业务域定义（顺序即导航展示顺序） */
 export interface DomainConfig {
@@ -67,6 +77,8 @@ export interface DomainConfig {
   label: string
   /** 归属该业务域的待办类型集合 */
   types: string[]
+  /** 导航圆点颜色（CSS 值），用于左侧业务域导航区分 */
+  color?: string
 }
 
 /**
@@ -75,18 +87,24 @@ export interface DomainConfig {
  * 未登记的类型会自动归入「其他」，撑住几十种类型的扩展。
  */
 export const DOMAIN_CONFIGS: DomainConfig[] = [
-  { key: 'opportunity', label: '商机', types: ['商机跟进'] },
-  { key: 'visit', label: '拜访', types: ['拜访待办'] },
-  { key: 'bidding', label: '招投标', types: ['投标文件审核', '二次分配', '标书任务'] },
-  { key: 'approval', label: '审批', types: ['审批任务'] },
-  { key: 'finance', label: '财务', types: ['费用处理'] },
-  { key: 'warning', label: '预警', types: ['到期预警'] }
+  { key: 'opportunity', label: '商机', types: ['商机跟进'], color: 'var(--el-color-warning)' },
+  { key: 'clue', label: '线索', types: ['线索分配', '拜访待办'], color: '#8e44ad' },
+  {
+    key: 'bidding',
+    label: '招投标',
+    types: ['投标文件审核', '二次分配', '标书任务'],
+    color: 'var(--el-color-primary)'
+  },
+  { key: 'approval', label: '审批', types: ['审批任务'], color: 'var(--el-color-success)' },
+  { key: 'finance', label: '财务', types: ['费用处理'], color: 'var(--el-color-primary-light-3)' },
+  { key: 'warning', label: '预警', types: ['到期预警'], color: 'var(--el-color-danger)' }
 ]
 
 /** 兜底业务域：未登记类型归入此处 */
-export const OTHER_DOMAIN: Pick<DomainConfig, 'key' | 'label'> = {
+export const OTHER_DOMAIN: Pick<DomainConfig, 'key' | 'label' | 'color'> = {
   key: 'other',
-  label: '其他'
+  label: '其他',
+  color: 'var(--el-text-color-secondary)'
 }
 
 /** 类型 → 业务域 key 的查找表（模块级构建一次） */
@@ -115,6 +133,8 @@ export interface DomainNavNode {
   key: DomainKey
   label: string
   count: number
+  /** 导航圆点颜色 */
+  color?: string
   children: Array<{ type: string; count: number }>
 }
 
@@ -143,7 +163,7 @@ export function buildDomainNav(todos: WorkbenchTodo[]): DomainNavNode[] {
       children.push({ type, count: typeTotal })
       count += typeTotal
     }
-    if (count) nodes.push({ ...domain, count, children })
+    if (count) nodes.push({ key: domain.key, label: domain.label, color: domain.color, count, children })
   }
 
   // 未登记类型归入「其他」
@@ -178,6 +198,7 @@ type ElTagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 const typeTagMap: Record<string, ElTagType> = {
   商机跟进: 'warning',
   拜访待办: 'success',
+  线索分配: 'info',
   审批任务: 'primary',
   到期预警: 'danger',
   费用处理: 'success',
@@ -234,4 +255,53 @@ export function filterByRelation(
     default:
       return todos
   }
+}
+
+/** 时间分组标识：已逾期 / 今日到期 / 更晚 */
+export type TimeBucket = 'overdue' | 'today' | 'later'
+
+/** 时间分组结果（顺序即展示顺序，空组不返回） */
+export interface TimeGroup {
+  bucket: TimeBucket
+  label: string
+  todos: WorkbenchTodo[]
+}
+
+/**
+ * 按时间分组待办：逾期 → 今日到期 → 更晚，组内保持传入顺序（通常已排序）。
+ * 逾期优先于今日判定：已逾期项即使截止日为今日也归入「已逾期」。
+ */
+export function groupTodosByTime(todos: WorkbenchTodo[], todayKey: string): TimeGroup[] {
+  const overdue: WorkbenchTodo[] = []
+  const today: WorkbenchTodo[] = []
+  const later: WorkbenchTodo[] = []
+  for (const todo of todos) {
+    if (todo.overdue) overdue.push(todo)
+    else if (getDateKey(todo.deadline) === todayKey) today.push(todo)
+    else later.push(todo)
+  }
+  const groups: TimeGroup[] = [
+    { bucket: 'overdue', label: '已逾期', todos: overdue },
+    { bucket: 'today', label: '今日到期', todos: today },
+    { bucket: 'later', label: '更晚', todos: later }
+  ]
+  return groups.filter((group) => group.todos.length > 0)
+}
+
+/** 业务域概览统计：待处理 / 今日到期 / 已逾期 */
+export interface DomainOverview {
+  pending: number
+  today: number
+  overdue: number
+}
+
+/** 统计一批待办的概览指标（供导航底部概览区展示） */
+export function buildDomainOverview(todos: WorkbenchTodo[], todayKey: string): DomainOverview {
+  let today = 0
+  let overdue = 0
+  for (const todo of todos) {
+    if (todo.overdue) overdue++
+    else if (getDateKey(todo.deadline) === todayKey) today++
+  }
+  return { pending: todos.length, today, overdue }
 }

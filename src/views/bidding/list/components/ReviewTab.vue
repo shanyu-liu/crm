@@ -69,6 +69,12 @@
         <ElDescriptionsItem label="经验沉淀" :span="2">{{
           rv.experience || '-'
         }}</ElDescriptionsItem>
+        <ElDescriptionsItem label="复盘附件" :span="2">
+          <template v-if="rv.attachments && rv.attachments.length">
+            <span v-for="(f, i) in rv.attachments" :key="i" class="attach-name">{{ f.name }}</span>
+          </template>
+          <template v-else>-</template>
+        </ElDescriptionsItem>
       </ElDescriptions>
       <!-- 改进措施表：首列行序号走引擎index,status条件色+空值兜底走插槽 -->
       <DynamicTable
@@ -274,6 +280,13 @@
     // 开标质疑表格与下方复盘区块留间距
     .challenge-table {
       margin-bottom: 8px;
+    }
+
+    // 附件文件名：多个横向排列，逗号自然分隔靠间距
+    .attach-name {
+      & + .attach-name {
+        margin-left: 12px;
+      }
     }
 
     // 投标复盘区块头部与上方质疑区块留间距

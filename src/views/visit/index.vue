@@ -2,16 +2,29 @@
 <template>
   <div class="visit-record">
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="客户名称">
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
         <ElFormItem label="申请人">
           <ElInput v-model="filterForm.applicant" placeholder="输入申请人" clearable />
         </ElFormItem>
+        <ElFormItem label="申请部门">
+          <ElInput v-model="filterForm.applicantDept" placeholder="输入申请部门" clearable />
+        </ElFormItem>
         <ElFormItem label="拜访方式">
-          <ElSelect v-model="filterForm.visitMethod" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.visitMethod" placeholder="请选择" clearable>
             <ElOption v-for="m in VISIT_METHOD_OPTIONS" :key="m" :label="m" :value="m" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="客户等级">
+          <ElSelect fit-input-width filterable v-model="filterForm.customerGrade" placeholder="请选择" clearable>
+            <ElOption v-for="g in GRADE_OPTIONS" :key="g.value" :label="g.label" :value="g.value" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="职务层级">
+          <ElSelect fit-input-width filterable v-model="filterForm.jobLevel" placeholder="请选择" clearable>
+            <ElOption v-for="j in JOB_LEVEL_OPTIONS" :key="j" :label="j" :value="j" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="拜访日期">
@@ -24,11 +37,7 @@
             value-format="YYYY-MM-DD"
           />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
 
     <ElCard shadow="never" class="table-card">
@@ -53,6 +62,7 @@
           height="100%"
           empty-text="暂无拜访记录"
           :action-width="230"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 客户等级：有值带色 tag、空值纯文本 '-' -->
           <template #col:customerGrade="{ row }">
@@ -73,7 +83,7 @@
           <!-- 操作列 -->
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleView(row as Visit)">详情</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as Visit)">操作日志</ElButton>
+            <AuditLogButton entity-type="visit" :entity-id="(row as Visit).id" />
             <ElButton link type="danger" @click="handleDelete(row as Visit)">删除</ElButton>
           </template>
         </DynamicTable>
@@ -93,7 +103,7 @@
     </ElCard>
 
     <VisitFormDialog v-model:open="formVisible" @success="fetchList" />
-    <VisitDetailDialog v-model:open="detailVisible" :record="currentRecord" @success="fetchList" />
+    <VisitDetailDrawer v-model:open="detailVisible" :record="currentRecord" @success="fetchList" />
     <!-- 批量导入对话框 -->
     <ImportDialog
       v-model="importVisible"
@@ -105,26 +115,28 @@
       @success="fetchList"
     />
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="visit" :entity-id="historyId" />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Download, Upload } from '@element-plus/icons-vue'
+  import { Plus, Download, Upload } from '@element-plus/icons-vue'
   import {
     getVisitList,
+    getVisitDetail,
     deleteVisit,
     VISIT_METHOD_OPTIONS,
+    JOB_LEVEL_OPTIONS,
     type Visit
   } from '@/api/visit'
-  import { gradeTagMap } from '@/api/customer'
+  import { gradeTagMap, GRADE_OPTIONS } from '@/api/customer'
   import { useVisitExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import VisitFormDialog from './components/VisitFormDialog.vue'
-  import VisitDetailDialog from './components/VisitDetailDialog.vue'
+  import VisitDetailDrawer from './components/VisitDetailDrawer.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import {
     VISIT_IMPORT_FIELDS,
@@ -133,29 +145,20 @@
     submitVisitRow
   } from './importConfig'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
-  import { useColumnSettings } from '@/composables/useColumnSettings'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'VisitRecord' })
 
-  // 列显示配置：拜访日期/客户名称为固定关键列不纳入配置，其余可勾选
-  const { checkList, reset: resetColumns } = useColumnSettings('visit-list', [
-    { prop: 'id', label: '拜访ID', defaultVisible: true },
-    { prop: 'applicant', label: '申请人', defaultVisible: true },
-    { prop: 'applicantDept', label: '申请部门', defaultVisible: true },
-    { prop: 'parentCustomer', label: '上级客户', defaultVisible: true },
-    { prop: 'subCustomers', label: '下级客户', defaultVisible: true },
-    { prop: 'customerGrade', label: '客户等级', defaultVisible: true },
-    { prop: 'keyContact', label: '客户关键人', defaultVisible: true },
-    { prop: 'contactDept', label: '所在部门', defaultVisible: true },
-    { prop: 'jobLevel', label: '职务层级', defaultVisible: true },
-    { prop: 'visitMethod', label: '拜访方式', defaultVisible: true },
-    { prop: 'communication', label: '沟通内容', defaultVisible: true },
-    { prop: 'createTime', label: '创建时间', defaultVisible: true },
-    { prop: 'updateTime', label: '更新时间', defaultVisible: true },
-    { prop: 'attachments', label: '附件', defaultVisible: true },
-    { prop: 'todoList', label: 'TO DO清单', defaultVisible: true }
-  ])
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('visit-list')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
   // 未勾选的列 dictCode，透传 DynamicTable 运行时隐藏（叠加在编排配置之上，不改配置）
   const hiddenCodes = computed(() =>
     checkList.value.filter((c) => !c.checked).map((c) => c.prop)
@@ -167,7 +170,10 @@
   const filterForm = reactive({
     customerName: '',
     applicant: '',
+    applicantDept: '',
     visitMethod: '',
+    customerGrade: undefined as 'A' | 'B' | 'C' | undefined,
+    jobLevel: '',
     dateRange: [] as string[]
   })
 
@@ -176,13 +182,6 @@
   const importVisible = ref(false)
   const currentRecord = ref<Visit | null>(null)
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Visit) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   async function fetchList() {
     loading.value = true
@@ -190,7 +189,10 @@
       const { data } = await getVisitList({
         customerName: filterForm.customerName || undefined,
         applicant: filterForm.applicant || undefined,
+        applicantDept: filterForm.applicantDept || undefined,
         visitMethod: filterForm.visitMethod || undefined,
+        customerGrade: filterForm.customerGrade,
+        jobLevel: filterForm.jobLevel || undefined,
         startDate: filterForm.dateRange?.[0],
         endDate: filterForm.dateRange?.[1],
         page: pagination.page,
@@ -215,7 +217,15 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { customerName: '', applicant: '', visitMethod: '', dateRange: [] })
+    Object.assign(filterForm, {
+      customerName: '',
+      applicant: '',
+      applicantDept: '',
+      visitMethod: '',
+      customerGrade: undefined,
+      jobLevel: '',
+      dateRange: []
+    })
     handleSearch()
   }
 
@@ -239,10 +249,28 @@
     }
   }
 
-  onMounted(() => {
+  const route = useRoute()
+  const router = useRouter()
+
+  onMounted(async () => {
     fetchList()
     // 拉取配置驱动的导出主体列（跟随基本信息编排）
     loadExportColumns()
+    // 支持从客户详情等外部页面携带 detailId 跳转，按 id 拉取详情并打开抽屉
+    const detailId = Number(route.query.detailId)
+    if (detailId) {
+      // 消费后立即清除 query，避免刷新页面重复弹出详情
+      router.replace({ query: {} })
+      try {
+        const { data } = await getVisitDetail(detailId)
+        if (data) {
+          currentRecord.value = data
+          detailVisible.value = true
+        }
+      } catch (error: any) {
+        ElMessage.error(error.message || '获取拜访记录失败')
+      }
+    }
   })
 </script>
 
@@ -261,10 +289,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

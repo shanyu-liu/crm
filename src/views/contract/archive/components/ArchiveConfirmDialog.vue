@@ -2,7 +2,7 @@
      实际接收份数/档案编号/存放位置/归档备注由「页面字段编排」配置驱动（contract/contract_archive/archive_confirm）。
      顶部合同信息为只读上下文，不入编排。 -->
 <template>
-  <ElDialog v-model="visible" title="归档确认" width="560px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="归档确认" size="960px" @closed="handleClosed">
     <ElDescriptions v-if="record" :column="2" border size="small" class="rec-info">
       <ElDescriptionsItem label="合同编号">{{ record.contractCode }}</ElDescriptionsItem>
       <ElDescriptionsItem label="纸质份数">{{ record.paperCount }}</ElDescriptionsItem>
@@ -20,7 +20,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">确认归档</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -45,7 +45,7 @@
     archiveNote: ''
   })
 
-  // 首次打开时 ElDialog 内容懒渲染，运行时组件尚未挂载，需等 @loaded 后再回填默认值
+  // 首次打开时 ElDrawer 内容懒渲染，运行时组件尚未挂载，需等 @loaded 后再回填默认值
   let pendingDefaults = false
 
   // 打开时默认实际接收份数 = 纸质份数

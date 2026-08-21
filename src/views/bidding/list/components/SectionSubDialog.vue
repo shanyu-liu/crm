@@ -16,7 +16,7 @@
         <ElInput v-model="form.owner" placeholder="请输入负责人" maxlength="50" />
       </ElFormItem>
       <ElFormItem label="状态">
-        <ElSelect v-model="form.status" placeholder="请选择状态" style="width: 100%">
+        <ElSelect fit-input-width filterable v-model="form.status" placeholder="请选择状态" style="width: 100%">
           <ElOption v-for="s in SECTION_STATUS" :key="s" :label="s" :value="s" />
         </ElSelect>
       </ElFormItem>

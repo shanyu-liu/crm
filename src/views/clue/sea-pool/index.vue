@@ -3,12 +3,12 @@
   <div class="clue-sea-pool">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="客户名称">
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
         <ElFormItem label="线索来源">
-          <ElSelect v-model="filterForm.sourceType" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.sourceType" placeholder="请选择" clearable>
             <ElOption
               v-for="opt in CLUE_SOURCE_TYPE_OPTIONS"
               :key="opt.value"
@@ -17,11 +17,26 @@
             />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
+        <ElFormItem label="所在地区">
+          <ElInput v-model="filterForm.regionKeyword" placeholder="输入省/市名称" clearable />
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="创建人">
+          <ElSelect fit-input-width v-model="filterForm.creatorName" placeholder="请选择" clearable filterable>
+            <ElOption v-for="n in creatorOptions" :key="n" :label="n" :value="n" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="进入公海时间">
+          <ElDatePicker
+            v-model="filterForm.dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            clearable
+          />
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -30,6 +45,7 @@
         <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「线索公海/列表列」编排决定；customerName链接/地区派生走插槽 -->
@@ -39,9 +55,11 @@
           sub-module="list_column"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
           empty-text="暂无公海线索数据"
           :action-width="200"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 客户名称：链接跳详情 -->
           <template #col:customerName="{ row }">
@@ -57,7 +75,7 @@
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
             <ElButton link type="success" @click="handleClaim(row as Clue)">认领</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as Clue)">操作日志</ElButton>
+            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
           </template>
         </DynamicTable>
       </div>
@@ -76,17 +94,16 @@
 
     <!-- 线索详情抽屉 -->
     <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="clue" :entity-id="historyId" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Download } from '@element-plus/icons-vue'
+  import { Download } from '@element-plus/icons-vue'
   import {
     getClueSeaPoolList,
+    getClueCreatorOptions,
     claimClue,
     formatClueRegion,
     sourceTypeMap,
@@ -95,29 +112,45 @@
   } from '@/api/clue'
   import { useClueDerivedExport } from '../list/exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'ClueSeaPool' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('clue-sea-pool')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   const loading = ref(false)
   const tableData = ref<Clue[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
   const filterForm = reactive({
     customerName: '',
-    sourceType: undefined as number | undefined
+    sourceType: undefined as number | undefined,
+    // 所在地区关键词（按省市路径模糊匹配）
+    regionKeyword: '',
+    // 创建人名称（含「系统爬虫」「系统」等非人员账户）
+    creatorName: undefined as string | undefined,
+    // 进入公海时间范围 [起, 止]，YYYY-MM-DD
+    dateRange: undefined as [string, string] | undefined
   })
+  // 创建人筛选下拉选项（公海口径：有效无主线索去重）
+  const creatorOptions = ref<string[]>([])
 
   // 详情抽屉
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Clue) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   /** 拉取公海线索列表 */
   async function fetchList() {
@@ -126,6 +159,10 @@
       const { data } = await getClueSeaPoolList({
         customerName: filterForm.customerName || undefined,
         sourceType: filterForm.sourceType,
+        regionKeyword: filterForm.regionKeyword || undefined,
+        creatorName: filterForm.creatorName || undefined,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -144,6 +181,10 @@
       const { data } = await getClueSeaPoolList({
         customerName: filterForm.customerName || undefined,
         sourceType: filterForm.sourceType,
+        regionKeyword: filterForm.regionKeyword || undefined,
+        creatorName: filterForm.creatorName || undefined,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: 1,
         pageSize: 99999
       })
@@ -159,8 +200,24 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { customerName: '', sourceType: undefined })
+    Object.assign(filterForm, {
+      customerName: '',
+      sourceType: undefined,
+      regionKeyword: '',
+      creatorName: undefined,
+      dateRange: undefined
+    })
     handleSearch()
+  }
+
+  /** 加载创建人筛选下拉选项（公海口径：有效无主线索去重；失败静默留空） */
+  async function loadCreators() {
+    try {
+      const { data } = await getClueCreatorOptions('sea')
+      creatorOptions.value = data || []
+    } catch {
+      creatorOptions.value = []
+    }
   }
 
   /** 查看线索详情 */
@@ -184,6 +241,7 @@
   }
 
   onMounted(() => {
+    loadCreators()
     fetchList()
     loadExportColumns()
   })
@@ -204,10 +262,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 
@@ -232,6 +286,8 @@
         flex-shrink: 0;
         display: flex;
         justify-content: flex-end;
+        align-items: center;
+        gap: 12px;
       }
 
       .table-container {

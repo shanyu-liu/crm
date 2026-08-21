@@ -189,19 +189,55 @@ const now = () => new Date().toLocaleString('zh-CN')
 
 // ==================== 字典分类 Mock 函数 ====================
 
-/** 获取字典分类列表（分页，附带启用字典项数量） */
+/**
+ * 取某字典定义的所属位置，形如「菜单 / 子页面 / 子模块」，返回数组以兼容列表多标签渲染。
+ * 直接用字典定义自带的主归属位置（menu/subPage/subModule），不查 fieldPlacements：
+ * 本系统里每条字典定义本质是「一个字段 @ 一个位置」，其归属位置是权威且唯一的；
+ * 而 dictCode（'status' 被 12 处复用）与 id（fields/*.ts 按模块独立编号，跨文件重复 49 处）
+ * 均非全局唯一，任何按这两者去 fieldPlacements 反查的做法都会跨字典串位，故不采用。
+ */
+function resolveDictLocations(d) {
+  const label = [d.menuName, d.subPageName, d.subModuleName].filter(Boolean).join(' / ')
+  return label ? [label] : []
+}
+
+/**
+ * 获取字典分类列表（分页）。支持按名称/所属位置(menu/subPage/subModule)/字段类型/状态筛选，
+ * 返回时附加派生字段：启用字典项数量、所属位置、创建人默认值。
+ */
 export function getDictDefinitionListMock(params = {}) {
-  const { dictName, menu, subPage, subModule, page = 1, pageSize = 20 } = params || {}
+  const {
+    dictName,
+    menu,
+    subPage,
+    subModule,
+    fieldType,
+    status,
+    dictCode,
+    required,
+    page = 1,
+    pageSize = 20
+  } = params || {}
   let filtered = [...mockDictDefinitions]
   if (dictName) filtered = filtered.filter((d) => d.dictName.includes(dictName))
+  if (dictCode) filtered = filtered.filter((d) => d.dictCode.includes(dictCode))
   // 按所属位置逐级筛选：菜单→子页面→子模块，未传的层级不参与过滤
   if (menu) filtered = filtered.filter((d) => d.menu === menu)
   if (subPage) filtered = filtered.filter((d) => d.subPage === subPage)
   if (subModule) filtered = filtered.filter((d) => d.subModule === subModule)
-  // 计算每个字典下"启用"的字典项数量
+  // 按字段类型/状态筛选，未传不参与过滤
+  if (fieldType) filtered = filtered.filter((d) => d.fieldType === fieldType)
+  if (status !== undefined && status !== '') filtered = filtered.filter((d) => d.status === Number(status))
+  if (required !== undefined && required !== '')
+    filtered = filtered.filter((d) => Number(d.required ?? 0) === Number(required))
+  // 附加列表展示派生字段：启用项数量 + 已绑定位置聚合 + 创建人默认值
   const withCount = filtered.map((d) => ({
     ...d,
-    itemCount: mockDictItems.filter((it) => it.dictCode === d.dictCode && it.status === 1).length
+    itemCount: mockDictItems.filter((it) => it.dictCode === d.dictCode && it.status === 1).length,
+    // 所属位置：直接取字典定义自带的主归属位置（唯一权威，不做跨字典聚合以免串位）
+    placementLocations: resolveDictLocations(d),
+    // 创建人：种子数据未落库，统一补默认值供列表展示
+    creatorName: d.creatorName || '系统管理员'
   }))
   const start = (page - 1) * pageSize
   const list = withCount.slice(start, start + Number(pageSize))
@@ -250,6 +286,8 @@ export function addDictDefinitionMock(data) {
     required: data.required ?? 0,
     status: data.status ?? 1,
     remark: data.remark || '',
+    // 创建人：mock 无登录态，取传入值或默认「系统管理员」
+    creatorName: data.creatorName || '系统管理员',
     createTime: now(),
     updateTime: now()
   }

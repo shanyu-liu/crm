@@ -184,10 +184,10 @@ export const creditFields = [
     dictCode: 'licenseType',
     dictName: '证照类型',
     ...loc('bidding', 'bidding_credit', 'credit_license'),
-    fieldType: 'select',
+    fieldType: 'cascader',
     placeholder: '请选择证照类型',
     status: 1,
-    remark: '证照类型（营业执照/企业资质证书等）',
+    remark: '证照类型（一二级层级分类，字典 licenseType 按 parentItemId 维护，可只选一级）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },

@@ -1,17 +1,16 @@
 <!-- 标书制作表单弹窗：制作信息 + 章节结构子表 + 格式/必填项校验 -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="isEdit ? '编辑标书制作' : '新建标书制作'"
-    width="820px"
-    top="6vh"
+    size="960px"
     @closed="handleClosed"
   >
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
       <ElRow :gutter="16">
         <ElCol :span="12">
           <ElFormItem label="关联投标项目" prop="biddingId">
-            <ElSelect
+            <ElSelect fit-input-width
               v-model="form.biddingId"
               placeholder="请选择项目"
               filterable
@@ -40,14 +39,14 @@
         </ElCol>
         <ElCol :span="8">
           <ElFormItem label="制作状态" prop="makingStatus">
-            <ElSelect v-model="form.makingStatus" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.makingStatus" style="width: 100%">
               <ElOption v-for="s in MAKING_STATUS" :key="s" :label="s" :value="s" />
             </ElSelect>
           </ElFormItem>
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="协同编辑人">
-            <ElSelect
+            <ElSelect fit-input-width
               v-model="form.collaborators"
               multiple
               filterable
@@ -60,7 +59,7 @@
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="审核状态" prop="reviewStatus">
-            <ElSelect v-model="form.reviewStatus" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.reviewStatus" style="width: 100%">
               <ElOption v-for="s in REVIEW_STATUS" :key="s" :label="s" :value="s" />
             </ElSelect>
           </ElFormItem>
@@ -97,14 +96,14 @@
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="格式校验状态">
-            <ElSelect v-model="form.formatCheckStatus" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.formatCheckStatus" style="width: 100%">
               <ElOption v-for="s in CHECK_STATUS" :key="s" :label="s" :value="s" />
             </ElSelect>
           </ElFormItem>
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="必填项校验状态">
-            <ElSelect v-model="form.requiredCheckStatus" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.requiredCheckStatus" style="width: 100%">
               <ElOption v-for="s in CHECK_STATUS" :key="s" :label="s" :value="s" />
             </ElSelect>
           </ElFormItem>
@@ -147,15 +146,17 @@
       </div>
       <ElTable :data="form.sections" size="small" border empty-text="暂无章节，点击上方添加">
         <ElTableColumn label="序号" type="index" width="60" align="center" />
-        <ElTableColumn prop="name" label="章节名称" show-overflow-tooltip />
-        <ElTableColumn prop="owner" label="负责人" width="140" />
-        <ElTableColumn prop="status" label="状态" width="130" />
-        <ElTableColumn label="操作" width="110" align="center">
+        <ElTableColumn prop="name" label="章节名称" align="center" show-overflow-tooltip />
+        <ElTableColumn prop="owner" label="负责人" width="140" align="center" />
+        <ElTableColumn prop="status" label="状态" width="130" align="center" />
+        <ElTableColumn label="操作" width="110" align="left">
           <template #default="{ row, $index }">
-            <ElButton link type="primary" @click="openSectionDialog(row as BidDocSection, $index)"
-              >编辑</ElButton
-            >
-            <ElButton link type="danger" @click="removeSection($index)">删除</ElButton>
+            <div class="op-actions">
+              <ElButton link type="primary" @click="openSectionDialog(row as BidDocSection, $index)"
+                >编辑</ElButton
+              >
+              <ElButton link type="danger" @click="removeSection($index)">删除</ElButton>
+            </div>
           </template>
         </ElTableColumn>
       </ElTable>
@@ -171,7 +172,7 @@
 
     <!-- 章节二级弹窗 -->
     <SectionSubDialog v-model="sectionDialogVisible" :section="editingSection" @save="saveSection" />
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

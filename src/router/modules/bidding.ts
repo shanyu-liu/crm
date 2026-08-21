@@ -34,6 +34,15 @@ export const biddingRoutes: AppRouteRecord = {
       }
     },
     {
+      path: 'pending-init',
+      name: 'BiddingPendingInit',
+      component: () => import('@/views/bidding/pending-init/index.vue'),
+      meta: {
+        title: '招投标待立项',
+        keepAlive: true
+      }
+    },
+    {
       path: 'credit',
       name: 'BiddingCredit',
       component: () => import('@/views/bidding/credit/index.vue'),

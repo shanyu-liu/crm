@@ -7,10 +7,12 @@ import request from '@/utils/http'
  */
 export interface Clue {
   id: number
-  /** 关联客户档案 ID（统一引用客户单位，与商机同一数据源） */
+  /** 关联客户档案 ID（客户单位，录入选填、转商机时必填；衍生线索可能为空由转商机补选） */
   customerId: number | null
-  /** 客户名称（冗余留存，随客户单位选择带出，便于列表直接展示） */
+  /** 客户名称（用户自由填写，线索主标识，必填；与客户单位彻底解耦） */
   customerName: string
+  /** 客户单位档案名（随客户单位选择带出的冗余字段，供详情/转商机展示，未关联时为空） */
+  customerUnitName: string
   /** 地区（省市级联路径，如 ['江苏省'] 或 ['广东省','广州市']） */
   regionPath: string[]
   /** 线索详情（自定义多行文本） */
@@ -27,12 +29,19 @@ export interface Clue {
   ownerName: string
   /** 分配状态：1待分配 2已分配 */
   assignStatus: number
+  /** 是否被人工手动指派过：为 true 时自动分配（审核转有效等）不再覆盖其负责人 */
+  manualAssigned?: boolean
   /** 审核状态：1待审核 2有效 3无效（仅爬虫线索有值，手工线索为 null 无需审核） */
   auditStatus: number | null
-  /** 无效原因（审核标记无效时填写） */
+  /** 无效原因（审核标记无效 / 手动标记无效时填写） */
   invalidReason: number | null
   /** 无效原因说明 */
   invalidReasonDesc: string
+  /**
+   * 有效性状态：1有效 2无效（独立于爬虫审核 auditStatus）
+   * 线索列表不支持删除，改为标记无效——无效线索保留在列表并禁用编辑/转商机，可恢复有效
+   */
+  validStatus: number
   /** 是否已转化为商机 */
   converted: boolean
   /** 转化生成的商机 ID（converted 为 true 时有值） */
@@ -104,6 +113,18 @@ export const CLUE_AUDIT_STATUS_OPTIONS = [
   { label: '无效', value: 3 }
 ]
 
+/** 线索有效性状态枚举映射：1有效 2无效（列表状态列展示，替代删除的作废态） */
+export const clueValidStatusMap: Record<number, { label: string; tagType: TagType }> = {
+  1: { label: '有效', tagType: 'success' },
+  2: { label: '无效', tagType: 'info' }
+}
+
+/** 线索有效性状态筛选下拉选项 */
+export const CLUE_VALID_STATUS_OPTIONS = [
+  { label: '有效', value: 1 },
+  { label: '无效', value: 2 }
+]
+
 /** 将地区路径拼为展示文本，无地区返回占位符 */
 export function formatClueRegion(regionPath?: string[]): string {
   if (!regionPath || !regionPath.length) return '-'
@@ -119,9 +140,17 @@ export interface ClueListParams {
   /** 来源类型：1爬虫线索 2手工录入 3合同到期 4投标未中标 */
   sourceType?: number
   assignStatus?: number
+  /** 有效性状态：1有效 2无效 */
+  validStatus?: number
   ownerId?: number
   /** 创建人名称（按创建人筛选，含「系统爬虫」「系统」等非人员账户） */
   creatorName?: string
+  /** 地区关键词（按省市路径模糊匹配，如「江苏」「南京」） */
+  regionKeyword?: string
+  /** 创建时间范围起（YYYY-MM-DD，含当日） */
+  startTime?: string
+  /** 创建时间范围止（YYYY-MM-DD，含当日全天） */
+  endTime?: string
   page?: number
   pageSize?: number
 }
@@ -145,9 +174,10 @@ export function getClueDetail(id: number) {
 /**
  * 获取线索创建人去重选项（供列表筛选下拉，含「系统爬虫」「系统」等非人员账户）
  * GET /admin/crm/clue/creator-options
+ * @param scope 口径：不传=主列表/待分配（已分配线索）；'sea'=公海池（有效无主线索）
  */
-export function getClueCreatorOptions() {
-  return request.get<string[]>({ url: '/admin/crm/clue/creator-options' })
+export function getClueCreatorOptions(scope?: 'sea') {
+  return request.get<string[]>({ url: '/admin/crm/clue/creator-options', params: { scope } })
 }
 
 /**
@@ -157,12 +187,33 @@ export function getClueCreatorOptions() {
 export function addClue(data: {
   customerId: number | null
   customerName: string
+  customerUnitName?: string
   regionPath: string[]
   detail: string
   creatorId?: number | null
   creatorName?: string
 }) {
   return request.post<Clue>({ url: '/admin/crm/clue/add', data })
+}
+
+/**
+ * 编辑线索基本信息（客户名称/客户单位/地区/线索详情）
+ * 仅更新这 4 个基本字段，不触发自动分配、不改动负责人/来源/审核状态。
+ * PUT /admin/crm/clue/update/:id
+ * @param id 线索 ID
+ * @param data 待更新的基本字段
+ */
+export function updateClue(
+  id: number,
+  data: {
+    customerId: number | null
+    customerName: string
+    customerUnitName?: string
+    regionPath: string[]
+    detail: string
+  }
+) {
+  return request.put<Clue>({ url: `/admin/crm/clue/update/${id}`, data })
 }
 
 /**
@@ -183,11 +234,17 @@ export function addClueFollow(data: Partial<ClueFollowRecord> & { clueId: number
 
 /**
  * 线索转商机（生成商机并追溯来源线索，线索标记为已转化）
+ * 客户单位为转商机必填项：线索已关联则无需传参，未关联时须传入补选的 customerId + 档案名。
  * POST /admin/crm/clue/convert/:id
+ * @param id 线索 ID
+ * @param data 补选客户单位（线索未关联客户单位时必传）
  * @returns 新生成的商机 ID
  */
-export function convertClueToOpportunity(id: number) {
-  return request.post<{ opportunityId: number }>({ url: `/admin/crm/clue/convert/${id}` })
+export function convertClueToOpportunity(
+  id: number,
+  data?: { customerId: number; customerUnitName: string }
+) {
+  return request.post<{ opportunityId: number }>({ url: `/admin/crm/clue/convert/${id}`, data })
 }
 
 /** 爬虫线索审核列表查询参数 */
@@ -265,11 +322,22 @@ export function claimClue(id: number) {
 }
 
 /**
- * 删除线索
- * DELETE /admin/crm/clue/delete/:id
+ * 标记线索无效（替代删除的作废操作，需填写无效原因）
+ * 无效线索保留在列表并禁用编辑/转商机，可通过 restoreClue 恢复有效。
+ * POST /admin/crm/clue/void/:id
+ * @param id 线索 ID
+ * @param data 无效原因（必填）与原因说明（选填）
  */
-export function deleteClue(id: number) {
-  return request.del({ url: `/admin/crm/clue/delete/${id}` })
+export function voidClue(id: number, data: { invalidReason: number; invalidReasonDesc?: string }) {
+  return request.post({ url: `/admin/crm/clue/void/${id}`, data })
+}
+
+/**
+ * 恢复线索有效（无效线索 → 有效，清空无效原因）
+ * POST /admin/crm/clue/restore/:id
+ */
+export function restoreClue(id: number) {
+  return request.post({ url: `/admin/crm/clue/restore/${id}` })
 }
 
 /** 待分配线索列表查询参数 */
@@ -278,13 +346,25 @@ export interface CluePendingParams {
   source?: string
   /** 来源类型：1爬虫线索 2手工录入 3合同到期 4投标未中标 */
   sourceType?: number
+  /** 分配状态筛选：1待分配 2已分配（不传则全量） */
+  assignStatus?: number
+  /** 有效性状态筛选：1有效 2无效 */
+  validStatus?: number
+  /** 负责人筛选 */
+  ownerId?: number
+  /** 创建人名称筛选（含「系统爬虫」「系统」等非人员账户） */
+  creatorName?: string
+  /** 创建时间范围（起，YYYY-MM-DD） */
+  startTime?: string
+  /** 创建时间范围（止，YYYY-MM-DD） */
+  endTime?: string
   page?: number
   pageSize?: number
 }
 
 /**
- * 获取待分配线索列表（分页）
- * 待分配：assignStatus===1，即自动分配未命中地域规则、等待管理员手动分配的线索
+ * 获取线索分配列表（分页）
+ * 显示全量参与分配的线索（含已分配），供管理员统一调整负责人；可按分配状态筛选
  * GET /admin/crm/clue/pending
  */
 export function getCluePendingList(params?: CluePendingParams) {

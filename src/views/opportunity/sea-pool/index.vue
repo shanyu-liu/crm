@@ -3,12 +3,15 @@
   <div class="sea-pool">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card annot-sea-pool-filter-main">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="商机名称">
           <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
         </ElFormItem>
-        <ElFormItem label="线索来源渠道">
-          <ElSelect v-model="filterForm.source" placeholder="请选择" clearable>
+        <ElFormItem label="客户名称">
+          <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
+        </ElFormItem>
+        <ElFormItem label="商机来源">
+          <ElSelect fit-input-width filterable v-model="filterForm.source" placeholder="请选择" clearable>
             <ElOption
               v-for="s in SOURCE_OPTIONS"
               :key="s.value"
@@ -17,11 +20,27 @@
             />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
+        <ElFormItem label="线索等级">
+          <ElSelect fit-input-width filterable v-model="filterForm.leadLevel" placeholder="请选择" clearable>
+            <ElOption
+              v-for="l in LEAD_LEVEL_OPTIONS"
+              :key="l.value"
+              :label="l.label"
+              :value="l.value"
+            />
+          </ElSelect>
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filterForm.dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+          />
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -30,6 +49,7 @@
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「商机公海/列表列」编排决定；name/source映射/budget(0→-)走插槽 -->
@@ -40,9 +60,11 @@
           sub-module="list_column"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
           empty-text="暂无公海商机数据"
           :action-width="210"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 商机名称：链接跳详情 -->
           <template #col:name="{ row }">
@@ -50,7 +72,7 @@
               row.name
             }}</ElButton>
           </template>
-          <!-- 线索来源渠道：sourceMap 映射 -->
+          <!-- 商机来源：sourceMap 映射 -->
           <template #col:source="{ row }">{{ sourceMap[row.source] || '-' }}</template>
           <!-- 商机金额：0 视作未填显示 '-'（保留原逻辑） -->
           <template #col:budget="{ row }">{{
@@ -72,9 +94,7 @@
               @click="handleClaim(row as Opportunity)"
               >认领</ElButton
             >
-            <ElButton link type="primary" @click="openHistory((row as Opportunity).id)"
-              >操作日志</ElButton
-            >
+            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
           </template>
         </DynamicTable>
       </div>
@@ -95,57 +115,70 @@
     <!-- 线索详情抽屉（只读） -->
     <SeaPoolDetailDrawer v-model:open="detailVisible" :detail="currentRow" />
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="opportunity"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Document } from '@element-plus/icons-vue'
+  import { Document } from '@element-plus/icons-vue'
   import {
     getSeaPoolList,
     claimOpportunity,
     SOURCE_OPTIONS,
+    LEAD_LEVEL_OPTIONS,
     sourceMap,
     type Opportunity
   } from '@/api/opportunity'
   import { useSeaPoolExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import SeaPoolDetailDrawer from './components/SeaPoolDetailDrawer.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'OpportunitySeaPool' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('opportunity-sea-pool')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({ name: '', source: undefined as number | undefined })
+  const filterForm = reactive({
+    name: '',
+    customerName: '',
+    source: undefined as number | undefined,
+    leadLevel: undefined as string | undefined,
+    // 创建时间范围 [开始, 结束]，YYYY-MM-DD
+    dateRange: undefined as [string, string] | undefined
+  })
 
   // 线索详情抽屉：列表已返回完整商机数据，直接展示当前行，无需额外请求
   const detailVisible = ref(false)
   const currentRow = ref<Opportunity | null>(null)
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  /** 打开某商机的操作日志 */
-  function openHistory(id: number) {
-    historyId.value = id
-    historyVisible.value = true
-  }
 
   async function fetchList() {
     loading.value = true
     try {
       const { data } = await getSeaPoolList({
         name: filterForm.name || undefined,
+        customerName: filterForm.customerName || undefined,
         source: filterForm.source,
+        leadLevel: filterForm.leadLevel,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -168,7 +201,13 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { name: '', source: undefined })
+    Object.assign(filterForm, {
+      name: '',
+      customerName: '',
+      source: undefined,
+      leadLevel: undefined,
+      dateRange: undefined
+    })
     handleSearch()
   }
 
@@ -214,10 +253,6 @@
       :deep(.el-card__body) {
         padding: 12px 20px;
       }
-
-      .filter-form {
-        @include responsiveFilterForm();
-      }
     }
 
     .table-card {
@@ -241,6 +276,8 @@
         margin-bottom: 16px;
         display: flex;
         justify-content: flex-end;
+        align-items: center;
+        gap: 12px;
       }
 
       .table-container {

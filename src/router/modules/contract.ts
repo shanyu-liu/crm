@@ -2,8 +2,9 @@ import { AppRouteRecord } from '@/types/router'
 
 /**
  * 合同管理路由
- * 菜单：收入合同管理（含收款计划、发票记录、续签/顺延）、合同审批、档案归档
+ * 菜单：收入合同管理（含收款计划、发票记录、续签/顺延）、无合同报备审批、档案归档、合同全景
  * 隐藏：合同起拟（编辑合同的下级页面，不单独作为菜单）
+ * 说明：合同审批页已移除，后续接入统一审批流引擎
  */
 export const contractRoutes: AppRouteRecord = {
   path: '/contract',
@@ -41,15 +42,6 @@ export const contractRoutes: AppRouteRecord = {
       component: () => import('@/views/contract/blank-draft-approval/index.vue'),
       meta: {
         title: '无合同报备审批',
-        keepAlive: true
-      }
-    },
-    {
-      path: 'approval',
-      name: 'ContractApproval',
-      component: () => import('@/views/contract/approval/index.vue'),
-      meta: {
-        title: '合同审批',
         keepAlive: true
       }
     },

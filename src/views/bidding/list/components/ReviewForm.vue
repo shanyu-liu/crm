@@ -1,17 +1,16 @@
 <!-- 投标复盘表单弹窗：复盘信息 + 改进措施子表（动态增删行） -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="isEdit ? '编辑投标复盘' : '新建投标复盘'"
-    width="820px"
-    top="6vh"
+    size="960px"
     @closed="handleClosed"
   >
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
       <ElRow :gutter="16">
         <ElCol :span="12">
           <ElFormItem label="关联投标项目" prop="biddingId">
-            <ElSelect
+            <ElSelect fit-input-width
               v-model="form.biddingId"
               placeholder="请选择项目"
               filterable
@@ -25,7 +24,7 @@
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="复盘类型" prop="reviewType">
-            <ElSelect v-model="form.reviewType" placeholder="请选择类型" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.reviewType" placeholder="请选择类型" style="width: 100%">
               <ElOption v-for="t in REVIEW_TYPES" :key="t" :label="t" :value="t" />
             </ElSelect>
           </ElFormItem>
@@ -52,7 +51,7 @@
         </ElCol>
         <ElCol :span="12">
           <ElFormItem label="复盘状态" prop="status">
-            <ElSelect v-model="form.status" placeholder="请选择状态" style="width: 100%">
+            <ElSelect fit-input-width filterable v-model="form.status" placeholder="请选择状态" style="width: 100%">
               <ElOption v-for="s in REVIEW_STATUS" :key="s" :label="s" :value="s" />
             </ElSelect>
           </ElFormItem>
@@ -108,7 +107,22 @@
         </ElCol>
       </ElRow>
 
-      <!-- 改进措施子表 -->
+      <ElFormItem label="经验沉淀">
+        <ElInput
+          v-model="form.experience"
+          type="textarea"
+          :rows="2"
+          maxlength="1000"
+          placeholder="经验沉淀与知识库录入"
+        />
+      </ElFormItem>
+
+      <!-- 复盘附件：非必填，支持多附件 -->
+      <ElFormItem label="复盘附件">
+        <BidDocAttachmentField v-model="form.attachments" />
+      </ElFormItem>
+
+      <!-- 改进措施子表：置于表单最下方，作为复盘的行动收口 -->
       <div class="sub-header">
         <span>改进措施与行动计划</span>
         <ElButton type="primary" size="small" :icon="Plus" @click="openImprovementDialog(null)"
@@ -122,32 +136,24 @@
         empty-text="暂无改进措施，点击上方添加"
       >
         <ElTableColumn label="序号" type="index" width="60" align="center" />
-        <ElTableColumn prop="action" label="改进措施" show-overflow-tooltip />
-        <ElTableColumn prop="owner" label="责任人" width="140" />
-        <ElTableColumn prop="deadline" label="计划完成" width="150" />
-        <ElTableColumn prop="status" label="完成状态" width="120" />
-        <ElTableColumn label="操作" width="110" align="center">
+        <ElTableColumn prop="action" label="改进措施" align="center" show-overflow-tooltip />
+        <ElTableColumn prop="owner" label="责任人" width="140" align="center" />
+        <ElTableColumn prop="deadline" label="计划完成" width="150" align="center" />
+        <ElTableColumn prop="status" label="完成状态" width="120" align="center" />
+        <ElTableColumn label="操作" width="110" align="left">
           <template #default="{ row, $index }">
-            <ElButton
-              link
-              type="primary"
-              @click="openImprovementDialog(row as ImprovementItem, $index)"
-              >编辑</ElButton
-            >
-            <ElButton link type="danger" @click="removeImprovement($index)">删除</ElButton>
+            <div class="op-actions">
+              <ElButton
+                link
+                type="primary"
+                @click="openImprovementDialog(row as ImprovementItem, $index)"
+                >编辑</ElButton
+              >
+              <ElButton link type="danger" @click="removeImprovement($index)">删除</ElButton>
+            </div>
           </template>
         </ElTableColumn>
       </ElTable>
-
-      <ElFormItem label="经验沉淀" class="exp-item">
-        <ElInput
-          v-model="form.experience"
-          type="textarea"
-          :rows="2"
-          maxlength="1000"
-          placeholder="经验沉淀与知识库录入"
-        />
-      </ElFormItem>
     </ElForm>
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
@@ -160,7 +166,7 @@
       :improvement="editingImprovement"
       @save="saveImprovement"
     />
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -174,7 +180,9 @@
     type ImprovementItem
   } from '@/api/biddingReview'
   import { getBiddingList, type Bidding } from '@/api/bidding'
+  import type { BidDocAttachment } from '@/api/bidDocument'
   import ImprovementSubDialog from './ImprovementSubDialog.vue'
+  import BidDocAttachmentField from './BidDocAttachmentField.vue'
 
   defineOptions({ name: 'ReviewForm' })
 
@@ -211,6 +219,7 @@
     advantage: '',
     weakness: '',
     experience: '',
+    attachments: [] as BidDocAttachment[],
     improvements: [] as ImprovementItem[]
   })
   const form = reactive(initialForm())
@@ -293,6 +302,7 @@
             advantage: props.editData.advantage,
             weakness: props.editData.weakness,
             experience: props.editData.experience,
+            attachments: props.editData.attachments || [],
             improvements: props.editData.improvements.map((i) => ({
               ...i,
               status: i.status || '未开始'
@@ -340,12 +350,10 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin: 4px 0 12px;
+    // 与上方复盘附件拉开间距，作为独立收口区块
+    margin: 16px 0 12px;
     font-size: 14px;
     font-weight: 600;
     color: var(--el-text-color-primary);
-  }
-  .exp-item {
-    margin-top: 16px;
   }
 </style>

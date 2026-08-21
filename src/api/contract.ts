@@ -30,6 +30,8 @@ export interface Contract {
   renewMode?: string
   /** 关联招投标项目 ID */
   biddingId?: number | null
+  /** 关联招投标项目名称：与 biddingId 成对存在，供详情/导出展示真实名，无关联为 null */
+  biddingName?: string | null
   /** 是否原件归档：是 | 否 */
   archiveOriginal?: string
   /** 交付业务类别：支撑型/自营型 | 紧密型 */
@@ -50,6 +52,12 @@ export interface Contract {
   clueGenerated?: boolean
   /** 已生成的跟进线索 ID（clueGenerated 为 true 时有值） */
   generatedClueId?: number | null
+  /** 作废原因（status=已作废 时有值，1-5，见 CONTRACT_VOID_REASON_OPTIONS） */
+  voidReason?: number | null
+  /** 作废原因说明（作废时选填补充） */
+  voidReasonDesc?: string
+  /** 作废前的合同状态（作废时留存，恢复时还原；未作废过为 null） */
+  preVoidStatus?: string | null
   createTime: string
   updateTime: string
 }
@@ -149,10 +157,35 @@ export function getContractList(params?: {
   draftMode?: string
   /** 签订状态筛选：已签订 | 未签订 */
   signStatus?: string
+  /** 负责人名称（模糊匹配） */
+  ownerName?: string
+  /** 创建时间范围起（YYYY-MM-DD，含当日） */
+  startTime?: string
+  /** 创建时间范围止（YYYY-MM-DD，含当日全天） */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {
   return request.get<PageData<Contract>>({ url: '/admin/crm/contract/list', params })
+}
+
+/**
+ * 作废合同（status → 已作废，留存作废前状态供恢复；须填作废原因）
+ * POST /admin/crm/contract/void/:id
+ * @param id 合同 ID
+ * @param data 作废原因（必填）与原因说明（选填）
+ */
+export function voidContract(id: number, data: { voidReason: number; voidReasonDesc?: string }) {
+  return request.post({ url: `/admin/crm/contract/void/${id}`, data })
+}
+
+/**
+ * 恢复作废合同（已作废 → 还原作废前状态，清空作废原因）
+ * POST /admin/crm/contract/restore/:id
+ * @param id 合同 ID
+ */
+export function restoreContract(id: number) {
+  return request.post({ url: `/admin/crm/contract/restore/${id}` })
 }
 
 /**
@@ -177,14 +210,6 @@ export function addContract(data: Partial<Contract>) {
  */
 export function updateContract(data: Partial<Contract> & { id: number }) {
   return request.put({ url: '/admin/crm/contract/update', data })
-}
-
-/**
- * 删除合同
- * DELETE /admin/crm/contract/delete/:id
- */
-export function deleteContract(id: number) {
-  return request.del({ url: `/admin/crm/contract/delete/${id}` })
 }
 
 /**

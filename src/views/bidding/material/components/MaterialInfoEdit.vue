@@ -1,15 +1,10 @@
-<!-- 编辑标书材料弹窗：配置驱动（页面字段编排生效）。
-     材料名称/说明走引擎渲染，所属分类走分类树插槽；文件相关字段不可改。仅编辑。 -->
+<!-- 标书材料基本信息编辑表单：配置驱动（页面字段编排生效）。
+     材料名称/说明走引擎渲染，所属分类走分类树插槽；文件相关字段不可改。仅编辑。
+     通过 ref 暴露 submit()，成功回传更新后的材料，对外契约与商机 InfoEdit 一致。 -->
 <template>
-  <ElDialog
-    :model-value="modelValue"
-    title="编辑材料信息"
-    width="560px"
-    @update:model-value="(v: boolean) => emit('update:modelValue', v)"
-  >
-    <!-- v-if 保证每次打开重新挂载，触发引擎按 material 回填 -->
+  <div class="material-info-edit">
+    <!-- v-if 保证每次进入编辑重新挂载，触发引擎按 material 回填 -->
     <DynamicFormRuntime
-      v-if="modelValue"
       ref="runtimeRef"
       menu="bidding"
       sub-page="bidding_material"
@@ -19,7 +14,7 @@
     >
       <!-- 所属分类：平铺分类组装成下拉树 -->
       <template #field:categoryId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="categoryTree"
           :props="{ label: 'name', children: 'children' }"
@@ -32,15 +27,11 @@
         />
       </template>
     </DynamicFormRuntime>
-    <template #footer>
-      <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
-      <ElButton type="primary" :loading="submitting" @click="handleSubmit">保存</ElButton>
-    </template>
-  </ElDialog>
+  </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, computed } from 'vue'
+  import { ref, computed, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import type { PlacementFieldItem } from '@/api/dictionary'
@@ -50,18 +41,16 @@
     type MaterialCategory
   } from '@/api/biddingMaterial'
 
-  defineOptions({ name: 'EditMaterialDialog' })
+  defineOptions({ name: 'MaterialInfoEdit' })
 
   const props = defineProps<{
-    modelValue: boolean
-    /** 待编辑材料（打开时回填进表单） */
+    /** 待编辑材料（进入编辑时回填进表单） */
     material: BiddingMaterial | null
     /** 平铺分类列表，用于组装分类下拉树 */
     categories: MaterialCategory[]
   }>()
 
   const emit = defineEmits<{
-    (e: 'update:modelValue', v: boolean): void
     /** 编辑成功，回传更新后的材料 */
     (e: 'success', material: BiddingMaterial): void
   }>()
@@ -91,27 +80,48 @@
     })
   }
 
-  /** 保存：校验 → 取模型 → 更新材料，成功回传更新后的数据并关闭 */
-  async function handleSubmit() {
+  /** 提交表单：由父级通过 ref 调用，成功返回 true 并回传更新后的材料 */
+  async function submit(): Promise<boolean> {
     const rt = runtimeRef.value
-    if (!rt || !props.material) return
+    if (!rt || !props.material) return false
     const ok = await rt.validate()
-    if (!ok) return
+    if (!ok) return false
     try {
       submitting.value = true
-      const model = rt.getModel() as { name: string; categoryId: number | null; description?: string }
+      const model = rt.getModel() as {
+        name: string
+        categoryId: number | null
+        description?: string
+      }
       const { data } = await updateMaterial(props.material.id, {
         name: (model.name || '').trim(),
         categoryId: model.categoryId ?? null,
         description: model.description || ''
       })
       ElMessage.success('材料信息已更新')
-      emit('update:modelValue', false)
       emit('success', data)
+      return true
     } catch (error: any) {
       if (error !== false && error?.message) ElMessage.error(error.message)
+      return false
     } finally {
       submitting.value = false
     }
   }
+
+  // material 变化时触发引擎重新加载配置（onLoaded 负责回填）
+  watch(
+    () => props.material,
+    () => runtimeRef.value?.reload(),
+    { immediate: true }
+  )
+
+  defineExpose({ submit, submitting })
 </script>
+
+<style lang="scss" scoped>
+  .material-info-edit {
+    display: flex;
+    flex-direction: column;
+  }
+</style>

@@ -13,6 +13,12 @@ export interface VisitFilterForm {
   applicant: string
   visitMethod: string
   dateRange: string[]
+  /** 申请人部门 */
+  applicantDept?: string
+  /** 客户等级 */
+  customerGrade?: 'A' | 'B' | 'C' | undefined
+  /** 关键人职级 */
+  jobLevel?: string
 }
 
 // 导出格式化器：按 dictCode 注入（关联对象取名、等级转文案），与详情页取值口径一致
@@ -66,7 +72,10 @@ export function useVisitExport(filterForm: VisitFilterForm) {
       const { data } = await getVisitList({
         customerName: filterForm.customerName || undefined,
         applicant: filterForm.applicant || undefined,
+        applicantDept: filterForm.applicantDept || undefined,
         visitMethod: filterForm.visitMethod || undefined,
+        customerGrade: filterForm.customerGrade,
+        jobLevel: filterForm.jobLevel || undefined,
         startDate: filterForm.dateRange?.[0],
         endDate: filterForm.dateRange?.[1],
         page: 1,

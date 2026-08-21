@@ -48,9 +48,7 @@
           <ElButton link type="primary" @click="handleBorrow(row as BiddingMaterial)"
             >借阅</ElButton
           >
-          <ElButton link type="primary" @click="openHistory((row as BiddingMaterial).id)"
-            >操作日志</ElButton
-          >
+          <AuditLogButton entity-type="biddingMaterial" :entity-id="(row as BiddingMaterial).id" />
           <ElButton link type="danger" @click="handleDelete(row as BiddingMaterial)"
             >删除</ElButton
           >
@@ -84,43 +82,40 @@
     <!-- 文件预览弹窗 -->
     <FilePreviewDialog v-model="previewVisible" :file-name="previewFile" />
 
-    <!-- 材料详情抽屉（标题栏右侧提供编辑入口） -->
+    <!-- 材料详情抽屉（含基本信息就地编辑） -->
     <AssetDetailDrawer
       v-model="detailVisible"
+      v-model:edit-mode="detailEditMode"
       title="材料详情"
       :field-location="{ menu: 'bidding', subPage: 'bidding_material', subModule: 'material_detail' }"
       :entity="(detailTarget as unknown as Record<string, unknown>) || undefined"
       :attachments="detailAttachments"
+      editable
+      :saving="detailEditRef?.submitting"
+      @save="handleDetailSave"
     >
-      <!-- 派生字段：所属分类兜底、文件大小拼接单位（与原 renderDetail 一致） -->
+      <!-- 派生字段：所属分类兜底；文件大小单位改由列头「文件大小(KB)」承载，值只显纯数字，与列表列同名同格式 -->
       <template #detail:categoryName="{ entity }">{{ entity.categoryName || '-' }}</template>
-      <template #detail:fileSize="{ entity }">{{ entity.fileSize }} KB</template>
-      <template #actions>
-        <ElButton type="primary" :icon="Edit" @click="handleEdit">编辑</ElButton>
+      <template #detail:fileSize="{ entity }">{{ entity.fileSize }}</template>
+      <!-- 编辑态：复用统一编辑表单 -->
+      <template #edit>
+        <MaterialInfoEdit
+          v-if="detailEditMode"
+          ref="detailEditRef"
+          :material="detailTarget"
+          :categories="categories"
+          @success="handleEditSuccess"
+        />
       </template>
     </AssetDetailDrawer>
 
-    <!-- 编辑材料弹窗 -->
-    <EditMaterialDialog
-      v-model="editVisible"
-      :material="detailTarget"
-      :categories="categories"
-      @success="handleEditSuccess"
-    />
-
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="biddingMaterial"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Document, Edit } from '@element-plus/icons-vue'
+  import { Search, Plus, Document } from '@element-plus/icons-vue'
   import {
     getMaterialList,
     getCategoryList,
@@ -138,11 +133,11 @@
   import AssetDetailDrawer, {
     type DetailAttachment
   } from '@/components/AssetDetailDrawer/index.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
-  import { downloadFile } from '@/utils/fileAsset'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { downloadFile, batchDownloadFiles } from '@/utils/fileAsset'
   import UploadDialog from './UploadDialog.vue'
   import BorrowApplyDialog from './BorrowApplyDialog.vue'
-  import EditMaterialDialog from './EditMaterialDialog.vue'
+  import MaterialInfoEdit from './MaterialInfoEdit.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'MaterialListPanel' })
@@ -152,17 +147,10 @@
     categoryId: number
   }>()
 
-  const FORMAT_EXT_MAP: Record<string, string> = {
-    PDF: 'pdf',
-    Word: 'docx',
-    Excel: 'xlsx',
-    图片: 'jpg'
-  }
-
-  /** 由材料名称与文件格式推导展示用文件名（mock 无独立文件名字段时兜底） */
-  function resolveFileName(row: BiddingMaterial): string {
-    const ext = FORMAT_EXT_MAP[row.fileFormat] || row.fileFormat.toLowerCase() || 'pdf'
-    return `${row.name}.${ext}`
+  /** 取材料附件文件名清单（兼容早期无附件的兜底：用材料名 + pdf） */
+  function resolveFileNames(row: BiddingMaterial): string[] {
+    const names = (row.attachments || []).map((a) => a.fileName).filter(Boolean)
+    return names.length ? names : [`${row.name}.pdf`]
   }
 
   const loading = ref(false)
@@ -271,11 +259,18 @@
   const previewVisible = ref(false)
   const previewFile = ref<string | undefined>(undefined)
   function handlePreview(row: BiddingMaterial) {
-    previewFile.value = resolveFileName(row)
+    // 多附件时预览首个文件，其余可在详情抽屉逐个预览
+    previewFile.value = resolveFileNames(row)[0]
     previewVisible.value = true
   }
-  function handleDownloadRow(row: BiddingMaterial) {
-    downloadFile(resolveFileName(row))
+  async function handleDownloadRow(row: BiddingMaterial) {
+    const files = resolveFileNames(row)
+    if (files.length === 1) {
+      downloadFile(files[0])
+      return
+    }
+    const count = await batchDownloadFiles(files)
+    ElMessage.success(`已开始下载 ${count} 个附件`)
   }
 
   // 查看详情
@@ -283,37 +278,41 @@
   const detailTarget = ref<BiddingMaterial | null>(null)
   const detailAttachments = ref<DetailAttachment[]>([])
 
-  /** 由材料数据渲染附件（详情字段改由配置驱动 DynamicDetail + entity 渲染） */
+  /** 由材料数据渲染附件清单（支持多附件；详情字段走配置驱动 DynamicDetail + entity 渲染） */
   function renderDetail(row: BiddingMaterial) {
-    detailAttachments.value = [{ label: '材料文件', fileName: resolveFileName(row) }]
+    const list = row.attachments || []
+    detailAttachments.value = list.length
+      ? list.map((a, i) => ({
+          label: list.length > 1 ? `附件${i + 1}` : '材料文件',
+          fileName: a.fileName
+        }))
+      : [{ label: '材料文件', fileName: resolveFileNames(row)[0] }]
   }
+
+  // 详情内就地编辑
+  const detailEditMode = ref(false)
+  const detailEditRef = ref<InstanceType<typeof MaterialInfoEdit>>()
 
   function handleDetail(row: BiddingMaterial) {
     detailTarget.value = row
+    detailEditMode.value = false
     renderDetail(row)
     detailVisible.value = true
   }
 
-  // 编辑材料
-  const editVisible = ref(false)
-  function handleEdit() {
-    if (detailTarget.value) editVisible.value = true
+  /** 详情就地编辑：触发子组件提交 */
+  function handleDetailSave() {
+    detailEditRef.value?.submit()
   }
 
-  /** 编辑成功：刷新当前详情展示与列表 */
+  /** 编辑成功：刷新当前详情展示、退出编辑态、刷新列表 */
   function handleEditSuccess(updated: BiddingMaterial) {
     detailTarget.value = updated
     renderDetail(updated)
+    detailEditMode.value = false
     fetchList()
   }
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(id: number) {
-    historyId.value = id
-    historyVisible.value = true
-  }
 
   /** 删除材料（软删除进回收站） */
   async function handleDelete(row: BiddingMaterial) {

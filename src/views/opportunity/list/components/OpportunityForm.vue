@@ -1,12 +1,12 @@
 <!-- 商机新增弹窗：包裹 OpportunityInfoEdit 表单，仅用于手动录入新商机 -->
 <template>
-  <ElDialog v-model="visible" title="新增商机" width="640px">
+  <ElDrawer v-model="visible" title="新增商机" size="960px">
     <OpportunityInfoEdit v-if="visible" ref="editRef" :edit-data="null" @success="handleSuccess" />
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="editRef?.submitting" @click="handleConfirm">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

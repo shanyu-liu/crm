@@ -68,11 +68,11 @@ export const CONTRACT_IMPORT_FIELDS: ImportFieldDef[] = [
   },
   {
     prop: 'signSubjectName',
-    label: '签订主体',
+    label: '我方合同主体',
     required: false,
     type: 'text',
     width: 24,
-    hint: '选填，填写系统中已启用的签订主体名称，系统按名称匹配关联'
+    hint: '选填，填写系统中已启用的我方合同主体名称，系统按名称匹配关联'
   },
   { prop: 'amount', label: '合同金额(万元)', required: true, type: 'number', width: 16 },
   { prop: 'grossProfit', label: '预估毛利(万元)', required: false, type: 'number', width: 16 },
@@ -141,7 +141,7 @@ export function enrichContractRow(payload: Record<string, unknown>, _raw: Parsed
   const subjectName = String(payload.signSubjectName ?? '').trim()
   if (subjectName) {
     const subjectId = subjectNameToId.get(subjectName)
-    if (!subjectId) errors.push(`签订主体「${subjectName}」不存在或未启用，请核对`)
+    if (!subjectId) errors.push(`我方合同主体「${subjectName}」不存在或未启用，请核对`)
     else payload.signSubjectId = subjectId
   } else {
     // 未填时清空冗余名称，避免空串入库

@@ -22,10 +22,11 @@ export const opportunityBiddingFields = [
   { id: 1045, dictCode: 'businessRegion', dictName: '业务区域', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1046, dictCode: 'industryLine', dictName: '所属行业线', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1047, dictCode: 'stage', dictName: '商机状态', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'select', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 1048, dictCode: 'source', dictName: '线索来源渠道', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'select', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1048, dictCode: 'source', dictName: '商机来源', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'select', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1049, dictCode: 'leadLevel', dictName: '线索等级', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'select', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1050, dictCode: 'businessTypes', dictName: '项目类型', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'multiSelect', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1051, dictCode: 'budget', dictName: '商机金额(万元)', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'number', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1052, dictCode: 'leadObtainDate', dictName: '线索获取日期', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1053, dictCode: 'biddingName', dictName: '立项名称', ...loc('bidding', 'bidding_assign', 'assign_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   // PART_ASSIGN2
 ]

@@ -155,11 +155,19 @@
   const previewModel = reactive<Record<string, unknown>>({})
   const isDesign = computed(() => props.mode === 'design')
 
-  /** 估算标签像素宽度：中文/全角约 15px，其余约 8px（14px 字号下的经验值） */
+  /** 标签宽度经验参数（14px 字号）：中文/全角单字宽、其余字符宽、星号冒号内边距余量、自适应上限 */
+  const LABEL_CJK_PX = 15
+  const LABEL_ASCII_PX = 8
+  const LABEL_PADDING = 26
+  const LABEL_MAX = 200
+  // 中日韩统一表意文字 + 全角字符，按 CJK 单字宽度计
+  const CJK_RE = /[一-鿿＀-￿]/
+
+  /** 估算标签像素宽度：中文/全角约 15px，其余约 8px */
   function measureLabel(text: string): number {
     let px = 0
     for (const ch of text) {
-      px += /[一-龥＀-￿]/.test(ch) ? 15 : 8
+      px += CJK_RE.test(ch) ? LABEL_CJK_PX : LABEL_ASCII_PX
     }
     return px
   }
@@ -168,21 +176,21 @@
    * 自适应标签宽度：取「页面传入值」与「最长标签内容宽度」的较大者。
    * 各页常按最短标签随手填死 label-width（如 90px），装不下长中文标签就折行错位；
    * 这里按真实字段标签自动撑开，clamp 上限防止极端标签把表单挤变形。
-   * top 布局标签在上方，宽度无意义，直接透传原值。
+   * top 布局标签在上方、auto 交给 Element Plus 自动对齐，两者宽度无意义，直接透传原值。
    */
   const resolvedLabelWidth = computed(() => {
-    if (props.labelPosition === 'top') return props.labelWidth
-    // 解析传入值为像素基线（auto/非法值按 0 起算）
+    if (props.labelPosition === 'top' || props.labelWidth === 'auto') return props.labelWidth
+    // 解析传入值为像素基线（非法值按 0 起算）
     const base = Number.parseInt(props.labelWidth || '', 10)
     const baseline = Number.isNaN(base) ? 0 : base
-    // 内容所需宽度：最长标签 + 必填星号与冒号及内边距余量（约 26px）
+    // 内容所需宽度：最长标签 + 必填星号与冒号及内边距余量
     const contentMax = props.fields.reduce((max, f) => {
       if (isContainer(f) || !f.dictName) return max
       return Math.max(max, measureLabel(f.dictName))
     }, 0)
-    const needed = contentMax > 0 ? contentMax + 26 : 0
-    // clamp 到 [baseline, 200]：既不小于页面意图，也不无限撑宽
-    return `${Math.min(Math.max(baseline, needed), 200)}px`
+    const needed = contentMax > 0 ? contentMax + LABEL_PADDING : 0
+    // clamp 到 [baseline, LABEL_MAX]：既不小于页面意图，也不无限撑宽
+    return `${Math.min(Math.max(baseline, needed), LABEL_MAX)}px`
   })
 
   // 当前生效的数据模型：runtime 用外部 model，design 用本地预览模型

@@ -40,7 +40,6 @@ export function useCustomerExport(filterForm: CustomerFilterForm) {
       const region = [row.province, row.city].filter(Boolean).join(' / ')
       return [region, row.address].filter(Boolean).join(' · ')
     },
-    businessSegmentId: (_v, row) => (row.businessSegmentName as string) ?? '',
     departmentId: (_v, row) => (row.departmentName as string) ?? '',
     ownerId: (_v, row) => (row.ownerName as string) ?? '',
     parentId: (_v, row) => (row.parentName as string) ?? ''

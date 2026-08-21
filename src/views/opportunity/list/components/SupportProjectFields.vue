@@ -2,7 +2,7 @@
 <template>
   <div class="support-fields">
     <ElFormItem label="人力资源服务类型" prop="supportFields.laborServiceTypes">
-      <ElSelect
+      <ElSelect fit-input-width filterable
         v-model="model.laborServiceTypes"
         multiple
         collapse-tags
@@ -19,7 +19,7 @@
       </ElSelect>
     </ElFormItem>
     <ElFormItem label="服务岗位类型" prop="supportFields.servicePostTypes">
-      <ElSelect
+      <ElSelect fit-input-width filterable
         v-model="model.servicePostTypes"
         multiple
         collapse-tags

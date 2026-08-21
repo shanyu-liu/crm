@@ -10,7 +10,7 @@
   >
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="110px">
       <ElFormItem label="上级字典项" prop="parentItemId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.parentItemId"
           placeholder="请选择上级字典项"
           filterable
@@ -20,7 +20,7 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem label="下级字典项" prop="childItemIds">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.childItemIds"
           multiple
           filterable

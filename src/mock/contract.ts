@@ -16,6 +16,8 @@ import { getEnabledConversionMock } from './entityConversion'
 import { addSystemClueMock } from './clue'
 import { getCustomerDetailMock } from './customer'
 import { getExpiryClueRuleMock } from './contractExpiryClue'
+import { getBiddingNameByIdMock } from './bidding'
+import { resolveRemindersMock } from './reminder'
 
 // 注册合同实体的审计字段中文名与状态枚举（供操作日志字段级差异展示）
 registerEntityFields(
@@ -24,7 +26,7 @@ registerEntityFields(
     name: '合同名称',
     code: '合同编号',
     customerName: '客户名称',
-    signSubjectName: '签订主体',
+    signSubjectName: '我方合同主体',
     contractType: '合同类型',
     contractRelation: '合同关系',
     amount: '合同金额(万元)',
@@ -1485,7 +1487,94 @@ mockContracts.push(
   }
 )
 
-let nextContractId = 50
+// 专用作废合同种子：承载「审批中 / 草稿」两种作废前状态，避免占用既有演示样本
+// 实际置「已作废」在下方 VOID_CONTRACT_SEEDS 的 normalize 环节统一完成
+mockContracts.push(
+  {
+    id: 50,
+    code: 'CT2026050',
+    name: '中海油天津化工研究院实验数据管理平台采购合同',
+    customerId: 8,
+    customerName: '中海油天津化工研究院',
+    contractType: 1,
+    contractRelation: '主合同',
+    parentId: null,
+    amount: 268,
+    signDate: '',
+    effectiveDate: '',
+    expiryDate: '',
+    status: '审批中',
+    archiveStatus: '待归档',
+    ownerId: 2,
+    ownerName: '王建国',
+    paymentAccount: '',
+    subject: '实验数据采集与管理平台建设',
+    terms: '分三期支付，验收后付尾款 20%',
+    legalReview: false,
+    renewFlag: '新签',
+    grossProfit: 62,
+    renewMode: '一次性合同',
+    biddingId: null,
+    archiveOriginal: '否',
+    deliveryCategory: '紧密型',
+    deliveryInfo: {
+      businessType: '业务分包（紧密型）',
+      settleCycle: '分期结算',
+      mgmtFeeStandard: '回款金额（含税）',
+      mgmtFeeRate: '5'
+    },
+    draftMode: 'existing',
+    signStatus: '未签订',
+    expectedSignDate: '2026-09-15',
+    createTime: '2026-08-05 10:20:00',
+    updateTime: '2026-08-14 15:40:00'
+  },
+  {
+    id: 51,
+    code: 'CT2026051',
+    name: '大唐新能源甘肃分公司风机监控系统运维合同',
+    customerId: 12,
+    customerName: '大唐新能源甘肃分公司',
+    contractType: 2,
+    contractRelation: '主合同',
+    parentId: null,
+    amount: 84,
+    signDate: '',
+    effectiveDate: '',
+    expiryDate: '',
+    status: '草稿',
+    archiveStatus: '待归档',
+    ownerId: 3,
+    ownerName: '李慧敏',
+    paymentAccount: '',
+    subject: '风机集中监控系统年度运维',
+    terms: '按季度结算，响应时效 4 小时',
+    legalReview: false,
+    renewFlag: '新签',
+    grossProfit: 19,
+    renewMode: '一次性合同',
+    biddingId: null,
+    archiveOriginal: '否',
+    deliveryCategory: '支撑型/自营型',
+    deliveryInfo: {
+      businessType: '人力支撑',
+      residentService: '需要',
+      residentServiceDesc: '现场驻点1人',
+      settleCycle: '季结',
+      mgmtFeeStandard: '按开票金额6%收取',
+      socialInsurance: '是',
+      housingFund: '否',
+      disabilityFund: '否'
+    },
+    draftMode: 'existing',
+    signStatus: '未签订',
+    expectedSignDate: '2026-09-30',
+    createTime: '2026-08-08 14:10:00',
+    updateTime: '2026-08-15 09:30:00'
+  }
+)
+
+let nextContractId = 52
 
 // 收款计划（status：待收款/已收款/已逾期）
 export const mockPayments = [
@@ -1777,6 +1866,44 @@ export const mockInvoices = [
 ]
 let nextInvoiceId = 16
 
+// 关联招投标项目名称回填：与 biddingId 成对，从招投标 mock 反查真实名（数据同源，单点维护）
+// 详情/导出读 biddingName 展示真实项目名，未关联（biddingId=null）保持为 null
+mockContracts.forEach((c) => {
+  c.biddingName = getBiddingNameByIdMock(c.biddingId)
+})
+
+// 演示用作废合同种子：id → { 作废原因枚举, 原因说明 }
+// voidReason 枚举对齐 views/contract/list/constants.ts：1录入错误 2重复合同 3客户取消 4条款变更重签 5其他
+// 选型约束：避开被 biddingFee / contractFlow 引用及带回款、发票子表的合同，
+// 且保证草稿/审批中/已生效/已到期/已终止五种作废前状态在默认列表中均有剩余样本
+const VOID_CONTRACT_SEEDS = {
+  8: { voidReason: 1, voidReasonDesc: '合同金额与签约主体录入错误，作废后重新起拟' },
+  18: { voidReason: 2, voidReasonDesc: '与合同 CT2026016 内容重复，保留前者' },
+  6: { voidReason: 3, voidReasonDesc: '客户内部预算取消，项目不再执行' },
+  11: { voidReason: 4, voidReasonDesc: '付款条款调整，双方协商换签新合同' },
+  26: { voidReason: 5, voidReasonDesc: '集团统一调整签约主体，原合同作废' },
+  14: { voidReason: 1, voidReasonDesc: '到期日期录入有误，作废后按实际周期重签' },
+  22: { voidReason: 3, voidReasonDesc: '客户终止合作并要求作废存档合同' },
+  // 50/51 为专用作废种子（审批中 / 草稿两种作废前状态），不占用既有演示样本
+  50: { voidReason: 4, voidReasonDesc: '审批过程中主体与结算方式调整，撤回作废后重新报审' },
+  51: { voidReason: 5, voidReasonDesc: '客户改由集团框架协议采购，本合同不再起拟' }
+}
+
+// 补齐作废相关字段：命中种子的置「已作废」并留存作废前状态，其余给出统一默认值
+mockContracts.forEach((c) => {
+  const seed = VOID_CONTRACT_SEEDS[c.id]
+  if (seed && c.status !== '已作废') {
+    c.preVoidStatus = c.status
+    c.status = '已作废'
+    c.voidReason = seed.voidReason
+    c.voidReasonDesc = seed.voidReasonDesc
+  } else {
+    c.preVoidStatus = c.preVoidStatus ?? null
+    c.voidReason = c.voidReason ?? null
+    c.voidReasonDesc = c.voidReasonDesc ?? ''
+  }
+})
+
 function paginate(list, page = 1, pageSize = 20) {
   const start = (page - 1) * pageSize
   return {
@@ -1799,10 +1926,15 @@ export function getContractListMock(params = {}) {
     archiveStatus,
     draftMode,
     signStatus,
+    ownerName,
+    startTime,
+    endTime,
     page = 1,
     pageSize = 20
   } = params || {}
   let list = [...mockContracts]
+  // 默认排除已作废合同（由列表页「已作废」Tab 单独承载）；显式传 status=已作废 时才展示
+  if (status !== '已作废') list = list.filter((c) => c.status !== '已作废')
   if (code) list = list.filter((c) => c.code.includes(code))
   if (name) list = list.filter((c) => c.name.includes(name))
   if (customerName) list = list.filter((c) => c.customerName.includes(customerName))
@@ -1811,6 +1943,10 @@ export function getContractListMock(params = {}) {
   if (archiveStatus) list = list.filter((c) => c.archiveStatus === archiveStatus)
   if (draftMode) list = list.filter((c) => c.draftMode === draftMode)
   if (signStatus) list = list.filter((c) => c.signStatus === signStatus)
+  if (ownerName) list = list.filter((c) => c.ownerName.includes(ownerName))
+  // 创建时间范围过滤：含起止当日（止日补全天 23:59:59）
+  if (startTime) list = list.filter((c) => c.createTime >= startTime)
+  if (endTime) list = list.filter((c) => c.createTime <= endTime + ' 23:59:59')
   return paginate(list, page, pageSize)
 }
 
@@ -1853,6 +1989,7 @@ export function addContractMock(data) {
     grossProfit: data.grossProfit ?? 0,
     renewMode: data.renewMode || '无',
     biddingId: data.biddingId ?? null,
+    biddingName: getBiddingNameByIdMock(data.biddingId ?? null),
     archiveOriginal: data.archiveOriginal || '否',
     deliveryCategory: data.deliveryCategory || '',
     deliveryInfo: data.deliveryInfo || {},
@@ -1885,23 +2022,58 @@ export function updateContractMock(id, data) {
     ...data,
     updateTime: new Date().toLocaleString('zh-CN')
   }
+  // biddingId 变更时同步回填 biddingName，保持成对一致（编辑表单只提交 id）
+  if ('biddingId' in data) {
+    mockContracts[index].biddingName = getBiddingNameByIdMock(mockContracts[index].biddingId)
+  }
   // 记录编辑操作日志（自动计算字段差异，无变化则不记录）
   recordUpdate('contract', id, mockContracts[index].name, before, data)
   return true
 }
 
-export function deleteContractMock(id) {
-  const index = mockContracts.findIndex((c) => c.id === id)
-  if (index === -1) throw new Error('合同不存在')
-  const removed = mockContracts[index]
-  mockContracts.splice(index, 1)
-  // 记录删除操作日志
+/**
+ * 作废合同（status → 已作废，留存作废前状态供恢复；须填作废原因）
+ * @param {number} id 合同 ID
+ * @param {{voidReason:number, voidReasonDesc?:string}} data 作废原因
+ */
+export function voidContractMock(id, data = {}) {
+  const contract = mockContracts.find((c) => c.id === id)
+  if (!contract) throw new Error('合同不存在')
+  if (contract.status === '已作废') throw new Error('该合同已是作废状态')
+  if (data.voidReason == null) throw new Error('请选择作废原因')
+  const from = contract.status
+  contract.preVoidStatus = from
+  contract.status = '已作废'
+  contract.voidReason = data.voidReason
+  contract.voidReasonDesc = data.voidReasonDesc || ''
+  contract.updateTime = new Date().toLocaleString('zh-CN')
   recordAudit({
     entityType: 'contract',
     entityId: id,
-    entityName: removed.name,
-    action: 'delete',
-    summary: `删除合同「${removed.name}」`
+    entityName: contract.name,
+    action: 'status',
+    summary: `合同由「${from}」作废`
+  })
+  return true
+}
+
+/** 恢复作废合同（已作废 → 还原作废前状态，无留存则回草稿，清空作废原因） */
+export function restoreContractMock(id) {
+  const contract = mockContracts.find((c) => c.id === id)
+  if (!contract) throw new Error('合同不存在')
+  if (contract.status !== '已作废') throw new Error('该合同非作废状态，无需恢复')
+  const target = contract.preVoidStatus || '草稿'
+  contract.status = target
+  contract.preVoidStatus = null
+  contract.voidReason = null
+  contract.voidReasonDesc = ''
+  contract.updateTime = new Date().toLocaleString('zh-CN')
+  recordAudit({
+    entityType: 'contract',
+    entityId: id,
+    entityName: contract.name,
+    action: 'status',
+    summary: `恢复作废合同，状态还原为「${target}」`
   })
   return true
 }
@@ -1929,6 +2101,8 @@ export function registerContractSignMock(id, data = {}) {
     action: 'action',
     summary: `登记正式合同签订：签订日期 ${signDate}`
   })
+  // 正式合同已补齐：关闭该合同「补齐合同」到期提醒，避免僵尸待办
+  resolveRemindersMock((r) => r.sourceType === 'blankDraftContract' && r.sourceId === id)
   return true
 }
 
@@ -2098,7 +2272,9 @@ export function scanExpiryContractClueMock() {
   const rule = getExpiryClueRuleMock()
   if (!rule.enabled) return { generated: 0, scanned: 0 }
   const candidates = mockContracts.filter((c) => {
-    if (c.clueGenerated || c.status === '已终止' || !c.expiryDate) return false
+    // 已终止、已作废合同不再生成到期跟进线索（作废合同已无履约与续签价值）
+    if (c.clueGenerated || c.status === '已终止' || c.status === '已作废' || !c.expiryDate)
+      return false
     const days = daysUntil(c.expiryDate)
     // days 为 null（日期非法）跳过；进入提前窗口（含已到期，days<=advanceDays）才生成
     return days != null && days <= rule.advanceDays

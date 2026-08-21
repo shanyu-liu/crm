@@ -1,25 +1,34 @@
 <template>
   <div class="organization-position">
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="岗位名称">
-          <ElInput
-            v-model="filterForm.keyword"
-            placeholder="输入岗位名称"
+          <ElInput v-model="filterForm.keyword" placeholder="输入岗位名称" clearable />
+        </ElFormItem>
+        <ElFormItem label="岗位状态">
+          <ElSelect v-model="filterForm.status" placeholder="全部" clearable>
+            <ElOption label="启用" :value="1" />
+            <ElOption label="禁用" :value="0" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filterForm.dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
             clearable
-            class="filter-input"
           />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
 
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
         <ElButton type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
       <div class="table-container">
@@ -30,23 +39,23 @@
           sub-module="position_list"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           :action-width="210"
           height="100%"
           empty-text="暂无岗位数据"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 尾部操作列：编辑/操作日志/删除 -->
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleEdit(row as PositionItem)">编辑</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as PositionItem)"
-              >操作日志</ElButton
-            >
+            <AuditLogButton entity-type="position" :entity-id="(row as PositionItem).id" />
             <ElButton link type="danger" @click="handleDelete(row as PositionItem)">删除</ElButton>
           </template>
         </DynamicTable>
       </div>
     </ElCard>
 
-    <ElDialog v-model="dialogVisible" :title="dialogTitle" width="500px" @closed="resetForm">
+    <ElDrawer v-model="dialogVisible" :title="dialogTitle" size="960px" @closed="resetForm">
       <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px">
         <ElFormItem label="岗位名称" prop="name">
           <ElInput v-model="form.name" placeholder="请输入岗位名称" maxlength="50" />
@@ -68,28 +77,37 @@
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="position"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { ref, reactive, computed, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Document } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { getPositionList, addPosition, updatePosition, deletePosition } from '@/api/organization'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { usePositionExport } from './exportConfig'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'OrganizationPosition' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('organization-position')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   interface PositionItem {
     id: number
@@ -99,7 +117,11 @@
     createTime: string
   }
 
-  const filterForm = reactive({ keyword: '' })
+  const filterForm = reactive({
+    keyword: '',
+    status: '' as number | '',
+    dateRange: undefined as [string, string] | undefined
+  })
   const loading = ref(false)
   const tableData = ref<PositionItem[]>([])
 
@@ -123,6 +145,9 @@
     try {
       const { data } = await getPositionList({
         keyword: filterForm.keyword || undefined,
+        status: filterForm.status === '' ? undefined : Number(filterForm.status),
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         pageSize: 100
       })
       tableData.value = data?.list || []
@@ -137,6 +162,13 @@
   const { exporting, handleExport, loadExportColumns } = usePositionExport(filterForm)
 
   function handleSearch() {
+    loadList()
+  }
+
+  function handleReset() {
+    filterForm.keyword = ''
+    filterForm.status = ''
+    filterForm.dateRange = undefined
     loadList()
   }
 
@@ -194,13 +226,6 @@
     Object.assign(form, { id: undefined, name: '', description: '', orderNum: 0 })
   }
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: PositionItem) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   onMounted(() => {
     loadList()
@@ -223,10 +248,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

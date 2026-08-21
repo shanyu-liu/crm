@@ -1,9 +1,9 @@
 <!-- 开标质疑登记弹窗：对开标过程或结果提出质疑并跟踪回复 -->
 <template>
-  <ElDialog v-model="visible" title="登记开标质疑" width="600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="登记开标质疑" size="960px" @closed="handleClosed">
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
       <ElFormItem label="关联投标项目" prop="biddingId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="form.biddingId"
           placeholder="请选择项目"
           filterable
@@ -24,14 +24,7 @@
           placeholder="记录质疑的事项与理由（10-2000字）"
         />
       </ElFormItem>
-      <ElFormItem label="质疑提交时间" prop="submitTime">
-        <ElDatePicker
-          v-model="form.submitTime"
-          type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          style="width: 100%"
-        />
-      </ElFormItem>
+      <!-- 质疑提交时间由系统在提交时自动生成，不提供手动选择 -->
       <ElFormItem label="要求回复截止">
         <ElDatePicker
           v-model="form.replyDeadline"
@@ -43,12 +36,16 @@
       <ElFormItem label="审核人">
         <ElInput v-model="form.reviewer" maxlength="50" placeholder="处理该质疑的负责人" />
       </ElFormItem>
+      <!-- 质疑附件：非必填，支持多附件 -->
+      <ElFormItem label="质疑附件">
+        <BidDocAttachmentField v-model="form.attachments" />
+      </ElFormItem>
     </ElForm>
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
@@ -56,6 +53,8 @@
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { addChallenge } from '@/api/biddingReview'
   import { getBiddingList, type Bidding } from '@/api/bidding'
+  import type { BidDocAttachment } from '@/api/bidDocument'
+  import BidDocAttachmentField from './BidDocAttachmentField.vue'
 
   defineOptions({ name: 'ChallengeForm' })
 
@@ -78,7 +77,8 @@
     content: '',
     submitTime: '',
     replyDeadline: '',
-    reviewer: ''
+    reviewer: '',
+    attachments: [] as BidDocAttachment[]
   })
   const form = reactive(initialForm())
 
@@ -87,8 +87,7 @@
     content: [
       { required: true, message: '请填写质疑内容', trigger: 'blur' },
       { min: 10, message: '质疑内容至少 10 个字', trigger: 'blur' }
-    ],
-    submitTime: [{ required: true, message: '请选择质疑提交时间', trigger: 'change' }]
+    ]
   }
 
   async function loadBiddingOptions() {
@@ -130,8 +129,6 @@
       visible.value = val
       if (val) {
         loadBiddingOptions()
-        // 默认质疑提交时间为当天（零填充，匹配 ElDatePicker 的 YYYY-MM-DD HH:mm:ss 格式）
-        form.submitTime = formatNow()
         // 由项目详情发起：预填并锁定关联项目
         if (props.presetBidding) {
           form.biddingId = props.presetBidding.id
@@ -146,7 +143,8 @@
     try {
       await formRef.value?.validate()
       submitting.value = true
-      await addChallenge({ ...form })
+      // 质疑提交时间由系统在提交时自动生成，不由用户选择
+      await addChallenge({ ...form, submitTime: formatNow() })
       ElMessage.success('质疑已登记')
       visible.value = false
       emit('success')

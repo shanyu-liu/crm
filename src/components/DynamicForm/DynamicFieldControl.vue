@@ -33,11 +33,14 @@
   />
 
   <!-- 下拉单选 / 下拉多选 -->
+  <!-- filterable 默认开启支持键入搜索；fit-input-width 锁定面板宽度=触发框，
+       避免超长选项撑宽面板并在贴边时被 floating-ui 挤到左上方错位 -->
   <ElSelect
     v-else-if="kind === 'select'"
     v-model="inner as any"
     :multiple="fieldType === 'multiSelect'"
-    :filterable="searchable === 1"
+    :filterable="searchable !== 0"
+    fit-input-width
     :placeholder="ph"
     :disabled="disabled"
     clearable
@@ -76,7 +79,7 @@
   />
 
   <!-- 级联 / 地址（省市区）：树形级联，可选到任意层级 -->
-  <ElCascader
+  <ElCascader filterable
     v-else-if="kind === 'cascader'"
     v-model="inner as any"
     :options="treeData as any"
@@ -88,7 +91,7 @@
   />
 
   <!-- 成员 / 部门：树形下拉选择 -->
-  <ElTreeSelect
+  <ElTreeSelect filterable
     v-else-if="kind === 'tree'"
     v-model="inner as any"
     :data="treeData"

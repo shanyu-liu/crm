@@ -1,6 +1,6 @@
 <!-- 线索详情抽屉：展示基本信息、线索详情、跟进记录，支持添加跟进与转商机 -->
 <template>
-  <ElDrawer v-model="visible" title="线索详情" size="600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="线索详情" size="960px" @closed="handleClosed">
     <div v-loading="loading" class="clue-detail">
       <template v-if="clue">
         <DetailSection title="基本信息">
@@ -15,39 +15,74 @@
               >已转商机</ElTag
             >
           </template>
+          <!-- 只读态显示转商机/编辑，编辑态显示保存/取消（编辑与列表口径一致：已转商机或无效不可编辑） -->
           <template #actions>
-            <ElButton
-              v-if="!clue.converted"
-              link
-              type="primary"
-              :loading="converting"
-              @click="handleConvert"
-              >转商机</ElButton
-            >
+            <template v-if="!editMode">
+              <AuditLogButton entity-type="clue" :entity-id="props.clueId" />
+              <ElButton
+                v-if="canConvert"
+                link
+                type="primary"
+                :loading="converting"
+                @click="handleConvert(clue)"
+                >转商机</ElButton
+              >
+              <ElButton
+                v-if="!clue.converted && clue.validStatus !== 2"
+                link
+                type="primary"
+                @click="editMode = true"
+                >编辑</ElButton
+              >
+            </template>
+            <template v-else>
+              <ElButton link @click="editMode = false">取消</ElButton>
+              <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave"
+                >保存</ElButton
+              >
+            </template>
           </template>
+          <!-- 编辑态：复用统一编辑表单 -->
+          <ClueInfoEdit v-if="editMode" ref="editRef" :edit-data="clue" @success="handleSaved" />
           <!-- 只读态：配置驱动，字段与顺序由「线索列表/线索详情」编排决定（与录入态 clue_basic 独立） -->
           <DynamicDetail
+            v-else
             menu="clue"
             sub-page="clue_list"
             sub-module="clue_detail"
             :entity="clue || {}"
-            :column="1"
+            :column="2"
           >
             <!-- 派生/格式化字段(顺序由编排决定，插槽仅提供渲染) -->
-            <template #detail:customerId="{ entity }">{{ entity.customerName || '-' }}</template>
+            <!-- 客户单位：展示关联客户档案名，未关联显示占位符 -->
+            <template #detail:customerId="{ entity }">{{ entity.customerUnitName || '-' }}</template>
             <template #detail:regionPath="{ entity }">{{ formatClueRegion(entity.regionPath) }}</template>
             <!-- 线索详情：多行文本段落 -->
             <template #detail:detail="{ entity }">
               <p class="detail-text">{{ entity.detail || '-' }}</p>
             </template>
+            <!-- 审核状态：仅爬虫线索有值，展示状态标签；手工/合同/未中标线索无审核态显示 '-' -->
+            <template #detail:auditStatus="{ entity }">
+              <ElTag
+                v-if="entity.auditStatus && clueAuditStatusMap[entity.auditStatus]"
+                size="small"
+                disable-transitions
+                :type="clueAuditStatusMap[entity.auditStatus].tagType"
+                >{{ clueAuditStatusMap[entity.auditStatus].label }}</ElTag
+              >
+              <span v-else>-</span>
+            </template>
             <!-- 溯源条件字段(条件显示+跳转交互，非通用字段)：紧随线索来源之后展示 -->
             <template #detail:source="{ entity }">
-              <span>{{ entity.source || '-' }}</span>
+              <!-- 线索来源：按 sourceType 枚举展示（爬虫统一显示"爬虫线索"，不细分平台），与列表/导出口径一致 -->
+              <span>{{ sourceTypeMap[entity.sourceType] || '-' }}</span>
               <!-- 合同到期线索：关联合同，可点击跳合同列表并打开详情 -->
               <template v-if="entity.sourceType === 3">
                 <span class="source-ref-label">关联合同：</span>
                 <ElButton v-if="entity.sourceRefId" link type="primary" @click="handleViewSourceRef">{{
-                  entity.sourceRefName || `合同#${entity.sourceRefId}`
+                  entity.sourceRefName
+                    ? `${entity.sourceRefName}（#${entity.sourceRefId}）`
+                    : `合同#${entity.sourceRefId}`
                 }}</ElButton>
                 <span v-else>-</span>
               </template>
@@ -55,7 +90,9 @@
               <template v-else-if="entity.sourceType === 4">
                 <span class="source-ref-label">关联招投标项目：</span>
                 <ElButton v-if="entity.sourceRefId" link type="primary" @click="handleViewSourceRef">{{
-                  entity.sourceRefName || `项目#${entity.sourceRefId}`
+                  entity.sourceRefName
+                    ? `${entity.sourceRefName}（#${entity.sourceRefId}）`
+                    : `项目#${entity.sourceRefId}`
                 }}</ElButton>
                 <span v-else>-</span>
               </template>
@@ -64,6 +101,7 @@
         </DetailSection>
         <DetailSection title="跟进记录">
           <template #actions>
+            <AuditLogButton entity-type="clueFollow" :entity-id="props.clueId" />
             <ElButton link type="primary" :icon="Plus" @click="followVisible = true"
               >添加跟进记录</ElButton
             >
@@ -92,33 +130,69 @@
     </div>
     <!-- 添加跟进记录弹窗 -->
     <ClueFollowForm v-model:open="followVisible" :clue-id="props.clueId" @success="fetchFollows" />
+    <!-- 转商机补选客户单位抽屉（线索未关联客户单位时弹出） -->
+    <ConvertToOppDialog
+      v-model:open="dialogVisible"
+      :clue="targetClue"
+      :loading="confirming"
+      @confirm="confirmConvert"
+    />
   </ElDrawer>
 </template>
 
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import { Plus } from '@element-plus/icons-vue'
   import {
     getClueDetail,
     getClueFollowList,
-    convertClueToOpportunity,
     formatClueRegion,
     clueAssignStatusMap,
+    clueAuditStatusMap,
+    sourceTypeMap,
     type Clue,
     type ClueFollowRecord
   } from '@/api/clue'
   import ClueFollowForm from './ClueFollowForm.vue'
+  import ClueInfoEdit from './ClueInfoEdit.vue'
+  import ConvertToOppDialog from './ConvertToOppDialog.vue'
+  import { useClueConvert } from './useClueConvert'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'ClueDetailDrawer' })
 
   const visible = defineModel<boolean>('open', { default: false })
   const props = defineProps<{ clueId: number | null }>()
-  // 线索转化成功后通知父级刷新列表
+  // 线索转化/编辑成功后通知父级刷新列表
   const emit = defineEmits<{ converted: [] }>()
+
+  // 是否可转商机：未转化 + 审核态通过（爬虫线索审核中/无效不可转，auditStatus 1待审核/3无效时禁用；手工等无审核态线索 auditStatus 为 null 不受限）
+  const canConvert = computed(() => {
+    const c = clue.value
+    if (!c || c.converted) return false
+    if (c.auditStatus === 1 || c.auditStatus === 3) return false
+    return true
+  })
+
+  // 基本信息就地编辑态 + 编辑表单引用
+  const editMode = ref(false)
+  const editRef = ref<InstanceType<typeof ClueInfoEdit>>()
+
+  /** 点击保存：触发子表单提交 */
+  async function handleSave() {
+    await editRef.value?.submit()
+  }
+
+  /** 编辑保存成功：回到只读态、重新加载详情、通知父级刷新列表 */
+  function handleSaved() {
+    editMode.value = false
+    if (props.clueId != null) fetchDetail(props.clueId)
+    emit('converted')
+  }
 
   const router = useRouter()
 
@@ -133,7 +207,14 @@
   const clue = ref<Clue | null>(null)
   const followList = ref<ClueFollowRecord[]>([])
   const followVisible = ref(false)
-  const converting = ref(false)
+
+  // 转商机：已关联客户单位直接转，未关联则弹窗补选（逻辑统一在 composable）
+  // 成功后刷新详情并通知父级列表
+  const { dialogVisible, targetClue, converting, confirming, handleConvert, confirmConvert } =
+    useClueConvert(() => {
+      if (props.clueId != null) fetchDetail(props.clueId)
+      emit('converted')
+    })
 
   /** 拉取线索详情 */
   async function fetchDetail(id: number) {
@@ -159,34 +240,12 @@
     }
   }
 
-  /** 线索转商机（二次确认，成功后刷新详情并通知父级） */
-  async function handleConvert() {
-    if (!clue.value) return
-    try {
-      await ElMessageBox.confirm(
-        `确定将线索「${clue.value.customerName}」转为商机吗？转化后可在商机模块继续跟进。`,
-        '转商机',
-        { type: 'warning' }
-      )
-      converting.value = true
-      await convertClueToOpportunity(clue.value.id)
-      ElMessage.success('已转为商机')
-      if (props.clueId != null) await fetchDetail(props.clueId)
-      emit('converted')
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') {
-        ElMessage.error(error.message || '转商机失败')
-      }
-    } finally {
-      converting.value = false
-    }
-  }
-
   // 抽屉打开且有 ID 时加载详情与跟进记录
   watch(
     () => [visible.value, props.clueId] as const,
     ([open, id]) => {
       if (open && id != null) {
+        editMode.value = false
         fetchDetail(id)
         fetchFollows()
       }
@@ -198,6 +257,7 @@
   function handleClosed() {
     clue.value = null
     followList.value = []
+    editMode.value = false
   }
 </script>
 

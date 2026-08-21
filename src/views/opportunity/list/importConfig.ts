@@ -3,7 +3,7 @@
  * 说明：仅覆盖商机主表基础字段，不含支撑型/紧密型专属字段组与附件——
  *      这些嵌套字段需导入后在商机详情内补充，故导入模板不含。
  * 必填 10 项：商机名称、客户单位、联系人姓名、联系人电话、商机金额、项目类型、
- *            所属行业线、线索来源渠道、线索等级、线索获取日期
+ *            所属行业线、商机来源、线索等级、线索获取日期
  * 项目类型（多选）决定专属字段组，导入按所选类型自动初始化空的子字段结构。
  */
 import {
@@ -56,7 +56,7 @@ export const OPPORTUNITY_IMPORT_FIELDS: ImportFieldDef[] = [
   { prop: 'relatedTenderUrl', label: '关联招标公示', required: false, type: 'text', width: 30 },
   {
     prop: 'source',
-    label: '线索来源渠道',
+    label: '商机来源',
     required: true,
     type: 'enum',
     options: SOURCE_OPTIONS,

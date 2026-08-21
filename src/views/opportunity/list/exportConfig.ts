@@ -7,6 +7,7 @@
 import { ref } from 'vue'
 import {
   getOpportunityList,
+  getVoidOpportunityList,
   getFollowList,
   getBiddingAssignHistory,
   sourceMap,
@@ -51,7 +52,7 @@ export const opportunityExportFormatters: ExportFormatterMap = {
   deptId: (_v, row) => (row.deptName as string) ?? ''
 }
 
-export function useOpportunityExport(filterForm: OpportunityFilterForm) {
+export function useOpportunityExport(filterForm: OpportunityFilterForm, isVoid?: () => boolean) {
   const exportFormatters = opportunityExportFormatters
   // 固定前置列：系统字段(不参与编排)
   const exportLeadColumns: ExportColumn[] = [{ prop: 'id', label: '商机ID' }]
@@ -100,7 +101,7 @@ export function useOpportunityExport(filterForm: OpportunityFilterForm) {
 
   const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
     fetchAll: async () => {
-      const { data } = await getOpportunityList({
+      const query = {
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
         stage: filterForm.stage,
@@ -112,11 +113,14 @@ export function useOpportunityExport(filterForm: OpportunityFilterForm) {
         endTime: filterForm.dateRange?.[1],
         page: 1,
         pageSize: 99999
-      })
+      }
+      // 作废 Tab 导出走作废列表接口，与列表页所见一致
+      const { data } = isVoid && isVoid() ? await getVoidOpportunityList(query) : await getOpportunityList(query)
       return data?.list || []
     },
     columns: buildExportColumns,
-    fileName: '商机列表',
+    // 作废 Tab 文件名加「-已作废」后缀（函数形式惰性求值）
+    fileName: () => (isVoid && isVoid() ? '商机列表-已作废' : '商机列表'),
     mainSheetName: '商机',
     detailSheets: [
       {

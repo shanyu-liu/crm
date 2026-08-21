@@ -17,6 +17,12 @@ import type { ExportColumn } from '@/utils/exportExcel'
 export interface SeaPoolFilterForm {
   name: string
   source: number | undefined
+  /** 客户名称（模糊匹配） */
+  customerName?: string
+  /** 线索级别 */
+  leadLevel?: string | undefined
+  /** 创建时间区间 [起, 止] */
+  dateRange?: [string, string]
 }
 
 // 固定前置列：商机ID(不参与编排)
@@ -55,7 +61,11 @@ export function useSeaPoolExport(filterForm: SeaPoolFilterForm) {
     fetchAll: async () => {
       const { data } = await getSeaPoolList({
         name: filterForm.name || undefined,
+        customerName: filterForm.customerName || undefined,
         source: filterForm.source,
+        leadLevel: filterForm.leadLevel,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: 1,
         pageSize: 99999
       })

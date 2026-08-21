@@ -54,12 +54,12 @@ export const contractFields = [
   {
     id: 152,
     dictCode: 'signSubjectId',
-    dictName: '签订主体',
+    dictName: '我方合同主体',
     ...loc('contract', 'contract_detail', 'basic_info'),
     fieldType: 'select',
-    placeholder: '请选择我方签订主体',
+    placeholder: '请选择我方合同主体',
     status: 1,
-    remark: '我方签订主体（关联合同主体配置，走主体下拉插槽渲染）',
+    remark: '我方合同主体（关联合同主体配置，走主体下拉插槽渲染）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -90,7 +90,8 @@ export const contractFields = [
   {
     id: 141,
     dictCode: 'amount',
-    dictName: '合同金额',
+    // 带单位「(万元)」与合同列表列 columnLabel 同名（消除单位后缀异名）
+    dictName: '合同金额(万元)',
     ...loc('contract', 'contract_detail', 'basic_info'),
     fieldType: 'amount',
     placeholder: '万元',
@@ -103,7 +104,8 @@ export const contractFields = [
   {
     id: 142,
     dictCode: 'grossProfit',
-    dictName: '预估毛利',
+    // 带单位「(万元)」与合同列表列 columnLabel 同名（消除单位后缀异名）
+    dictName: '预估毛利(万元)',
     ...loc('contract', 'contract_detail', 'basic_info'),
     fieldType: 'amount',
     placeholder: '万元',

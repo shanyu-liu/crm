@@ -52,7 +52,7 @@
         <!-- 触发动作 + 目标字段 -->
         <div class="editor-row">
           <ElFormItem label="当满足条件时" class="editor-col">
-            <ElSelect v-model="draft.action" class="full">
+            <ElSelect fit-input-width filterable v-model="draft.action" class="full">
               <ElOption
                 v-for="a in LINKAGE_ACTION_OPTIONS"
                 :key="a.value"
@@ -62,7 +62,7 @@
             </ElSelect>
           </ElFormItem>
           <ElFormItem label="目标字段" class="editor-col">
-            <ElSelect v-model="draft.targetPlacementId" placeholder="选择字段" class="full">
+            <ElSelect fit-input-width filterable v-model="draft.targetPlacementId" placeholder="选择字段" class="full">
               <ElOption
                 v-for="f in fieldOptions"
                 :key="f.id"
@@ -84,10 +84,10 @@
         <!-- 条件列表 -->
         <div class="cond-list">
           <div v-for="(c, i) in draft.conditions" :key="i" class="cond-item">
-            <ElSelect v-model="c.sourcePlacementId" placeholder="源字段" class="cond-field">
+            <ElSelect fit-input-width filterable v-model="c.sourcePlacementId" placeholder="源字段" class="cond-field">
               <ElOption v-for="f in fieldOptions" :key="f.id" :label="f.dictName" :value="f.id" />
             </ElSelect>
-            <ElSelect v-model="c.operator" class="cond-op">
+            <ElSelect fit-input-width filterable v-model="c.operator" class="cond-op">
               <ElOption
                 v-for="op in LINKAGE_OPERATOR_OPTIONS"
                 :key="op.value"
@@ -112,12 +112,6 @@
         <ElButton type="primary" @click="saveRule">保存</ElButton>
       </template>
     </ElDialog>
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="dictLinkageRule"
-      :entity-id="historyId"
-    />
   </ElDrawer>
 </template>
 
@@ -137,7 +131,7 @@
     type LinkageCondition,
     type PlacementFieldItem
   } from '@/api/dictionary'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { useAuditHistory } from '@/composables/useAuditHistory'
 
   const props = defineProps<{
     visible: boolean
@@ -154,12 +148,11 @@
   const loading = ref(false)
   const rules = ref<FieldLinkageRule[]>([])
 
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
+  // 入口是图标而非按钮，故直接调 composable 唤起全局操作日志抽屉
+  const { openHistory: openAuditHistory } = useAuditHistory()
   function openHistory(rule: FieldLinkageRule) {
-    historyId.value = rule.id ?? null
-    historyVisible.value = true
+    if (rule.id == null) return
+    openAuditHistory('dictLinkageRule', rule.id)
   }
 
   // 可选字段：排除布局容器节点（容器无业务值，不能作为源/目标）

@@ -14,7 +14,7 @@
     >
       <!-- 归属主体：选项来自主体列表，选中时联动带出主体名称 -->
       <template #field:subjectId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width filterable
           :model-value="value as number | undefined"
           placeholder="请选择归属主体"
           style="width: 100%"
@@ -22,6 +22,18 @@
         >
           <ElOption v-for="s in subjectOptions" :key="s.id" :label="s.name" :value="s.id" />
         </ElSelect>
+      </template>
+      <!-- 证照类型：一二级级联，checkStrictly 允许只选一级大类；存「一级/二级」字符串 -->
+      <template #field:licenseType="{ value, set, context }">
+        <ElCascader filterable
+          :model-value="strToPath(value as string)"
+          :options="(context?.treeMap?.licenseType as any[]) || []"
+          :props="{ checkStrictly: true, expandTrigger: 'hover' }"
+          placeholder="请选择证照类型"
+          clearable
+          style="width: 100%"
+          @update:model-value="(v: any) => set(pathToStr(v))"
+        />
       </template>
       <!-- 证照扫描件：PDF/图片，必填 -->
       <template #field:licenseFile="{ value, set }">
@@ -58,16 +70,21 @@
   // 归属主体名称（随主体选择联动，提交时并入 payload）
   const subjectName = ref('')
 
-  // 证照类型（对应数据字典 license_type，原型阶段用固定枚举）
-  const LICENSE_TYPES = ['营业执照', '企业资质证书', '分支机构证照', '安全生产许可证', '其他']
   // 证照状态：默认按有效期自动判定，仅支持人工标注「已注销」
   const LICENSE_STATUSES = ['已注销']
 
-  // 编码枚举选项注入引擎：证照类型/证照状态均为「值=标签」的字符串枚举
+  // 证照类型改为字典驱动的一二级级联（走 #field:licenseType 插槽 + 引擎注入的 treeMap），此处仅注入状态枚举
   const extraOptions = computed<Record<string, FieldOption[]>>(() => ({
-    licenseType: LICENSE_TYPES,
     licenseStatus: LICENSE_STATUSES
   }))
+
+  /** 级联值互转：存储用「一级/二级」字符串，控件用路径数组，空值安全 */
+  function strToPath(v: string): string[] {
+    return v ? v.split('/') : []
+  }
+  function pathToStr(v: string[] | null): string {
+    return Array.isArray(v) ? v.join('/') : ''
+  }
 
   /** 选择归属主体时：写回引擎模型并联动带出主体名称 */
   function onSubjectChange(id: number | undefined, set: (v: unknown) => void) {

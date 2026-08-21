@@ -248,10 +248,18 @@
 
 <style scoped lang="scss">
   .art-top-header {
+    // 顶栏配色变量（浅色模式）：白底 + 深色字 + 主色激活。
+    // .dark 模式在下方块内保留原深底白字规则，不受这些变量影响。
+    --header-fg: var(--art-text-gray-700); // 常规文字/图标
+    --header-fg-active: var(--main-color); // hover/激活文字
+    --header-logo-color: var(--art-text-gray-900); // logo 文字
+    --header-hover-bg: rgba(var(--art-gray-200-rgb), 0.7); // hover 背景
+    --header-active-bg: var(--el-color-primary-light-9); // 激活背景
+
     width: 100%;
     height: 60px;
-    background-color: var(--el-color-primary);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    background-color: var(--art-main-bg-color);
+    border-bottom: 1px solid var(--art-border-color);
 
     .header-container {
       height: 100%;
@@ -288,7 +296,7 @@
         p {
           font-size: 18px;
           font-weight: 600;
-          color: #ffffff;
+          color: var(--header-logo-color);
           white-space: nowrap;
           margin: 0;
         }
@@ -300,11 +308,11 @@
         overflow: hidden;
         max-width: calc(100% - 200px); // 限制最大宽度，为右侧工具栏留出空间
 
-        // 通过 CSS 变量覆盖水平菜单的颜色
-        --el-menu-text-color: rgba(255, 255, 255, 0.85);
-        --el-menu-hover-text-color: #ffffff;
-        --el-menu-active-color: #ffffff;
-        --el-menu-hover-bg-color: rgba(255, 255, 255, 0.1);
+        // 通过 CSS 变量覆盖水平菜单的颜色（读顶栏配色变量，浅色/暗黑统一走一套规则）
+        --el-menu-text-color: var(--header-fg);
+        --el-menu-hover-text-color: var(--header-fg-active);
+        --el-menu-active-color: var(--header-fg-active);
+        --el-menu-hover-bg-color: var(--header-hover-bg);
 
         :deep(.el-menu) {
           background-color: transparent !important;
@@ -312,41 +320,41 @@
         }
 
         :deep(.el-menu-item) {
-          color: rgba(255, 255, 255, 0.85) !important;
+          color: var(--header-fg) !important;
           border-bottom: 2px solid transparent !important;
 
           &:hover {
-            color: #ffffff !important;
-            background-color: transparent !important;
+            color: var(--header-fg-active) !important;
+            background-color: var(--header-hover-bg) !important;
           }
 
           &.is-active {
-            color: #ffffff !important;
+            color: var(--header-fg-active) !important;
             border-bottom-color: transparent !important;
-            background-color: rgba(255, 255, 255, 0.15) !important;
+            background-color: var(--header-active-bg) !important;
           }
         }
 
         :deep(.el-sub-menu__title) {
-          color: rgba(255, 255, 255, 0.85) !important;
+          color: var(--header-fg) !important;
           border-bottom: 2px solid transparent !important;
           padding: 0 30px 0 10px !important;
           border: 0 !important;
 
           &:hover {
-            color: #ffffff !important;
-            background-color: transparent !important;
+            color: var(--header-fg-active) !important;
+            background-color: var(--header-hover-bg) !important;
           }
         }
 
         :deep(.el-sub-menu.is-active .el-sub-menu__title) {
-          color: #ffffff !important;
+          color: var(--header-fg-active) !important;
           border-bottom-color: transparent !important;
-          background-color: rgba(255, 255, 255, 0.15) !important;
+          background-color: var(--header-active-bg) !important;
         }
 
         :deep(.el-icon) {
-          color: rgba(255, 255, 255, 0.85) !important;
+          color: var(--header-fg) !important;
         }
       }
 
@@ -355,31 +363,23 @@
         margin-left: 20px;
         overflow: hidden;
 
-        // 通过 CSS 变量覆盖混合菜单的颜色
-        --main-color: #ffffff;
-        --main-bg-color: rgba(255, 255, 255, 0.15);
-        --art-text-gray-600: rgba(255, 255, 255, 0.85);
-        --art-text-gray-700: rgba(255, 255, 255, 0.85);
-        --art-text-gray-900: #ffffff;
-        --art-gray-200-rgb: 255, 255, 255;
-
         :deep(.mixed-top-menu) {
           .scroll-bar {
             .item {
-              color: rgba(255, 255, 255, 0.85) !important;
+              color: var(--header-fg) !important;
 
               i {
-                color: rgba(255, 255, 255, 0.85) !important;
+                color: var(--header-fg) !important;
               }
 
               &:hover {
-                color: #ffffff !important;
-                background-color: transparent !important;
+                color: var(--header-fg-active) !important;
+                background-color: var(--header-hover-bg) !important;
               }
 
               &.active {
-                color: #ffffff !important;
-                background-color: rgba(255, 255, 255, 0.15) !important;
+                color: var(--header-fg-active) !important;
+                background-color: var(--header-active-bg) !important;
 
                 &::after {
                   background-color: transparent !important;
@@ -389,11 +389,11 @@
           }
 
           .scroll-btn {
-            color: rgba(255, 255, 255, 0.85) !important;
+            color: var(--header-fg) !important;
 
             &:hover {
-              color: #ffffff !important;
-              background-color: rgba(255, 255, 255, 0.1) !important;
+              color: var(--header-fg-active) !important;
+              background-color: var(--header-hover-bg) !important;
             }
           }
         }
@@ -416,13 +416,13 @@
           min-width: 180px;
           height: 36px;
           padding: 0 12px;
-          background: rgba(255, 255, 255, 0.15);
+          background: var(--header-hover-bg);
           border-radius: 6px;
           cursor: pointer;
           transition: all 0.3s;
 
           &:hover {
-            background: rgba(255, 255, 255, 0.25);
+            background: rgba(var(--art-gray-300-rgb), 0.6);
           }
 
           .left {
@@ -431,12 +431,12 @@
             gap: 8px;
 
             i {
-              color: #ffffff;
+              color: var(--header-fg);
               font-size: 16px;
             }
 
             span {
-              color: #ffffff;
+              color: var(--header-fg);
               font-size: 14px;
             }
           }
@@ -454,9 +454,9 @@
               min-width: 20px;
               height: 20px;
               padding: 0 4px;
-              background: rgba(255, 255, 255, 0.2);
+              background: rgba(var(--art-gray-300-rgb), 0.5);
               border-radius: 4px;
-              color: #ffffff;
+              color: var(--header-fg);
               font-size: 12px;
               font-style: normal;
             }
@@ -480,11 +480,11 @@
           transition: all 0.3s;
 
           &:hover {
-            background: rgba(255, 255, 255, 0.15);
+            background: var(--header-hover-bg);
           }
 
           i {
-            color: #ffffff;
+            color: var(--header-fg);
             font-size: 18px;
           }
         }
@@ -499,11 +499,11 @@
           height: 36px;
           border-radius: 50%;
           object-fit: cover;
-          border: 2px solid rgba(255, 255, 255, 0.3);
+          border: 2px solid rgba(var(--art-gray-300-rgb), 0.6);
           transition: all 0.3s;
 
           &:hover {
-            border-color: rgba(255, 255, 255, 0.6);
+            border-color: var(--main-color);
           }
         }
       }
@@ -694,92 +694,6 @@
         }
       }
     }
-  }
-
-  // 框架二混合菜单白色样式（非 scoped，使用最高优先级强制覆盖）
-  .art-top-header .header-left .framework-two-mixed-menu {
-    // 覆盖 CSS 变量
-    --main-color: #ffffff;
-    --main-bg-color: rgba(255, 255, 255, 0.15);
-    --art-text-gray-600: rgba(255, 255, 255, 0.85);
-    --art-text-gray-700: rgba(255, 255, 255, 0.85);
-    --art-text-gray-900: #ffffff;
-    --art-gray-200-rgb: 255, 255, 255;
-  }
-
-  // 强制覆盖所有混合菜单元素的颜色
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item {
-    color: rgba(255, 255, 255, 0.85) !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item i {
-    color: rgba(255, 255, 255, 0.85) !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item span {
-    color: rgba(255, 255, 255, 0.85) !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item:hover {
-    color: #ffffff !important;
-    background-color: rgba(255, 255, 255, 0.1) !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item:hover i {
-    color: #ffffff !important;
-  }
-
-  .art-top-header
-    .header-left
-    .framework-two-mixed-menu
-    .mixed-top-menu
-    .scroll-bar
-    .item:hover
-    span {
-    color: #ffffff !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-bar .item.active {
-    color: #ffffff !important;
-    background-color: rgba(255, 255, 255, 0.15) !important;
-  }
-
-  .art-top-header
-    .header-left
-    .framework-two-mixed-menu
-    .mixed-top-menu
-    .scroll-bar
-    .item.active
-    i {
-    color: #ffffff !important;
-  }
-
-  .art-top-header
-    .header-left
-    .framework-two-mixed-menu
-    .mixed-top-menu
-    .scroll-bar
-    .item.active
-    span {
-    color: #ffffff !important;
-  }
-
-  .art-top-header
-    .header-left
-    .framework-two-mixed-menu
-    .mixed-top-menu
-    .scroll-bar
-    .item.active::after {
-    background-color: transparent !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-btn {
-    color: rgba(255, 255, 255, 0.85) !important;
-  }
-
-  .art-top-header .header-left .framework-two-mixed-menu .mixed-top-menu .scroll-btn:hover {
-    color: #ffffff !important;
-    background-color: rgba(255, 255, 255, 0.1) !important;
   }
 
   // 暗黑模式

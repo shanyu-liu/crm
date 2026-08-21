@@ -60,7 +60,7 @@
   // 招投标未中标线索生成规则（单例全局配置）
   const config = reactive<BiddingLossClueRule>({
     enabled: true,
-    endDays: 30,
+    endDays: 90,
     remark: ''
   })
   const configLoading = ref(false)
@@ -72,7 +72,7 @@
       const { data } = await getBiddingLossClueRule()
       if (data) {
         config.enabled = data.enabled ?? true
-        config.endDays = data.endDays ?? 30
+        config.endDays = data.endDays ?? 90
         config.remark = data.remark ?? ''
       }
     } catch (error: any) {

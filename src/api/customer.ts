@@ -30,9 +30,6 @@ export interface Customer {
   city: string
   /** 客户所在地-详细地址（自填） */
   address: string
-  /** 所属业务板块（关联部门） */
-  businessSegmentId: number | null
-  businessSegmentName: string
   /** 行业线 */
   industryLine: string
   parentId: number | null
@@ -171,14 +168,30 @@ export function getCustomerOptions() {
   })
 }
 
-/** 客户关联商机精简信息 */
+/** 客户关联商机精简信息（列展示：ID/名称/地区/来源/创建时间/状态，可跳转商机详情） */
 export interface RelatedOpportunity {
   id: number
   name: string
+  /** 业务地区（商机 businessRegion 单字段带出） */
+  region: string
+  /** 来源文案（mock 层按 sourceMap 预转，便于表格直接展示） */
+  source: string
+  /** 阶段即商机状态（1-8），列内经 stageTagMap 渲染带色标签 */
   stage: number
-  budget: number
-  ownerName: string
-  expectedCloseDate: string
+  createTime: string
+}
+
+/** 客户关联线索精简信息（列展示：ID/名称/地区/来源/创建时间/状态，可跳转线索详情） */
+export interface RelatedClue {
+  id: number
+  /** 线索名称：取关联客户名称（线索无独立名称字段） */
+  name: string
+  /** 地区文案（mock 层按 regionPath 拼接） */
+  region: string
+  /** 来源文案（mock 层按 sourceTypeMap 预转） */
+  source: string
+  /** 分配状态（1待分配 2已分配），列内经 clueAssignStatusMap 渲染带色标签 */
+  assignStatus: number
   createTime: string
 }
 
@@ -217,6 +230,7 @@ export interface SubCustomer {
 export interface CustomerRelations {
   customer: Customer
   opportunities: RelatedOpportunity[]
+  clues: RelatedClue[]
   contracts: RelatedContract[]
   visits: RelatedVisit[]
   subCustomers: SubCustomer[]
@@ -248,7 +262,7 @@ export const GRADE_OPTIONS = [
 ]
 
 /**
- * 获取部门树（供「所属业务板块」「所属部门」级联选择）
+ * 获取部门树（供「所属部门」级联选择）
  * GET /admin/sys/department/tree
  */
 export function getCustomerDeptTree() {

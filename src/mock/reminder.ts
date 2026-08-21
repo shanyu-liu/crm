@@ -13,7 +13,7 @@ const mockReminders = [
     type: '标书任务',
     content: '编写「技术方案」章节并提交评审',
     project: '国网江苏电力智能巡检系统采购',
-    deadline: '2026-07-10 18:00',
+    deadline: '2026-08-11 18:00',
     assigner: '项目经理',
     assignerId: 2,
     assigneeId: 1,
@@ -22,15 +22,15 @@ const mockReminders = [
     priority: 'high',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-06 09:00:00',
-    updateTime: '2026-07-06 09:00:00'
+    createTime: '2026-08-06 09:00:00',
+    updateTime: '2026-08-06 09:00:00'
   },
   {
     id: 2,
     type: '审批任务',
     content: '联合体投标协议用印申请待审批',
     project: '中石化华东智慧管网数字化项目',
-    deadline: '2026-07-08 18:00',
+    deadline: '2026-08-12 18:00',
     assigner: '商务总监',
     assignerId: 3,
     assigneeId: 1,
@@ -39,15 +39,15 @@ const mockReminders = [
     priority: 'high',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-05 14:00:00',
-    updateTime: '2026-07-05 14:00:00'
+    createTime: '2026-08-05 14:00:00',
+    updateTime: '2026-08-05 14:00:00'
   },
   {
     id: 3,
     type: '费用处理',
     content: '投标代理费 8 万元待缴纳',
     project: '中石化华东智慧管网数字化项目',
-    deadline: '2026-07-11 12:00',
+    deadline: '2026-08-14 12:00',
     assigner: '超级管理员',
     assignerId: 1,
     assigneeId: 4,
@@ -56,15 +56,15 @@ const mockReminders = [
     priority: 'medium',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-06 10:00:00',
-    updateTime: '2026-07-06 10:00:00'
+    createTime: '2026-08-06 10:00:00',
+    updateTime: '2026-08-06 10:00:00'
   },
   {
     id: 4,
     type: '到期预警',
     content: '履约保证金已逾期，需催办退还',
     project: '南京地铁5号线综合监控系统集成',
-    deadline: '2026-07-07 17:00',
+    deadline: '2026-08-08 17:00',
     assigner: '系统提醒',
     assignerId: null,
     assigneeId: 5,
@@ -73,15 +73,15 @@ const mockReminders = [
     priority: 'high',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-04 09:00:00',
-    updateTime: '2026-07-04 09:00:00'
+    createTime: '2026-08-04 09:00:00',
+    updateTime: '2026-08-04 09:00:00'
   },
   {
     id: 5,
     type: '商机跟进',
     content: '智慧校园云平台商机待首次拜访',
     project: '常州市中小学智慧校园云平台',
-    deadline: '2026-07-14 10:00',
+    deadline: '2026-08-14 10:00',
     assigner: '超级管理员',
     assignerId: 1,
     assigneeId: 6,
@@ -90,15 +90,15 @@ const mockReminders = [
     priority: 'normal',
     status: 1,
     path: '/opportunity/list',
-    createTime: '2026-07-06 11:00:00',
-    updateTime: '2026-07-06 11:00:00'
+    createTime: '2026-08-06 11:00:00',
+    updateTime: '2026-08-06 11:00:00'
   },
   {
     id: 6,
     type: '标书任务',
     content: '完善「商务响应」章节资质附件',
     project: '省人民医院智慧病房信息化建设',
-    deadline: '2026-07-15 18:00',
+    deadline: '2026-08-18 18:00',
     assigner: '项目经理',
     assignerId: 2,
     assigneeId: 1,
@@ -107,15 +107,15 @@ const mockReminders = [
     priority: 'medium',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-07 09:00:00',
-    updateTime: '2026-07-07 09:00:00'
+    createTime: '2026-08-07 09:00:00',
+    updateTime: '2026-08-07 09:00:00'
   },
   {
     id: 7,
     type: '二次分配',
     content: '「中石化华东智慧管网数字化项目」商机转化后待指定二次负责人',
     project: '中石化华东智慧管网数字化项目',
-    deadline: '2026-07-12 18:00',
+    deadline: '2026-08-22 18:00',
     assigner: '系统提醒',
     assignerId: null,
     assigneeId: 1,
@@ -124,15 +124,15 @@ const mockReminders = [
     priority: 'high',
     status: 1,
     path: '/bidding/assign-owner',
-    createTime: '2026-07-06 09:30:00',
-    updateTime: '2026-07-06 09:30:00'
+    createTime: '2026-08-06 09:30:00',
+    updateTime: '2026-08-06 09:30:00'
   },
   {
     id: 8,
     type: '投标文件审核',
     content: '「大唐淮南电厂智慧安全管控平台」投标文件待审核',
     project: '大唐淮南电厂智慧安全管控平台',
-    deadline: '2026-07-16 18:00',
+    deadline: '2026-08-25 18:00',
     assigner: '张伟',
     assignerId: 6,
     assigneeId: 5,
@@ -141,8 +141,8 @@ const mockReminders = [
     priority: 'medium',
     status: 1,
     path: '/bidding/list',
-    createTime: '2026-07-09 15:00:00',
-    updateTime: '2026-07-09 15:00:00'
+    createTime: '2026-08-09 15:00:00',
+    updateTime: '2026-08-09 15:00:00'
   }
 ]
 let nextReminderId = 100

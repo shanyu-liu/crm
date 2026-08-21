@@ -10,25 +10,29 @@ const mockSchedules = [
   {
     id: 1,
     title: '中石化项目投标启动会',
-    date: '2026-07-17',
+    date: '2026-08-17',
     startTime: '09:30',
     endTime: '11:00',
     type: 'meeting',
-    remark: '商务、技术、财务三方对齐投标分工'
+    remark: '商务、技术、财务三方对齐投标分工',
+    relatedName: '中石化华东智慧管网数字化项目',
+    path: '/bidding/list'
   },
   {
     id: 2,
     title: '拜访常州中小学智慧校园客户',
-    date: '2026-07-18',
+    date: '2026-08-18',
     startTime: '14:00',
     endTime: '16:00',
     type: 'visit',
-    remark: '首次拜访，了解预算与决策链'
+    remark: '首次拜访，了解预算与决策链',
+    relatedName: '常州市中小学智慧校园云平台',
+    path: '/opportunity/list'
   },
   {
     id: 3,
     title: '省医院项目资质附件复核',
-    date: '2026-07-20',
+    date: '2026-08-20',
     startTime: '10:00',
     endTime: '',
     type: 'other',
@@ -61,7 +65,9 @@ export function addScheduleMock(data = {}) {
     startTime: data.startTime || '',
     endTime: data.endTime || '',
     type: SCHEDULE_TYPES.includes(data.type) ? data.type : 'other',
-    remark: data.remark || ''
+    remark: data.remark || '',
+    relatedName: data.relatedName || '',
+    path: data.path || ''
   }
   mockSchedules.push(newEvent)
   return newEvent
@@ -77,7 +83,9 @@ export function updateScheduleMock(id, data = {}) {
     startTime: data.startTime ?? event.startTime,
     endTime: data.endTime ?? event.endTime,
     type: SCHEDULE_TYPES.includes(data.type) ? data.type : event.type,
-    remark: data.remark ?? event.remark
+    remark: data.remark ?? event.remark,
+    relatedName: data.relatedName ?? event.relatedName,
+    path: data.path ?? event.path
   })
   return event
 }

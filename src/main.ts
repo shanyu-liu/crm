@@ -25,11 +25,20 @@ document.addEventListener(
   { passive: false }
 )
 
-const app = createApp(App)
-initStore(app)
-initRouter(app)
-setupGlobDirectives(app)
-setupErrorHandle(app)
+try {
+  const app = createApp(App)
+  initStore(app)
+  initRouter(app)
+  setupGlobDirectives(app)
+  setupErrorHandle(app)
 
-app.use(language)
-app.mount('#app')
+  app.use(language)
+  app.mount('#app')
+
+  // 挂载成功，撤销 index.html 的启动兜底哨兵
+  window.__markAppMounted__?.()
+} catch (err) {
+  // 挂载阶段同步抛错时，交给 index.html 的兜底提示（避免纯白屏）
+  console.error('[BootError]', err)
+  window.__showBootError__?.(String((err as Error)?.message ?? err))
+}

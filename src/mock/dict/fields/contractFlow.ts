@@ -2,20 +2,11 @@
 import { loc } from '../placementCatalog'
 
 /**
- * 合同流程模块字段定义：待审批/归档记录两实体的 dictCode→dictName→fieldType 映射。
+ * 合同流程模块字段定义：归档记录等实体的 dictCode→dictName→fieldType 映射。
  * 供「字段编排页」画布展示字段名，及导出配置驱动按 dictCode 取列表头文案。
- * id 段：待审批 980-987，归档记录 990-1002。
+ * id 段：归档记录 990-1002（980-987 原合同审批待审批信息，页面移除后释放）。
  */
 export const contractFlowFields = [
-  // ===== 合同管理 / 合同审批 / 待审批信息 =====
-  { id: 980, dictCode: 'contractCode', dictName: '合同编号', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 981, dictCode: 'contractName', dictName: '合同名称', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 982, dictCode: 'customerName', dictName: '客户名称', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 983, dictCode: 'amount', dictName: '合同金额(万元)', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'number', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 984, dictCode: 'initiator', dictName: '发起人', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 985, dictCode: 'initiateTime', dictName: '发起时间', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 986, dictCode: 'currentNode', dictName: '当前审批节点', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 987, dictCode: 'status', dictName: '审批状态', ...loc('contract', 'contract_approval', 'approval_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   // ===== 合同管理 / 合同归档 / 归档记录信息 =====
   { id: 990, dictCode: 'contractCode', dictName: '合同编号', ...loc('contract', 'contract_archive', 'archive_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 991, dictCode: 'contractName', dictName: '合同名称', ...loc('contract', 'contract_archive', 'archive_basic'), fieldType: 'text', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
@@ -49,5 +40,17 @@ export const contractFlowFields = [
   { id: 1014, dictCode: 'expectedSignDate', dictName: '合同预计签订时间', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'date', placeholder: '请选择合同预计签订时间', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1015, dictCode: 'images', dictName: '图片', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'image', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
   { id: 1016, dictCode: 'attachments', dictName: '附件', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'file', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
-  { id: 1017, dictCode: 'approver', dictName: '审批人', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'select', placeholder: '请选择审批人', searchable: 1, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' }
+  { id: 1017, dictCode: 'approver', dictName: '审批人', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'select', placeholder: '请选择审批人', searchable: 1, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  // ===== 无合同报备发起申请补充字段（id 1018-1027）=====
+  // invoiceTaxRate/needAdvance 选项走页面 extraOptions 注入；partnerSignSubject（贵司签约主体=我方合同签约主体）走页面 #field 逃生舱接签约主体数据源
+  { id: 1018, dictCode: 'unsignedReason', dictName: '未签合同原因', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'textarea', placeholder: '请填写未签合同原因', validation: { maxLength: 500 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1019, dictCode: 'businessContent', dictName: '业务内容', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'textarea', placeholder: '请填写业务内容', validation: { maxLength: 500 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1020, dictCode: 'ourSignSubject', dictName: '我方签约主体', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'text', placeholder: '请输入我方签约主体', validation: { maxLength: 100 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1021, dictCode: 'partnerSignSubject', dictName: '贵司签约主体', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'select', placeholder: '请选择贵司签约主体', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1022, dictCode: 'invoiceContent', dictName: '开票内容', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'text', placeholder: '请输入开票内容', validation: { maxLength: 200 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1023, dictCode: 'invoiceTaxRate', dictName: '开票税率', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'select', placeholder: '请选择开票税率', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1024, dictCode: 'taxMgmtFeeStandard', dictName: '税金及管理费标准', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'text', placeholder: '请输入税金及管理费标准', validation: { maxLength: 200 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1025, dictCode: 'settleMode', dictName: '合作的结算模式', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'text', placeholder: '请输入合作的结算模式', validation: { maxLength: 200 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1026, dictCode: 'needAdvance', dictName: '是否垫资', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'select', placeholder: '请选择是否垫资', status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' },
+  { id: 1027, dictCode: 'advanceRemark', dictName: '垫资备注', ...loc('contract', 'contract_blank_draft_approval', 'apply_form'), fieldType: 'textarea', placeholder: '选填垫资备注', validation: { maxLength: 200 }, status: 1, createTime: '2024-01-05 09:00:00', updateTime: '2025-03-01 09:00:00' }
 ]

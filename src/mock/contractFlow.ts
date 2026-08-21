@@ -6,7 +6,7 @@
 
 import { recordAudit } from './auditLog'
 import { isBlankDraftApproved } from './blankDraftApproval'
-import { addReminderMock, resolveRemindersMock } from './reminder'
+import { addReminderMock } from './reminder'
 
 // 审批待办（当前节点：部门经理/法务/总经理）
 const mockApprovals = [
@@ -813,93 +813,8 @@ export function submitApprovalMock(contractId, data) {
   return newTask
 }
 
-// ==================== 审批 ====================
-
-/** 待审批列表 */
-export function getApprovalListMock(params = {}) {
-  const { contractName, customerName, page = 1, pageSize = 20 } = params || {}
-  let list = mockApprovals.filter((a) => a.status === '审批中')
-  if (contractName) list = list.filter((a) => a.contractName.includes(contractName))
-  if (customerName) list = list.filter((a) => a.customerName.includes(customerName))
-  return paginate(list, page, pageSize)
-}
-
-/** 审批操作：通过按节点流转，退回则驳回 */
-export function handleApprovalMock(id, data) {
-  const task = mockApprovals.find((a) => a.id === id)
-  if (!task) throw new Error('审批任务不存在')
-  // 前置守卫：仅「审批中」任务可处理，防止已通过/已驳回任务被重复处理（重复流转、重复记日志、重复关闭待办）
-  if (task.status !== '审批中') throw new Error('该审批任务已处理完成，不能重复操作')
-  const nodeOrder = ['部门经理', '法务', '总经理']
-  // 记录当前节点结果
-  const curHistory = mockHistories.find(
-    (h) => h.contractId === task.contractId && h.node === task.currentNode && h.result === '待审批'
-  )
-  if (curHistory) {
-    curHistory.result = data.result
-    curHistory.approver = task.currentNode
-    curHistory.comment = data.comment || ''
-    curHistory.approveTime = new Date().toLocaleString('zh-CN')
-  }
-  if (data.result === '退回') {
-    task.status = '已驳回'
-    // 记录审批退回操作日志
-    recordAudit({
-      entityType: 'contract',
-      entityId: task.contractId,
-      entityName: task.contractName,
-      action: 'action',
-      summary: `「${task.currentNode}」审批退回${data.comment ? `：${data.comment}` : ''}`
-    })
-    return { status: '已驳回' }
-  }
-  // 通过：流转到下一节点
-  const curIndex = nodeOrder.indexOf(task.currentNode)
-  const nextNode = nodeOrder[curIndex + 1]
-  if (!nextNode) {
-    task.status = '审批通过'
-    // 记录审批通过（终审）操作日志
-    recordAudit({
-      entityType: 'contract',
-      entityId: task.contractId,
-      entityName: task.contractName,
-      action: 'action',
-      summary: `「${task.currentNode}」审批通过，合同审批完成`
-    })
-    // 合同正式签订完成：关闭该合同「补齐合同」到期提醒（仅无合同报备合同有此待办，其余无匹配无副作用）
-    resolveRemindersMock(
-      (r) => r.sourceType === 'blankDraftContract' && r.sourceId === task.contractId
-    )
-    return { status: '审批通过' }
-  }
-  const prevNode = task.currentNode
-  task.currentNode = nextNode
-  // 记录审批通过并流转操作日志
-  recordAudit({
-    entityType: 'contract',
-    entityId: task.contractId,
-    entityName: task.contractName,
-    action: 'action',
-    summary: `「${prevNode}」审批通过，流转至「${nextNode}」`
-  })
-  const maxSeq = Math.max(
-    ...mockHistories.filter((h) => h.contractId === task.contractId).map((h) => h.seq),
-    0
-  )
-  mockHistories.push({
-    id: nextHistoryId++,
-    contractId: task.contractId,
-    seq: maxSeq + 1,
-    node: nextNode,
-    approver: '',
-    result: '待审批',
-    comment: '',
-    approveTime: null
-  })
-  return { status: '审批中', currentNode: nextNode }
-}
-
-/** 审批历史 */
+// ==================== 审批流转历史 ====================
+/** 审批流转历史（合同审批页已移除，仅供合同/归档导出随附子表读取） */
 export function getApprovalHistoryMock(contractId) {
   return mockHistories.filter((h) => h.contractId === contractId).sort((a, b) => a.seq - b.seq)
 }
@@ -908,11 +823,26 @@ export function getApprovalHistoryMock(contractId) {
 
 /** 归档记录列表 */
 export function getArchiveListMock(params = {}) {
-  const { contractCode, customerName, status, page = 1, pageSize = 20 } = params || {}
+  const {
+    contractCode,
+    contractName,
+    customerName,
+    archivist,
+    status,
+    startTime,
+    endTime,
+    page = 1,
+    pageSize = 20
+  } = params || {}
   let list = [...mockArchives]
   if (contractCode) list = list.filter((a) => a.contractCode.includes(contractCode))
+  if (contractName) list = list.filter((a) => a.contractName.includes(contractName))
   if (customerName) list = list.filter((a) => a.customerName.includes(customerName))
+  if (archivist) list = list.filter((a) => a.archivist.includes(archivist))
   if (status) list = list.filter((a) => a.status === status)
+  // 申请时间范围过滤：含起止当日（止日补全天 23:59:59）
+  if (startTime) list = list.filter((a) => a.applyTime >= startTime)
+  if (endTime) list = list.filter((a) => a.applyTime <= endTime + ' 23:59:59')
   return paginate(list, page, pageSize)
 }
 

@@ -1,7 +1,7 @@
 <!-- 用印申请弹窗：配置驱动（页面字段编排生效）。用印类型走 extraOptions，
      关联项目/用印份数/附件走插槽；仅新增，提交后进入审批流程（部门经理→总经理）。 -->
 <template>
-  <ElDialog v-model="visible" title="发起用印申请" width="600px">
+  <ElDrawer v-model="visible" title="发起用印申请" size="960px">
     <!-- v-if 保证每次打开重新挂载，触发引擎清空回填 -->
     <DynamicFormRuntime
       v-if="visible"
@@ -15,7 +15,7 @@
     >
       <!-- 关联项目：由项目详情发起时锁定，选中联动项目名称 -->
       <template #field:biddingId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as number | undefined"
           placeholder="请选择项目"
           filterable
@@ -45,7 +45,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

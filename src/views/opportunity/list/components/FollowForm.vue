@@ -1,9 +1,9 @@
 <!-- 添加跟进记录弹窗：填写跟进方式、内容、阶段、下次计划与时间 -->
 <template>
   <ElDialog v-model="visible" title="添加跟进记录" width="560px" class="annot-oppo-list-action-follow" @closed="handleClosed">
-    <ElForm ref="formRef" :model="form" :rules="formRules" label-width="100px">
+    <ElForm ref="formRef" :model="form" :rules="formRules" label-width="112px">
       <ElFormItem label="跟进方式" prop="followType">
-        <ElSelect v-model="form.followType" placeholder="请选择跟进方式" style="width: 100%">
+        <ElSelect fit-input-width filterable v-model="form.followType" placeholder="请选择跟进方式" style="width: 100%">
           <ElOption v-for="t in FOLLOW_TYPES" :key="t" :label="t" :value="t" />
         </ElSelect>
       </ElFormItem>
@@ -70,8 +70,7 @@
     content: [
       { required: true, message: '请输入跟进内容', trigger: 'blur' },
       { min: 10, max: 1000, message: '跟进内容长度为10-1000字', trigger: 'blur' }
-    ],
-    nextFollowTime: [{ required: true, message: '请选择下次跟进时间', trigger: 'change' }]
+    ]
   }
 
   watch(

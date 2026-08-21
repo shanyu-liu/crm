@@ -89,6 +89,12 @@ export function getUserList(params?: {
   keyword?: string
   status?: number
   departmentId?: number
+  /** 岗位 ID */
+  positionId?: number
+  /** 入职（创建）时间起（含），格式 yyyy-MM-dd */
+  startTime?: string
+  /** 入职（创建）时间止（含），格式 yyyy-MM-dd */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {
@@ -197,6 +203,10 @@ export function moveUser(userId: number, departmentId: number) {
 export function getPositionList(params?: {
   keyword?: string
   status?: number
+  /** 创建时间起（含），格式 yyyy-MM-dd */
+  startTime?: string
+  /** 创建时间止（含），格式 yyyy-MM-dd */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {

@@ -519,7 +519,7 @@ const mockMenus = [
 
 /** 获取角色列表（分页） */
 export function getRoleListMock(params = {}) {
-  const { keyword, status, page = 1, pageSize = 10 } = params || {}
+  const { keyword, status, startTime, endTime, page = 1, pageSize = 10 } = params || {}
   let filtered = [...mockRoles]
   if (keyword) {
     const kw = keyword.toLowerCase()
@@ -530,6 +530,14 @@ export function getRoleListMock(params = {}) {
   if (status !== undefined && status !== null && status !== '') {
     const statusValue = Number(status)
     filtered = filtered.filter((role) => role.status === statusValue)
+  }
+  // 创建时间范围过滤：含起止当日（止日补全天 23:59:59）
+  if (startTime) {
+    filtered = filtered.filter((role) => role.createTime >= startTime)
+  }
+  if (endTime) {
+    const end = endTime + ' 23:59:59'
+    filtered = filtered.filter((role) => role.createTime <= end)
   }
   const start = (page - 1) * pageSize
   const list = filtered.slice(start, start + Number(pageSize))

@@ -122,18 +122,6 @@ export const customerFields = [
     updateTime: '2025-03-01 09:00:00'
   },
   {
-    id: 111,
-    dictCode: 'businessSegmentId',
-    dictName: '所属业务板块',
-    ...loc('customer', 'customer_detail', 'basic_info'),
-    fieldType: 'department',
-    placeholder: '按组织架构选到部门',
-    status: 1,
-    remark: '按组织架构选择业务板块',
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
     id: 112,
     dictCode: 'departmentId',
     dictName: '所属部门',

@@ -1,9 +1,9 @@
 <!-- 合同主体新增/编辑弹窗：用于维护收入合同签订时可选的我方签订主体 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
     :title="isEditing ? '编辑合同主体' : '新增合同主体'"
-    width="560px"
+    size="960px"
     @update:model-value="handleClose"
     @closed="resetForm"
   >
@@ -40,7 +40,7 @@
       <ElButton @click="handleClose(false)">取消</ElButton>
       <ElButton type="primary" :loading="submitLoading" @click="handleSubmit">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
   import { ref, reactive, watch } from 'vue'

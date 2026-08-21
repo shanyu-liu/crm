@@ -9,7 +9,7 @@
     />
     <div class="blank-approval-select">
       <span class="ba-label">关联无合同报备审批</span>
-      <ElSelect
+      <ElSelect fit-input-width
         :model-value="modelValue"
         placeholder="请选择已通过的无合同报备审批"
         filterable

@@ -29,14 +29,18 @@
         color: var(--art-text-gray-600);
         text-align: center;
         cursor: pointer;
-        background: var(--art-main-bg-color);
+        // 非激活标签透明融入页面背景（原白药丸在灰底上过于抢眼、显得拥挤）
+        background: transparent;
         border: 1px solid transparent;
         border-radius: calc(var(--custom-radius) / 2.5 + 2px) !important;
-        transition: color 0.1s;
+        transition:
+          color 0.15s,
+          background-color 0.15s;
 
         &:hover {
           color: var(--main-color) !important;
-          transition: color 0.2s;
+          // hover 浅灰底给出可点击反馈
+          background: rgba(var(--art-gray-200-rgb), 0.7);
         }
 
         i {
@@ -53,8 +57,14 @@
         }
       }
 
+      // 激活标签：主色浅底 + 主色文字，选中态清晰区分（原仅变文字色，对比弱）
       .activ-tab {
         color: var(--main-color) !important;
+        background: var(--el-color-primary-light-9);
+
+        &:hover {
+          background: var(--el-color-primary-light-9);
+        }
       }
     }
   }

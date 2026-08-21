@@ -12,7 +12,7 @@
           style="width: 180px"
           @input="handleFilter"
         />
-        <ElSelect
+        <ElSelect fit-input-width filterable
           v-model="filterStatus"
           placeholder="状态"
           clearable
@@ -75,9 +75,7 @@
       </template>
       <template #actions="{ row }">
         <ElButton link type="primary" @click="handleEdit(row as KeyPerson)">变更</ElButton>
-        <ElButton link type="primary" @click="openHistory(row as KeyPersonListItem)"
-          >操作日志</ElButton
-        >
+        <AuditLogButton entity-type="customerKeyPerson" :entity-id="(row as KeyPersonListItem).id" />
         <ElButton link type="danger" @click="handleDelete(row as KeyPerson)">删除</ElButton>
       </template>
     </DynamicTable>
@@ -112,12 +110,6 @@
       :key-person-id="currentPersonId"
       :key-person-name="currentPersonName"
     />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="customerKeyPerson"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
@@ -145,7 +137,7 @@
   import { useExcelExport } from '@/composables/useExcelExport'
   import type { ExportColumn } from '@/utils/exportExcel'
   import DeliveryProjectDialog from './DeliveryProjectDialog.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
 
   defineOptions({ name: 'KeyPersonTab' })
@@ -165,13 +157,6 @@
   const currentPersonId = ref<number | null>(null)
   const currentPersonName = ref('')
 
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: KeyPersonListItem) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   // 导出列定义：与列表展示字段对齐，含创建时间/更新时间
   const exportColumns: ExportColumn[] = [
@@ -369,6 +354,12 @@
       margin-bottom: 12px;
 
       .toolbar-filters {
+        display: flex;
+        gap: 12px;
+      }
+
+      // 全局重置了 ElButton 默认 margin-left，这里显式补回按钮间距
+      .toolbar-actions {
         display: flex;
         gap: 12px;
       }

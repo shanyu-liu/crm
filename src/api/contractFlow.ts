@@ -1,20 +1,5 @@
 import request from '@/utils/http'
 
-/** 合同审批待办 */
-export interface ApprovalTask {
-  id: number
-  contractId: number
-  contractCode: string
-  contractName: string
-  customerName: string
-  amount: number
-  initiator: string
-  initiateTime: string
-  /** 当前审批节点：部门经理/法务/总经理 */
-  currentNode: string
-  status: string
-}
-
 /** 审批历史节点 */
 export interface ApprovalHistory {
   id: number
@@ -101,28 +86,8 @@ export function submitApproval(
   return request.post({ url: `/admin/crm/contract/submit-approval/${id}`, data })
 }
 
-// ==================== 合同审批 ====================
-
-/**
- * 获取待审批合同列表（分页）
- * GET /admin/crm/contract/approval/list
- */
-export function getApprovalList(params?: {
-  contractName?: string
-  customerName?: string
-  page?: number
-  pageSize?: number
-}) {
-  return request.get<PageData<ApprovalTask>>({ url: '/admin/crm/contract/approval/list', params })
-}
-
-/**
- * 审批操作（通过/退回）
- * POST /admin/crm/contract/approval/handle/:id
- */
-export function handleApproval(id: number, data: { result: '通过' | '退回'; comment?: string }) {
-  return request.post({ url: `/admin/crm/contract/approval/handle/${id}`, data })
-}
+// ==================== 合同审批流转历史 ====================
+// 合同审批页已移除（后续接入统一审批流引擎），此处仅保留历史读取供合同/归档导出随附子表使用
 
 /**
  * 获取合同审批历史
@@ -142,8 +107,16 @@ export function getApprovalHistory(contractId: number) {
  */
 export function getArchiveList(params?: {
   contractCode?: string
+  /** 合同名称（模糊匹配） */
+  contractName?: string
   customerName?: string
+  /** 归档人（模糊匹配） */
+  archivist?: string
   status?: string
+  /** 申请时间范围起（YYYY-MM-DD，含当日） */
+  startTime?: string
+  /** 申请时间范围止（YYYY-MM-DD，含当日全天） */
+  endTime?: string
   page?: number
   pageSize?: number
 }) {

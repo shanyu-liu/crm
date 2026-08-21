@@ -3,7 +3,7 @@
  * 客户管理 Mock 数据（客户档案）
  * 字段与页面消费保持一致（重构后新字段）：
  * - 客户：id/customerStatus/name/shortName/customerCode/taxNumber/category/customerType
- *   /province/city/address/businessSegmentId/businessSegmentName/industryLine
+ *   /province/city/address/industryLine
  *   /parentId/parentName/level/departmentId/departmentName/ownerId/ownerName
  *   /customerGrade/source/hrServiceDemand/budgetInfo/competitionInfo/cooperationInfo
  *   /attachments/remark/hasContract/createTime
@@ -18,8 +18,12 @@
 import { getOpportunitiesByCustomerMock } from './opportunity'
 import { getContractsByCustomerMock } from './contract'
 import { getVisitsByCustomerMock } from './visit'
+import { getCluesByCustomerMock } from './clue'
 import { recordAudit, recordUpdate } from './auditLog'
 import { getFirstLetters } from '@/utils/pinyin'
+// 关联商机/线索列展示需将来源编码、地区路径预转为文案
+import { sourceMap as opportunitySourceMap } from '@/api/opportunity'
+import { sourceTypeMap as clueSourceTypeMap, formatClueRegion } from '@/api/clue'
 
 // ==================== 客户数据（原始种子，旧字段书写） ====================
 // 旧种子：scale 规模、industry 行业、creditCode 信用代码、旧 4 值状态/4 值来源
@@ -912,8 +916,6 @@ function normalizeCustomer(c, index) {
     province,
     city,
     address: c.address || '',
-    businessSegmentId: null,
-    businessSegmentName: '',
     industryLine: INDUSTRY_TO_LINE[c.industry] || '中小聚类',
     parentId: c.parentId ?? null,
     parentName: c.parentName || '',
@@ -1025,8 +1027,6 @@ export function addCustomerMock(data) {
     province: data.province || '',
     city: data.city || '',
     address: data.address || '',
-    businessSegmentId: data.businessSegmentId ?? null,
-    businessSegmentName: data.businessSegmentName || '',
     industryLine: data.industryLine || '',
     parentId: data.parentId ?? null,
     parentName: parent ? parent.name : '',
@@ -1174,14 +1174,23 @@ export function getCustomerRelationsMock(id) {
   const customer = mockCustomers.find((c) => c.id === id)
   if (!customer) throw new Error('客户不存在')
 
+  // 关联商机：列展示 ID/名称/地区/来源/创建时间/状态（阶段），来源编码预转文案
   const opportunities = getOpportunitiesByCustomerMock(id).map((o) => ({
     id: o.id,
     name: o.name,
+    region: o.businessRegion || '',
+    source: opportunitySourceMap[o.source] || '',
     stage: o.stage,
-    budget: o.budget,
-    ownerName: o.ownerName,
-    expectedCloseDate: o.expectedCloseDate,
     createTime: o.createTime
+  }))
+  // 关联线索：列展示 ID/名称/地区/来源/创建时间/状态（分配状态），地区路径拼接、来源类型转文案
+  const clues = getCluesByCustomerMock(id).map((c) => ({
+    id: c.id,
+    name: c.customerName,
+    region: formatClueRegion(c.regionPath),
+    source: clueSourceTypeMap[c.sourceType] || '',
+    assignStatus: c.assignStatus,
+    createTime: c.createTime
   }))
   const contracts = getContractsByCustomerMock(id).map((c) => ({
     id: c.id,
@@ -1211,5 +1220,5 @@ export function getCustomerRelationsMock(id) {
       ownerName: c.ownerName
     }))
 
-  return { customer, opportunities, contracts, visits, subCustomers }
+  return { customer, opportunities, clues, contracts, visits, subCustomers }
 }

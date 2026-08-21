@@ -84,7 +84,19 @@ const now = () => new Date().toLocaleString('zh-CN')
 
 /** 获取合同主体列表（分页，支持数据项ID/名称/状态筛选） */
 export function getContractSubjectListMock(params = {}) {
-  const { id, subjectName, status, page = 1, pageSize = 10 } = params || {}
+  const {
+    id,
+    subjectName,
+    status,
+    registerPlace,
+    dataCode,
+    financeCode,
+    creatorName,
+    startTime,
+    endTime,
+    page = 1,
+    pageSize = 10
+  } = params || {}
   let filtered = [...mockContractSubjects]
   if (id !== undefined && id !== null && id !== '') {
     const idValue = typeof id === 'string' ? parseInt(id) : id
@@ -96,6 +108,25 @@ export function getContractSubjectListMock(params = {}) {
   if (status !== undefined && status !== null && status !== '') {
     const statusValue = typeof status === 'string' ? parseInt(status) : status
     filtered = filtered.filter((s) => s.status === statusValue)
+  }
+  if (registerPlace) {
+    filtered = filtered.filter((s) => (s.registerPlace || '').includes(registerPlace))
+  }
+  if (dataCode) {
+    filtered = filtered.filter((s) => (s.dataCode || '').includes(dataCode))
+  }
+  if (financeCode) {
+    filtered = filtered.filter((s) => (s.financeCode || '').includes(financeCode))
+  }
+  if (creatorName) {
+    filtered = filtered.filter((s) => (s.creatorName || '').includes(creatorName))
+  }
+  if (startTime) {
+    filtered = filtered.filter((s) => s.createTime >= startTime)
+  }
+  if (endTime) {
+    const end = endTime + ' 23:59:59'
+    filtered = filtered.filter((s) => s.createTime <= end)
   }
   const start = (page - 1) * pageSize
   const list = filtered.slice(start, start + Number(pageSize))

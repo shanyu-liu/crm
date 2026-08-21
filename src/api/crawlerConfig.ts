@@ -27,6 +27,16 @@ export interface CrawlerPlatform {
 export interface CrawlerPlatformListParams {
   name?: string
   status?: number
+  /** 登录账号（模糊匹配） */
+  account?: string
+  /** 抓取关键词（模糊匹配） */
+  keywords?: string
+  /** 抓取频率：daily 每天 / weekly 每周 */
+  frequency?: 'daily' | 'weekly'
+  /** 创建时间起（含），格式 yyyy-MM-dd */
+  startTime?: string
+  /** 创建时间止（含），格式 yyyy-MM-dd */
+  endTime?: string
   page?: number
   pageSize?: number
 }

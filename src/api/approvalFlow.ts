@@ -29,13 +29,17 @@ export interface ApprovalNode {
   time: string | null
 }
 
-/** 一条业务记录的审批流实例 */
+/** 一条业务记录的审批流实例（同一记录可挂多条，如 合同审批 / 变更审批 / 续期审批） */
 export interface ApprovalFlowInstance {
   id: number
   /** 实体类型（customer / opportunity / contract / bidding / visit 等） */
   entityType: string
   /** 业务记录 ID */
   entityId: number | string
+  /** 流程分类短名，用作子标签文字，如 合同审批 / 变更审批 / 续期审批 */
+  category: string
+  /** 审批单号，如 SP-2026-0720-001 */
+  serialNo: string
   /** 流程名称，如 合同审批流程 */
   flowName: string
   /** 审批流状态 */
@@ -57,14 +61,14 @@ export interface ApprovalFlowParams {
 }
 
 /**
- * 查询某条业务记录的审批流实例
- * GET /admin/sys/approval-flow/detail
+ * 查询某条业务记录的审批流实例列表（同一记录可能挂多条审批流）
+ * GET /admin/sys/approval-flow/list
  * @param params 实体类型 + 记录 ID
- * @returns 审批流实例；未发起审批时返回 null
+ * @returns 审批流实例数组；未发起任何审批时返回空数组
  */
-export function getApprovalFlow(params: ApprovalFlowParams) {
-  return request.get<ApprovalFlowInstance | null>({
-    url: '/admin/sys/approval-flow/detail',
+export function getApprovalFlows(params: ApprovalFlowParams) {
+  return request.get<ApprovalFlowInstance[]>({
+    url: '/admin/sys/approval-flow/list',
     params
   })
 }

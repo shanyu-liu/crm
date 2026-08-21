@@ -36,6 +36,18 @@ export interface ContractSubjectListParams {
   subjectName?: string
   /** 启用状态 */
   status?: number
+  /** 注册地（模糊匹配） */
+  registerPlace?: string
+  /** 数据项代码（模糊匹配） */
+  dataCode?: string
+  /** 财务编码（模糊匹配） */
+  financeCode?: string
+  /** 创建人（模糊匹配） */
+  creatorName?: string
+  /** 创建时间起（含），格式 yyyy-MM-dd */
+  startTime?: string
+  /** 创建时间止（含），格式 yyyy-MM-dd */
+  endTime?: string
   page?: number
   pageSize?: number
 }

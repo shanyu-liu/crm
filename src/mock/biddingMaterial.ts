@@ -49,8 +49,10 @@ let mockMaterials = [
     id: 1,
     categoryId: 1,
     name: '企业营业执照及资质证书',
-    fileFormat: 'PDF',
-    fileSize: 1024,
+    attachments: [
+      { fileName: '营业执照.pdf', fileFormat: 'PDF', fileSize: 512 },
+      { fileName: 'ISO9001质量管理体系认证.pdf', fileFormat: 'PDF', fileSize: 512 }
+    ],
     description: '三证合一及ISO认证',
     uploader: '超级管理员',
     uploadTime: '2026-06-17 09:00:00',
@@ -65,8 +67,9 @@ let mockMaterials = [
     id: 2,
     categoryId: 3,
     name: '智能巡检类似项目业绩',
-    fileFormat: 'Word',
-    fileSize: 512,
+    attachments: [
+      { fileName: '智能巡检项目合同汇编.docx', fileFormat: 'DOCX', fileSize: 512 }
+    ],
     description: '近三年同类项目合同',
     uploader: '张伟',
     uploadTime: '2026-06-18 10:30:00',
@@ -81,8 +84,11 @@ let mockMaterials = [
     id: 3,
     categoryId: 4,
     name: '项目负责人及技术人员证书',
-    fileFormat: 'PDF',
-    fileSize: 680,
+    attachments: [
+      { fileName: '项目经理证书.pdf', fileFormat: 'PDF', fileSize: 320 },
+      { fileName: '高级工程师职称证.pdf', fileFormat: 'PDF', fileSize: 200 },
+      { fileName: '信息系统项目管理师证书.pdf', fileFormat: 'PDF', fileSize: 160 }
+    ],
     description: '项目经理及工程师职称证书',
     uploader: '李娜',
     uploadTime: '2026-06-19 09:30:00',
@@ -97,8 +103,10 @@ let mockMaterials = [
     id: 4,
     categoryId: 2,
     name: '智能巡检技术方案说明书',
-    fileFormat: 'Word',
-    fileSize: 1560,
+    attachments: [
+      { fileName: '智能巡检技术方案.docx', fileFormat: 'DOCX', fileSize: 1120 },
+      { fileName: '系统架构设计图.png', fileFormat: 'PNG', fileSize: 440 }
+    ],
     description: '含系统架构与算法设计',
     uploader: '张伟',
     uploadTime: '2026-06-20 14:00:00',
@@ -113,8 +121,10 @@ let mockMaterials = [
     id: 5,
     categoryId: 5,
     name: 'CMMI5及信息安全认证证书',
-    fileFormat: 'PDF',
-    fileSize: 1120,
+    attachments: [
+      { fileName: 'CMMI5评估证书.pdf', fileFormat: 'PDF', fileSize: 620 },
+      { fileName: 'ISO27001信息安全认证.pdf', fileFormat: 'PDF', fileSize: 500 }
+    ],
     description: '含CMMI及信息安全管理体系认证',
     uploader: '李娜',
     uploadTime: '2026-06-22 10:00:00',
@@ -129,8 +139,11 @@ let mockMaterials = [
     id: 6,
     categoryId: 6,
     name: '近三年财务审计报告',
-    fileFormat: 'PDF',
-    fileSize: 2048,
+    attachments: [
+      { fileName: '2023年度审计报告.pdf', fileFormat: 'PDF', fileSize: 720 },
+      { fileName: '2024年度审计报告.pdf', fileFormat: 'PDF', fileSize: 680 },
+      { fileName: '2025年度审计报告.pdf', fileFormat: 'PDF', fileSize: 648 }
+    ],
     description: '经会计师事务所审计的年度财报',
     uploader: '王强',
     uploadTime: '2026-06-24 09:00:00',
@@ -145,8 +158,9 @@ let mockMaterials = [
     id: 7,
     categoryId: 2,
     name: '调度自动化技术响应文件',
-    fileFormat: 'Word',
-    fileSize: 1780,
+    attachments: [
+      { fileName: '调度系统技术偏离表.docx', fileFormat: 'DOCX', fileSize: 1780 }
+    ],
     description: '调度系统技术偏离表',
     uploader: '张伟',
     uploadTime: '2026-07-01 10:00:00',
@@ -161,8 +175,9 @@ let mockMaterials = [
     id: 8,
     categoryId: 3,
     name: '电力调度系统项目业绩',
-    fileFormat: 'PDF',
-    fileSize: 920,
+    attachments: [
+      { fileName: '省级电网调度系统合同.pdf', fileFormat: 'PDF', fileSize: 920 }
+    ],
     description: '省级电网调度系统合同',
     uploader: '王强',
     uploadTime: '2026-07-02 11:00:00',
@@ -177,8 +192,9 @@ let mockMaterials = [
     id: 9,
     categoryId: 4,
     name: '核心团队人员简历汇编',
-    fileFormat: 'Word',
-    fileSize: 430,
+    attachments: [
+      { fileName: '项目团队人员配置表.docx', fileFormat: 'DOCX', fileSize: 430 }
+    ],
     description: '项目团队人员配置表',
     uploader: '李娜',
     uploadTime: '2026-06-25 15:00:00',
@@ -193,8 +209,9 @@ let mockMaterials = [
     id: 10,
     categoryId: 1,
     name: '过期企业资质旧版',
-    fileFormat: 'PDF',
-    fileSize: 760,
+    attachments: [
+      { fileName: '旧版企业资质证书.pdf', fileFormat: 'PDF', fileSize: 760 }
+    ],
     description: '已被新版替换的旧资质文件',
     uploader: '超级管理员',
     uploadTime: '2026-05-10 09:00:00',
@@ -264,9 +281,17 @@ function collectCategoryIds(id) {
   return ids
 }
 
-/** 给材料补充展示用分类名 */
+/** 由附件清单派生格式汇总与总大小（供列表/导出的扁平字段展示） */
+function deriveFileMeta(attachments) {
+  const list = Array.isArray(attachments) ? attachments : []
+  const formats = [...new Set(list.map((a) => a.fileFormat).filter(Boolean))]
+  const totalSize = list.reduce((sum, a) => sum + (Number(a.fileSize) || 0), 0)
+  return { fileFormat: formats.join('、'), fileSize: totalSize }
+}
+
+/** 给材料补充展示用分类名，并由附件派生格式/大小汇总字段 */
 function withCategoryName(m) {
-  return { ...m, categoryName: categoryName(m.categoryId) }
+  return { ...m, categoryName: categoryName(m.categoryId), ...deriveFileMeta(m.attachments) }
 }
 
 // ==================== 当前用户 ====================
@@ -355,12 +380,14 @@ export function getMaterialListMock(params = {}) {
 
 /** 上传材料（全员可上传，落库即「待审核」，等待管理员审核后进入正式库） */
 export function uploadMaterialMock(data) {
+  const attachments = Array.isArray(data.attachments) ? data.attachments : []
+  // 服务端兜底：与客户端必填规则对齐，空附件直接拒绝，避免落库后派生出空格式/零大小脏数据
+  if (!attachments.length) throw new Error('请至少上传一个文件')
   const newMaterial = {
     id: nextMaterialId++,
     categoryId: data.categoryId ?? null,
     name: data.name || '',
-    fileFormat: data.fileFormat || 'PDF',
-    fileSize: data.fileSize ?? 0,
+    attachments,
     description: data.description || '',
     uploader: currentUser.name,
     uploadTime: new Date().toLocaleString('zh-CN'),

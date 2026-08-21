@@ -6,12 +6,21 @@
     size="620px"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
   >
-    <!-- 标题栏右侧操作区（可选）：仅当父组件传入 #actions 插槽时渲染，不传则保持原有只读展现 -->
-    <template v-if="$slots.actions" #header="{ titleId, titleClass }">
+    <!-- 标题栏右侧操作区（可选）：传入 #actions 插槽或开启 editable 时渲染，否则保持原有只读展现 -->
+    <template v-if="$slots.actions || editable" #header="{ titleId, titleClass }">
       <div class="drawer-header">
         <span :id="titleId" role="heading" :aria-level="2" :class="titleClass">{{ title }}</span>
         <div class="drawer-header-actions">
-          <slot name="actions" />
+          <!-- 只读态：父级自定义操作 + 就地编辑入口 -->
+          <template v-if="!editMode">
+            <slot name="actions" />
+            <ElButton v-if="editable" type="primary" :icon="Edit" @click="enterEdit">编辑</ElButton>
+          </template>
+          <!-- 编辑态：取消/保存（保存 loading 由父级 saving 驱动） -->
+          <template v-else>
+            <ElButton @click="cancelEdit">取消</ElButton>
+            <ElButton type="primary" :loading="saving" @click="emit('save')">保存</ElButton>
+          </template>
         </div>
       </div>
     </template>
@@ -19,9 +28,11 @@
     <div class="asset-detail">
       <!-- 字段信息 -->
       <DetailSection title="基本信息" class="detail-descriptions">
+        <!-- 编辑态：渲染父级传入的 #edit 内嵌编辑表单，替换只读字段区 -->
+        <slot v-if="editMode" name="edit" />
         <!-- 配置驱动模式：传入 fieldLocation 时字段区改由 DynamicDetail 读「页面字段编排」渲染，与画布同源；派生字段走透传的 #detail:* 插槽 -->
         <DynamicDetail
-          v-if="fieldLocation"
+          v-else-if="fieldLocation"
           :menu="fieldLocation.menu"
           :sub-page="fieldLocation.subPage"
           :sub-module="fieldLocation.subModule"
@@ -48,8 +59,8 @@
         </ElDescriptions>
       </DetailSection>
 
-      <!-- 配置驱动明细子表：传入 tableConfigs 时列由「页面字段编排」驱动（DynamicTable），导出列同源（收集运行时列） -->
-      <template v-if="tableConfigs">
+      <!-- 配置驱动明细子表：传入 tableConfigs 时列由「页面字段编排」驱动（DynamicTable），导出列同源（收集运行时列）；编辑态由内嵌表单承载，隐藏 -->
+      <template v-if="tableConfigs && !editMode">
         <div
           v-for="(cfg, cIndex) in tableConfigs"
           :key="`cfg-${cIndex}`"
@@ -81,9 +92,9 @@
         </div>
       </template>
 
-      <!-- 兼容模式：未传 tableConfigs 时维持原有 detailTables 硬渲染 -->
+      <!-- 兼容模式：未传 tableConfigs 时维持原有 detailTables 硬渲染（编辑态隐藏） -->
       <div
-        v-for="(table, tIndex) in tableConfigs ? [] : detailTables || []"
+        v-for="(table, tIndex) in (tableConfigs || editMode) ? [] : (detailTables || [])"
         :key="tIndex"
         class="detail-table-block"
       >
@@ -105,14 +116,15 @@
             :key="col.prop"
             :prop="col.prop"
             :label="col.label"
+            align="center"
             show-overflow-tooltip
           />
         </ElTable>
         <ElEmpty v-else :image-size="60" description="暂无明细" />
       </div>
 
-      <!-- 附件清单 -->
-      <div class="attachment-block">
+      <!-- 附件清单（编辑态由内嵌表单承载附件上传，隐藏只读附件区） -->
+      <div v-if="!editMode" class="attachment-block">
         <div class="attachment-head">
           <span class="attachment-title">
             <ElIcon><Files /></ElIcon>
@@ -163,9 +175,9 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, useSlots } from 'vue'
+  import { computed, ref, useSlots } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Download, View, Files } from '@element-plus/icons-vue'
+  import { Download, View, Files, Edit } from '@element-plus/icons-vue'
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
@@ -248,17 +260,43 @@
       fieldValueMaps?: Record<string, Record<string, string>>
       /** 配置驱动：明细子表列表，传了则子表走 DynamicTable 读编排配置 */
       tableConfigs?: DetailTableConfig[]
+      /** 就地编辑：开启后标题栏显示「编辑」入口，编辑态渲染 #edit 插槽替换只读字段区 */
+      editable?: boolean
+      /** 就地编辑：保存按钮 loading 状态（由父级编辑表单的 submitting 驱动） */
+      saving?: boolean
     }>(),
     {
       fields: () => [],
       detailColumn: 2,
       entity: null,
       fieldTagMaps: () => ({}),
-      fieldValueMaps: () => ({})
+      fieldValueMaps: () => ({}),
+      editable: false,
+      saving: false
     }
   )
 
-  const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+  const emit = defineEmits<{
+    'update:modelValue': [value: boolean]
+    /** 就地编辑：点击保存，父级据此调用编辑表单的 submit() */
+    save: []
+    /** 就地编辑：点击取消 */
+    cancel: []
+  }>()
+
+  // 就地编辑态：父级可通过 v-model:editMode 同步
+  const editMode = defineModel<boolean>('editMode', { default: false })
+
+  /** 进入编辑态 */
+  function enterEdit() {
+    editMode.value = true
+  }
+
+  /** 取消编辑：退出编辑态并通知父级 */
+  function cancelEdit() {
+    editMode.value = false
+    emit('cancel')
+  }
 
   const previewVisible = ref(false)
   const previewFile = ref<string | undefined>(undefined)

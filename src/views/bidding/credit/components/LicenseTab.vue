@@ -3,7 +3,7 @@
   <div class="tab-wrap">
     <div class="tab-toolbar">
       <div class="toolbar-filters">
-        <ElSelect
+        <ElSelect fit-input-width filterable
           v-model="filterSubjectId"
           placeholder="按投标主体筛选"
           clearable
@@ -12,15 +12,16 @@
         >
           <ElOption v-for="s in subjectOptions" :key="s.id" :label="s.name" :value="s.id" />
         </ElSelect>
-        <ElSelect
-          v-model="filterType"
+        <!-- 证照类型：一二级级联筛选，checkStrictly 允许选一级大类（匹配其下全部） -->
+        <ElCascader filterable
+          v-model="filterTypePath"
+          :options="licenseTypeTree"
+          :props="{ checkStrictly: true, expandTrigger: 'hover' }"
           placeholder="按证照类型筛选"
           clearable
-          style="width: 180px"
+          style="width: 220px"
           @change="handleFilter"
-        >
-          <ElOption v-for="t in LICENSE_TYPES" :key="t" :label="t" :value="t" />
-        </ElSelect>
+        />
       </div>
       <div class="toolbar-actions">
         <ElButton
@@ -61,9 +62,7 @@
         <template #actions="{ row }">
           <ElButton link type="primary" @click="handleDetail(row as CreditLicense)">详情</ElButton>
           <ElButton link type="primary" @click="handleEdit(row as CreditLicense)">编辑</ElButton>
-          <ElButton link type="primary" @click="openHistory((row as CreditLicense).id)"
-            >操作日志</ElButton
-          >
+          <AuditLogButton entity-type="creditLicense" :entity-id="(row as CreditLicense).id" />
           <ElButton link type="danger" @click="handleDelete(row as CreditLicense)">删除</ElButton>
         </template>
       </DynamicTable>
@@ -80,7 +79,7 @@
       />
     </div>
 
-    <ElDialog v-model="dialogVisible" :title="isEditing ? '编辑证照' : '新增证照'" width="720px">
+    <ElDrawer v-model="dialogVisible" :title="isEditing ? '编辑证照' : '新增证照'" size="960px">
       <!-- 配置驱动表单子组件：v-if 保证每次打开重新挂载，触发按 editData 回填/清空 -->
       <CreditLicenseEdit
         v-if="dialogVisible"
@@ -93,7 +92,7 @@
         <ElButton @click="dialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="editRef?.submitting" @click="handleSubmit">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
     <AssetDetailDrawer
       v-model="detailVisible"
@@ -103,41 +102,27 @@
       :attachments="detailAttachments"
     />
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="creditLicense"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref } from 'vue'
+  import { ref, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Plus, Download, Document } from '@element-plus/icons-vue'
   import { getLicenseList, deleteLicense, type CreditLicense } from '@/api/enterpriseCredit'
   import { useCreditLicenseExport } from '../exportConfig'
   import CreditLicenseEdit from './CreditLicenseEdit.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import { loadDictTree } from '@/components/DynamicForm/dataSources'
+  import type { TreeOption } from '@/components/DynamicForm/DynamicFieldControl.vue'
   import AssetDetailDrawer from '@/components/AssetDetailDrawer/index.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useCreditList } from '../useCreditList'
   import { useCreditAssets } from '../useCreditAssets'
 
   defineProps<{ subjectOptions: { id: number; name: string }[] }>()
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  /** 打开某条记录的操作日志 */
-  function openHistory(id: number) {
-    historyId.value = id
-    historyVisible.value = true
-  }
 
-  // 证照类型（对应数据字典 license_type，原型阶段用固定枚举）：供筛选下拉
-  const LICENSE_TYPES = ['营业执照', '企业资质证书', '分支机构证照', '安全生产许可证', '其他']
   const statusTagMap: Record<string, 'success' | 'warning' | 'danger' | 'info'> = {
     有效: 'success',
     即将到期: 'warning',
@@ -146,7 +131,11 @@
   }
 
   const filterSubjectId = ref<number | undefined>(undefined)
-  const filterType = ref('')
+  // 证照类型级联筛选：路径数组（控件绑定）→ 「一级/二级」字符串（传 API，前缀匹配）
+  const filterTypePath = ref<string[]>([])
+  const filterType = computed(() => filterTypePath.value.join('/'))
+  // 证照类型层级树：字典 licenseType 按 parentItemId 构建（与编辑表单同源）
+  const licenseTypeTree = ref<TreeOption[]>([])
   const { loading, list, pagination, fetchList } = useCreditList<CreditLicense>(
     (p) =>
       getLicenseList({
@@ -163,7 +152,7 @@
   // 导出：配置驱动主体列(跟随 credit_license 编排增删)，按当前筛选拉全量
   const { exporting, handleExport, loadExportColumns } = useCreditLicenseExport(() => ({
     subjectId: filterSubjectId.value,
-    licenseType: filterType.value
+    licenseType: filterType.value || undefined
   }))
 
   // 多选批量下载 + 查看详情
@@ -233,6 +222,10 @@
   fetchList()
   // 拉取配置驱动的导出主体列(跟随 credit_license 编排)
   loadExportColumns()
+  // 拉取证照类型层级树，供筛选级联（与编辑表单同源字典 licenseType）
+  loadDictTree('licenseType').then((tree) => {
+    licenseTypeTree.value = tree
+  })
 </script>
 
 <style lang="scss" scoped>

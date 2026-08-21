@@ -3,33 +3,44 @@
   <div class="crawler-config">
     <!-- 筛选栏 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :inline="true" class="filter-form">
+      <FilterBar :model="filter" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="平台名称">
           <ElInput
             v-model="filter.name"
             placeholder="按平台名称搜索"
             clearable
-            :prefix-icon="Search"
             @input="handleFilterInput"
           />
         </ElFormItem>
         <ElFormItem label="状态">
-          <ElSelect
-            v-model="filter.status"
-            placeholder="全部状态"
-            clearable
-            style="width: 140px"
-            @change="handleSearch"
-          >
+          <ElSelect v-model="filter.status" placeholder="全部状态" clearable @change="handleSearch">
             <ElOption label="启用" :value="1" />
             <ElOption label="停用" :value="0" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">查询</ElButton>
-          <ElButton :icon="RefreshLeft" @click="handleReset">重置</ElButton>
+        <ElFormItem label="登录账号">
+          <ElInput v-model="filter.account" placeholder="按登录账号搜索" clearable />
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="抓取关键词">
+          <ElInput v-model="filter.keywords" placeholder="按关键词搜索" clearable />
+        </ElFormItem>
+        <ElFormItem label="抓取频率">
+          <ElSelect v-model="filter.frequency" placeholder="全部" clearable>
+            <ElOption label="每天" value="daily" />
+            <ElOption label="每周" value="weekly" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filter.dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            clearable
+          />
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 列表 -->
@@ -39,6 +50,7 @@
         <div class="header-actions">
           <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
           <ElButton type="primary" :icon="Plus" @click="handleAdd">新增平台配置</ElButton>
+          <ColumnSettings v-model="checkList" @reset="resetColumns" />
         </div>
       </div>
       <div class="table-container">
@@ -48,10 +60,12 @@
           sub-module="crawler_list"
           :data="list"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           :tag-maps="crawlerTagMaps"
           :action-width="300"
           height="100%"
           empty-text="暂无平台配置"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 抓取频率：枚举映射为中文 -->
           <template #col:frequency="{ row }">{{ FREQUENCY_MAP[row.frequency] || '-' }}</template>
@@ -63,13 +77,10 @@
             <ElButton link type="primary" @click="handleViewDetail(row as CrawlerPlatform)"
               >详情</ElButton
             >
-            <ElButton link type="primary" @click="handleEdit(row as CrawlerPlatform)">编辑</ElButton>
             <ElButton link type="primary" @click="handleToggleStatus(row as CrawlerPlatform)">
               {{ row.status === 1 ? '停用' : '启用' }}
             </ElButton>
-            <ElButton link type="primary" @click="openHistory(row as CrawlerPlatform)"
-              >操作日志</ElButton
-            >
+            <AuditLogButton entity-type="crawlerPlatform" :entity-id="(row as CrawlerPlatform).id" />
             <ElButton link type="danger" @click="handleDelete(row as CrawlerPlatform)">删除</ElButton>
           </template>
         </DynamicTable>
@@ -87,53 +98,53 @@
       </div>
     </ElCard>
 
-    <!-- 新增/编辑弹窗 -->
-    <PlatformFormDialog
-      v-model:open="dialogVisible"
-      :edit-data="editingPlatform"
-      @success="fetchList"
+    <!-- 新增弹窗（编辑已迁入详情抽屉就地编辑） -->
+    <PlatformFormDialog v-model:open="dialogVisible" @success="fetchList" />
+
+    <!-- 详情抽屉（含基本信息就地编辑） -->
+    <PlatformDetailDrawer
+      v-model:open="detailVisible"
+      :detail="detailPlatform"
+      @refresh="fetchList"
     />
 
-    <!-- 详情抽屉 -->
-    <PlatformDetailDrawer v-model:open="detailVisible" :detail="detailPlatform" />
-
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="crawlerPlatform"
-      :entity-id="historyId"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
   import { useDebounceFn } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Plus, Search, RefreshLeft, Document } from '@element-plus/icons-vue'
+  import { Plus, Document } from '@element-plus/icons-vue'
   import {
     getCrawlerPlatformList,
     updateCrawlerPlatformStatus,
     deleteCrawlerPlatform,
     type CrawlerPlatform
   } from '@/api/crawlerConfig'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { useCrawlerExport } from './exportConfig'
   import PlatformFormDialog from './components/PlatformFormDialog.vue'
   import PlatformDetailDrawer from './components/PlatformDetailDrawer.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'CrawlerConfig' })
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('crawler-config')
 
-  /** 打开某平台配置的操作日志 */
-  function openHistory(row: CrawlerPlatform) {
-    historyId.value = row.id
-    historyVisible.value = true
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
   }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
+
 
   // 抓取频率枚举映射
   const FREQUENCY_MAP: Record<string, string> = { daily: '每天', weekly: '每周' }
@@ -155,12 +166,18 @@
 
   const loading = ref(false)
   const list = ref<CrawlerPlatform[]>([])
-  const filter = reactive<{ name: string; status: number | '' }>({ name: '', status: '' })
+  const filter = reactive<{
+    name: string
+    status: number | ''
+    account: string
+    keywords: string
+    frequency: 'daily' | 'weekly' | ''
+    dateRange: [string, string] | undefined
+  }>({ name: '', status: '', account: '', keywords: '', frequency: '', dateRange: undefined })
   const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 
-  // 弹窗状态
+  // 新增弹窗状态
   const dialogVisible = ref(false)
-  const editingPlatform = ref<CrawlerPlatform | null>(null)
 
   // 详情抽屉状态
   const detailVisible = ref(false)
@@ -172,13 +189,25 @@
     detailVisible.value = true
   }
 
+  /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
+  function buildQuery() {
+    return {
+      name: filter.name || undefined,
+      status: filter.status === '' ? undefined : filter.status,
+      account: filter.account || undefined,
+      keywords: filter.keywords || undefined,
+      frequency: filter.frequency || undefined,
+      startTime: filter.dateRange?.[0],
+      endTime: filter.dateRange?.[1]
+    }
+  }
+
   /** 加载平台配置列表 */
   async function fetchList() {
     loading.value = true
     try {
       const { data } = await getCrawlerPlatformList({
-        name: filter.name || undefined,
-        status: filter.status === '' ? undefined : filter.status,
+        ...buildQuery(),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -193,12 +222,7 @@
 
   // 导出：配置驱动主体列(跟随「系统配置/爬虫平台信息」编排),按当前筛选拉全量
   const { exporting, handleExport, loadExportColumns } = useCrawlerExport(async () => {
-    const { data } = await getCrawlerPlatformList({
-      name: filter.name || undefined,
-      status: filter.status === '' ? undefined : filter.status,
-      page: 1,
-      pageSize: 99999
-    })
+    const { data } = await getCrawlerPlatformList({ ...buildQuery(), page: 1, pageSize: 99999 })
     return data?.list || []
   })
 
@@ -213,17 +237,15 @@
   function handleReset() {
     filter.name = ''
     filter.status = ''
+    filter.account = ''
+    filter.keywords = ''
+    filter.frequency = ''
+    filter.dateRange = undefined
     pagination.page = 1
     fetchList()
   }
 
   function handleAdd() {
-    editingPlatform.value = null
-    dialogVisible.value = true
-  }
-
-  function handleEdit(row: CrawlerPlatform) {
-    editingPlatform.value = row
     dialogVisible.value = true
   }
 
@@ -274,11 +296,6 @@
       box-shadow: none !important;
       border-radius: 12px;
 
-      .filter-form {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 0;
-      }
     }
 
     .table-card {

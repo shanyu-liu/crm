@@ -63,6 +63,7 @@
               :prop="`raw.${f.label}`"
               :label="f.label"
               min-width="130"
+              align="center"
               show-overflow-tooltip
             >
               <template #default="{ row }">{{ row.raw[f.label] || '-' }}</template>
@@ -88,7 +89,7 @@
           </div>
           <ElTable :data="invalidRows" border stripe height="320" empty-text="无失败数据">
             <ElTableColumn type="index" label="行号" width="60" align="center" />
-            <ElTableColumn label="失败原因" min-width="240">
+            <ElTableColumn label="失败原因" min-width="240" align="center">
               <template #default="{ row }">
                 <span class="error-text">{{ row.errors.join('；') }}</span>
               </template>
@@ -98,6 +99,7 @@
               :key="f.prop"
               :label="f.label"
               min-width="120"
+              align="center"
               show-overflow-tooltip
             >
               <template #default="{ row }">{{ row.raw[f.label] || '-' }}</template>
@@ -123,12 +125,13 @@
         class="result-table"
       >
         <ElTableColumn type="index" label="序号" width="60" align="center" />
-        <ElTableColumn prop="message" label="失败原因" min-width="200" show-overflow-tooltip />
+        <ElTableColumn prop="message" label="失败原因" min-width="200" align="center" show-overflow-tooltip />
         <ElTableColumn
           v-for="f in fields.slice(0, 4)"
           :key="f.prop"
           :label="f.label"
           min-width="120"
+          align="center"
           show-overflow-tooltip
         >
           <template #default="{ row }">{{ row.raw[f.label] || '-' }}</template>

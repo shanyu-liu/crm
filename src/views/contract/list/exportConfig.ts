@@ -16,6 +16,10 @@ export interface ContractFilterForm {
   status: string
   draftMode: string
   signStatus: string
+  /** 负责人姓名（模糊匹配） */
+  ownerName?: string
+  /** 签订日期区间 [起, 止] */
+  dateRange?: [string, string]
 }
 
 /** 合同类型枚举（与详情保持一致） */
@@ -135,7 +139,7 @@ export const contractDetailSheets = [
  * @param filterForm 当前筛选表单（reactive），导出时按筛选拉全量
  * @returns exporting/progressText/handleExport 及 loadExportColumns（onMounted 调用）
  */
-export function useContractExport(filterForm: ContractFilterForm) {
+export function useContractExport(filterForm: ContractFilterForm, isVoid?: () => boolean) {
   // 配置驱动的主体列：跟随「页面字段编排 / 合同详情 / 基本信息」增删，onMounted 拉取
   const exportMainColumns = ref<ExportColumn[]>([])
   // 完整导出列 getter：前置 + 动态主体 + 尾部（导出时惰性求值，配置变更即生效）
@@ -147,20 +151,25 @@ export function useContractExport(filterForm: ContractFilterForm) {
 
   const { exporting, progressText, handleExport } = useExcelExport<Contract>({
     fetchAll: async () => {
+      const voided = isVoid ? isVoid() : false
       const { data } = await getContractList({
         code: filterForm.code || undefined,
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
-        status: filterForm.status || undefined,
+        // 作废 Tab 固定按「已作废」导出，进行中 Tab 沿用筛选状态
+        status: voided ? '已作废' : filterForm.status || undefined,
         draftMode: filterForm.draftMode || undefined,
         signStatus: filterForm.signStatus || undefined,
+        ownerName: filterForm.ownerName || undefined,
+        startTime: filterForm.dateRange?.[0],
+        endTime: filterForm.dateRange?.[1],
         page: 1,
         pageSize: 99999
       })
       return data?.list || []
     },
     columns: buildExportColumns,
-    fileName: '合同列表',
+    fileName: () => (isVoid && isVoid() ? '合同列表-已作废' : '合同列表'),
     mainSheetName: '合同',
     detailSheets: contractDetailSheets
   })

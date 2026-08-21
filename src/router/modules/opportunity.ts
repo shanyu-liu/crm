@@ -29,7 +29,7 @@ export const opportunityRoutes: AppRouteRecord = {
       name: 'OpportunityPendingAssign',
       component: () => import('@/views/opportunity/pending-assign/index.vue'),
       meta: {
-        title: '待分配商机',
+        title: '商机分配',
         keepAlive: true
       }
     },

@@ -18,6 +18,16 @@ export interface MaterialCategory {
   parentId: number | null
 }
 
+/** 材料附件（单个上传文件） */
+export interface MaterialAttachment {
+  /** 文件名（含扩展名） */
+  fileName: string
+  /** 文件格式（大写扩展名，如 PDF / DOCX） */
+  fileFormat: string
+  /** 文件大小（KB） */
+  fileSize: number
+}
+
 /** 标书材料 */
 export interface BiddingMaterial {
   id: number
@@ -25,7 +35,11 @@ export interface BiddingMaterial {
   /** 所属分类名（列表接口返回时附带） */
   categoryName?: string
   name: string
+  /** 附件清单（支持多个文件） */
+  attachments: MaterialAttachment[]
+  /** 附件格式汇总（去重后由各附件格式拼接，供列表/导出展示） */
   fileFormat: string
+  /** 附件总大小（各附件之和，单位 KB，供列表/导出展示） */
   fileSize: number
   description: string
   uploader: string
@@ -132,14 +146,14 @@ export function getMaterialList(params?: {
 }
 
 /**
- * 上传材料（落库即待审核）
+ * 上传材料（落库即待审核，支持一次上传多个附件）
  * POST /admin/crm/bidding/material/upload
  */
 export function uploadMaterial(data: {
   categoryId: number | null
   name: string
-  fileFormat: string
-  fileSize: number
+  /** 附件清单（至少一个文件） */
+  attachments: MaterialAttachment[]
   description?: string
 }) {
   return request.post<BiddingMaterial>({

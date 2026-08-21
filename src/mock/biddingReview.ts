@@ -550,6 +550,7 @@ export function addChallengeMock(data) {
     replyContent: '',
     reviewer: data.reviewer || '',
     status: '待审核',
+    attachments: data.attachments || [],
     createTime: new Date().toLocaleString('zh-CN'),
     updateTime: new Date().toLocaleString('zh-CN')
   }
@@ -618,6 +619,7 @@ export function addReviewMock(data) {
     improvements: data.improvements || [],
     experience: data.experience || '',
     reportFile: data.reportFile || '',
+    attachments: data.attachments || [],
     status: data.status || '待复盘',
     resultId: data.resultId ?? (data.biddingId ?? null),
     reviewer: data.reviewer || '',

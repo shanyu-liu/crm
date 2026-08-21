@@ -18,7 +18,7 @@
 
     <!-- 下拉单选 / 下拉多选 -->
     <div v-else-if="kind === 'select'" class="select-preview">
-      <ElSelect
+      <ElSelect fit-input-width
         :model-value="selectPreviewValue"
         :multiple="fieldType === 'multiSelect'"
         :filterable="searchable === 1"

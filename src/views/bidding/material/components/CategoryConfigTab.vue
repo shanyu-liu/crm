@@ -27,6 +27,9 @@
                 >添加子分类</ElButton
               >
               <ElButton link type="primary" @click.stop="handleRename(data)">重命名</ElButton>
+              <span @click.stop>
+                <AuditLogButton entity-type="biddingMaterialCategory" :entity-id="data.id" />
+              </span>
               <ElButton link type="danger" @click.stop="handleDelete(data)">删除</ElButton>
             </span>
           </div>
@@ -47,6 +50,7 @@
     deleteCategory,
     type MaterialCategory
   } from '@/api/biddingMaterial'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'MaterialCategoryConfigTab' })
 

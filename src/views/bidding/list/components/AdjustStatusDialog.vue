@@ -1,9 +1,9 @@
 <!-- 调整投标状态弹窗：仅流程态项目可用，在流程态之间切换目标状态 -->
 <template>
-  <ElDialog
+  <ElDrawer
     :model-value="open"
     title="调整投标状态"
-    width="420px"
+    size="960px"
     @update:model-value="emit('update:open', $event)"
     @closed="resetStatus"
   >
@@ -21,7 +21,7 @@
         </ElTag>
       </ElFormItem>
       <ElFormItem label="目标状态">
-        <ElSelect v-model="targetStatus" placeholder="请选择目标状态" style="width: 100%">
+        <ElSelect fit-input-width filterable v-model="targetStatus" placeholder="请选择目标状态" style="width: 100%">
           <ElOption
             v-for="s in PROCESS_STATUS_OPTIONS"
             :key="s.value"
@@ -36,7 +36,7 @@
       <ElButton @click="emit('update:open', false)">取消</ElButton>
       <ElButton type="primary" :loading="statusLoading" @click="handleAdjustStatus">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 <script setup lang="ts">
   import { ref, watch } from 'vue'

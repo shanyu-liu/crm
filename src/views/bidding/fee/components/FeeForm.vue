@@ -2,10 +2,10 @@
      关联项目/缴纳凭证走插槽，费用类型/状态走 extraOptions；
      保证金专属字段（原到期/回款）为条件固定分区。提交后进入审批流程。 -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="isEdit ? '编辑费用记录' : '申请费用'"
-    width="640px"
+    size="960px"
   >
     <!-- v-if 保证每次打开重新挂载，触发引擎按 editData 回填 -->
     <DynamicFormRuntime
@@ -21,7 +21,7 @@
     >
       <!-- 关联投标项目：由项目详情发起时锁定，选中联动项目名称 -->
       <template #field:biddingId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as number | undefined"
           placeholder="请选择项目"
           filterable
@@ -84,7 +84,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="submitting" @click="handleSubmit">提交</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

@@ -16,7 +16,7 @@
     >
       <!-- 客户名称：客户树选择，同步客户名称 -->
       <template #field:customerId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="customerTree"
           :props="{ label: 'name' }"
@@ -32,9 +32,9 @@
 
       <!-- 签订主体：我方签订主体下拉，同步主体名称 -->
       <template #field:signSubjectId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as number | undefined"
-          placeholder="请选择我方签订主体"
+          placeholder="请选择我方合同主体"
           filterable
           clearable
           style="width: 100%"
@@ -51,7 +51,7 @@
 
       <!-- 关联招投标项目：可选扁平下拉 -->
       <template #field:biddingId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as number | undefined"
           placeholder="请选择项目（可选）"
           filterable
@@ -92,7 +92,7 @@
       label-width="130px"
     >
       <ElFormItem label="关联主合同" prop="parentId">
-        <ElSelect
+        <ElSelect fit-input-width
           v-model="fixedModel.parentId"
           placeholder="请选择框架合同"
           filterable

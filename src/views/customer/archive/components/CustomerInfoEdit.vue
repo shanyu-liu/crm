@@ -24,25 +24,9 @@
         </ElInput>
       </template>
 
-      <!-- 所属业务板块：部门树选择，同步板块名称 -->
-      <template #field:businessSegmentId="{ value, set }">
-        <ElTreeSelect
-          :model-value="value as number | null"
-          :data="deptTreeOptions"
-          :props="{ label: 'name', children: 'children' }"
-          node-key="id"
-          placeholder="按组织架构选到部门"
-          clearable
-          check-strictly
-          :render-after-expand="false"
-          style="width: 100%"
-          @update:model-value="onBusinessSegmentChange($event, set)"
-        />
-      </template>
-
       <!-- 所属部门：部门树选择，同步部门名称并按部门刷新客户经理候选 -->
       <template #field:departmentId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="deptTreeOptions"
           :props="{ label: 'name', children: 'children' }"
@@ -58,7 +42,7 @@
 
       <!-- 客户经理：按部门过滤的扁平下拉 -->
       <template #field:ownerId="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as number | undefined"
           placeholder="请选择客户经理"
           clearable
@@ -72,7 +56,7 @@
 
       <!-- 上级客户：客户树（排除自身及子树防环） -->
       <template #field:parentId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="parentTreeOptions"
           :props="{ label: 'name' }"
@@ -165,14 +149,13 @@
 
   const runtimeRef = ref<InstanceType<typeof DynamicFormRuntime>>()
   const submitting = ref(false)
-  // 上级客户树（排除自身子树）、部门树（业务板块/所属部门共用）、部门 id→name、客户经理候选
+  // 上级客户树（排除自身子树）、部门树（所属部门）、部门 id→name、客户经理候选
   const parentTreeOptions = ref<Customer[]>([])
   const deptTreeOptions = ref<TreeOption[]>([])
   const deptFlatMap = ref<Map<number, string>>(new Map())
   const managerOptions = ref<ManagerOption[]>([])
   // 附加键：随 model 提交但不由配置字段录入（名称回显、附件、需求信息）
   const extra = reactive({
-    businessSegmentName: '',
     departmentName: '',
     ownerName: ''
   })
@@ -203,12 +186,6 @@
     const code = getFirstLetters(shortName)
     set(code)
     if (!code) ElMessage.warning('请先填写客户简称')
-  }
-
-  /** 业务板块选择变化：写回 id 并同步板块名称 */
-  function onBusinessSegmentChange(val: number | null, set: (v: unknown) => void) {
-    set(val)
-    extra.businessSegmentName = val != null ? deptFlatMap.value.get(val) || '' : ''
   }
 
   /** 所属部门选择变化：写回 id、同步部门名称、清空客户经理并按部门刷新候选 */
@@ -296,7 +273,6 @@
         industryLine: d.industryLine,
         region: [d.province, d.city].filter(Boolean),
         address: d.address,
-        businessSegmentId: d.businessSegmentId,
         departmentId: d.departmentId,
         ownerId: d.ownerId,
         customerGrade: d.customerGrade,
@@ -304,7 +280,6 @@
         parentId: d.parentId,
         remark: d.remark
       })
-      extra.businessSegmentName = d.businessSegmentName || ''
       extra.departmentName = d.departmentName || ''
       extra.ownerName = d.ownerName || ''
       Object.assign(demand, {

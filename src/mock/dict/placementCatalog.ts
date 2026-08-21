@@ -68,7 +68,7 @@ export const PLACEMENT_CATALOG = [
       },
       {
         value: 'clue_pending',
-        label: '待分配线索',
+        label: '线索分配',
         children: [
           // 该页仅一张列表，详情走统一的线索详情抽屉（clue_detail），无独立可编排字段
           { value: 'list_column', label: '列表列', nodeKind: 'list' }
@@ -120,7 +120,7 @@ export const PLACEMENT_CATALOG = [
       },
       {
         value: 'opportunity_pending',
-        label: '待分配商机',
+        label: '商机分配',
         children: [
           // 详情复用商机详情（opportunity_detail/basic_info），无独立可编排字段
           { value: 'list_column', label: '列表列', nodeKind: 'list' }
@@ -243,15 +243,6 @@ export const PLACEMENT_CATALOG = [
         children: [
           { value: 'delivery_support', label: '交付信息（支撑型/自营型）' },
           { value: 'delivery_tight', label: '交付信息（紧密型）' }
-        ]
-      },
-      {
-        value: 'contract_approval',
-        label: '合同审批',
-        children: [
-          { value: 'list_column', label: '列表列', nodeKind: 'list' },
-          { value: 'approval_basic', label: '待审批信息', nodeKind: 'list' },
-          { value: 'approval_history_column', label: '审批流转历史列', nodeKind: 'list' }
         ]
       },
       {

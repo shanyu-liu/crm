@@ -15,7 +15,7 @@
     >
       <!-- 申请人：选中带出所在部门 -->
       <template #field:applicant="{ value, set }">
-        <ElSelect
+        <ElSelect fit-input-width
           :model-value="value as string"
           placeholder="请选择申请人"
           filterable
@@ -27,7 +27,7 @@
       </template>
       <!-- 申请部门：部门树，选中带出名称（提交剔除，用名称） -->
       <template #field:applicantDeptId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="deptTree"
           :props="{ label: 'name' }"
@@ -42,7 +42,7 @@
       </template>
       <!-- 客户名称：客户树，选中带出上级/下级/等级 -->
       <template #field:customerId="{ value, set }">
-        <ElTreeSelect
+        <ElTreeSelect filterable
           :model-value="value as number | null"
           :data="customerTree"
           :props="{ label: 'name' }"
@@ -105,7 +105,7 @@
               maxlength="100"
               class="todo-content"
             />
-            <ElSelect
+            <ElSelect fit-input-width
               v-model="todo.assignee"
               placeholder="指定负责人"
               filterable

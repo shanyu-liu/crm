@@ -1,14 +1,14 @@
-<!-- 待分配线索页：展示自动分配未命中地域规则的线索，由管理员手动分配负责人 -->
+<!-- 线索分配页：展示全量参与分配的线索（含已分配），由管理员统一调整负责人；支持按分配状态筛选 -->
 <template>
   <div class="clue-pending">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="客户名称">
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
         <ElFormItem label="线索来源">
-          <ElSelect v-model="filterForm.sourceType" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.sourceType" placeholder="请选择" clearable>
             <ElOption
               v-for="opt in CLUE_SOURCE_TYPE_OPTIONS"
               :key="opt.value"
@@ -17,11 +17,48 @@
             />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
+        <ElFormItem label="有效性">
+          <ElSelect fit-input-width filterable v-model="filterForm.validStatus" placeholder="请选择" clearable>
+            <ElOption
+              v-for="opt in CLUE_VALID_STATUS_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </ElSelect>
         </ElFormItem>
-      </ElForm>
+        <ElFormItem label="负责人">
+          <ElSelect fit-input-width v-model="filterForm.ownerId" placeholder="请选择" clearable filterable>
+            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="创建人">
+          <ElSelect fit-input-width v-model="filterForm.creatorName" placeholder="请选择" clearable filterable>
+            <ElOption v-for="n in creatorOptions" :key="n" :label="n" :value="n" />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="分配状态">
+          <ElSelect fit-input-width filterable v-model="filterForm.assignStatus" placeholder="请选择" clearable>
+            <ElOption
+              v-for="opt in CLUE_ASSIGN_STATUS_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="创建时间">
+          <ElDatePicker
+            v-model="filterForm.createTimeRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            clearable
+          />
+        </ElFormItem>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -33,6 +70,7 @@
         <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「待分配线索/列表列」编排决定；多选走引擎selection，customerName链接/地区派生走插槽 -->
@@ -43,11 +81,14 @@
           sub-module="list_column"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
+          :tag-maps="listTagMaps"
           height="100%"
-          empty-text="暂无待分配线索"
+          empty-text="暂无线索"
           selection
           :action-width="210"
           @selection-change="handleSelectionChange"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- 客户名称：链接跳详情 -->
           <template #col:customerName="{ row }">
@@ -59,11 +100,31 @@
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
           <!-- 线索来源：按 sourceType 枚举展示（爬虫统一显示"爬虫线索"） -->
           <template #col:source="{ row }">{{ sourceTypeMap[row.sourceType] || '-' }}</template>
+          <!-- 关联来源：合同到期→合同ID/名称，投标未中标→项目ID/名称，可点击跳转对应详情 -->
+          <template #col:sourceRef="{ row }">
+            <ElButton
+              v-if="(row.sourceType === 3 || row.sourceType === 4) && row.sourceRefId"
+              link
+              type="primary"
+              @click="handleViewSourceRef(row as Clue)"
+              >{{ formatSourceRef(row as Clue) }}</ElButton
+            >
+            <span v-else>-</span>
+          </template>
+          <!-- 转化状态：converted 布尔派生 -->
+          <template #col:converted="{ row }">
+            <ElTag v-if="row.converted" size="small" type="success" disable-transitions
+              >已转商机</ElTag
+            >
+            <span v-else>-</span>
+          </template>
           <!-- 操作列 -->
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
-            <ElButton link type="success" @click="openAssign(row as Clue)">分配</ElButton>
-            <ElButton link type="primary" @click="openHistory(row as Clue)">操作日志</ElButton>
+            <ElButton link type="success" @click="openAssign(row as Clue)">{{
+              (row as Clue).assignStatus === 2 ? '调整负责人' : '分配'
+            }}</ElButton>
+            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
           </template>
         </DynamicTable>
       </div>
@@ -80,61 +141,65 @@
       </div>
     </ElCard>
 
-    <!-- 分配负责人弹窗（单条/批量共用） -->
-    <ElDialog
+    <!-- 分配负责人抽屉（单条/批量共用，提交逻辑在 ClueAssignDrawer 内） -->
+    <ClueAssignDrawer
       v-model="assignVisible"
-      :title="isBatch ? '批量分配负责人' : '分配负责人'"
-      width="420px"
-      append-to-body
-    >
-      <ElForm label-width="90px">
-        <ElFormItem :label="isBatch ? '已选线索' : '客户名称'">
-          <span class="assign-clue-name">{{
-            isBatch ? `共 ${selectedRows.length} 条线索` : assignTarget?.customerName
-          }}</span>
-        </ElFormItem>
-        <ElFormItem label="负责人" required>
-          <ElSelect v-model="assignOwnerId" filterable placeholder="请选择负责人" style="width: 100%">
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-          <!-- 命中地域规则时提示：已按规则预填，仍可改成其他人 -->
-          <p v-if="!isBatch && recommendedByRule" class="assign-tip">已按地域规则推荐，可修改</p>
-        </ElFormItem>
-      </ElForm>
-      <template #footer>
-        <ElButton @click="assignVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="assigning" @click="handleAssign">确认分配</ElButton>
-      </template>
-    </ElDialog>
+      :is-batch="isBatch"
+      :target-id="assignTarget?.id ?? null"
+      :target-name="assignTarget?.customerName"
+      :selected-ids="selectedRows.map((r) => r.id)"
+      :user-options="userOptions"
+      :recommended-by-rule="recommendedByRule"
+      :default-owner-id="defaultOwnerId"
+      @success="handleAssigned"
+    />
 
     <!-- 线索详情抽屉 -->
     <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer v-model:open="historyVisible" entity-type="clue" :entity-id="historyId" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
+  import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
-  import { Search, Download } from '@element-plus/icons-vue'
+  import { Download } from '@element-plus/icons-vue'
   import {
     getCluePendingList,
-    assignClue,
-    batchAssignClue,
     formatClueRegion,
     sourceTypeMap,
     CLUE_SOURCE_TYPE_OPTIONS,
+    CLUE_ASSIGN_STATUS_OPTIONS,
+    CLUE_VALID_STATUS_OPTIONS,
+    getClueCreatorOptions,
+    clueAssignStatusMap,
+    clueValidStatusMap,
     type Clue
   } from '@/api/clue'
   import { getAssignConfig, type AssignConfig } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
   import { useClueDerivedExport } from '../list/exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import FilterBar from '@/components/FilterBar/index.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import ClueAssignDrawer from './components/ClueAssignDrawer.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
 
   defineOptions({ name: 'CluePendingAssign' })
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('clue-pending-assign')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   interface UserOption {
     id: number
@@ -146,20 +211,50 @@
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
   const filterForm = reactive({
     customerName: '',
-    sourceType: undefined as number | undefined
+    sourceType: undefined as number | undefined,
+    // 有效性状态：1有效 2无效
+    validStatus: undefined as number | undefined,
+    // 负责人
+    ownerId: undefined as number | undefined,
+    // 创建人名称（含「系统爬虫」「系统」等非人员账户）
+    creatorName: undefined as string | undefined,
+    // 分配状态筛选：1待分配 2已分配（不选则全量）
+    assignStatus: undefined as number | undefined,
+    // 创建时间范围 [起, 止]，daterange 组件绑定
+    createTimeRange: undefined as [string, string] | undefined
   })
   const userOptions = ref<UserOption[]>([])
+  // 创建人筛选下拉选项（含「系统爬虫」「系统」等非人员账户）
+  const creatorOptions = ref<string[]>([])
+
+  // 配置驱动表格标签配色：分配状态(assignStatus)、有效性(validStatus)列走 tagMaps
+  const listTagMaps = {
+    assignStatus: clueAssignStatusMap,
+    validStatus: clueValidStatusMap
+  }
+
+  const router = useRouter()
+
+  /** 关联来源列展示文本：合同到期→合同名，投标未中标→项目名，统一带 ID（名称 #ID），无名称时仅显示 ID */
+  function formatSourceRef(row: Clue) {
+    const prefix = row.sourceType === 3 ? '合同' : '项目'
+    if (row.sourceType !== 3 && row.sourceType !== 4) return '-'
+    if (!row.sourceRefId) return '-'
+    return row.sourceRefName
+      ? `${row.sourceRefName}（#${row.sourceRefId}）`
+      : `${prefix}#${row.sourceRefId}`
+  }
+
+  /** 点击关联来源跳转：合同到期→合同列表、投标未中标→招投标列表，带 detailId 自动打开对应详情 */
+  function handleViewSourceRef(row: Clue) {
+    if (!row.sourceRefId) return
+    const routeName = row.sourceType === 3 ? 'ContractList' : 'BiddingList'
+    router.push({ name: routeName, query: { detailId: String(row.sourceRefId) } })
+  }
 
   // 详情抽屉
   const detailVisible = ref(false)
   const currentId = ref<number | null>(null)
-  // 操作日志抽屉状态
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Clue) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   // 表格多选
   const tableRef = ref()
@@ -167,9 +262,9 @@
 
   // 分配弹窗（单条/批量共用，isBatch 区分）
   const assignVisible = ref(false)
-  const assigning = ref(false)
   const assignTarget = ref<Clue | null>(null)
-  const assignOwnerId = ref<number | undefined>(undefined)
+  // 打开抽屉时预填的负责人（已分配回填 / 地域规则推荐 / 批量置空）
+  const defaultOwnerId = ref<number | undefined>(undefined)
   const isBatch = ref(false)
   // 当前单条分配是否命中地域规则推荐（命中时弹窗提示「可修改」）
   const recommendedByRule = ref(false)
@@ -189,6 +284,16 @@
       userOptions.value = (data?.list || []).map((u: any) => ({ id: u.id, name: u.name }))
     } catch {
       userOptions.value = []
+    }
+  }
+
+  /** 加载创建人筛选下拉选项（去重，含「系统爬虫」「系统」等非人员账户；失败静默留空） */
+  async function loadCreatorOptions() {
+    try {
+      const { data } = await getClueCreatorOptions()
+      creatorOptions.value = data || []
+    } catch {
+      creatorOptions.value = []
     }
   }
 
@@ -227,20 +332,26 @@
     return null
   }
 
-  /** 拉取待分配线索列表 */
+  /** 拉取线索分配列表（全量含已分配，可按分配状态筛选） */
   async function fetchList() {
     loading.value = true
     try {
       const { data } = await getCluePendingList({
         customerName: filterForm.customerName || undefined,
         sourceType: filterForm.sourceType,
+        validStatus: filterForm.validStatus,
+        ownerId: filterForm.ownerId,
+        creatorName: filterForm.creatorName,
+        assignStatus: filterForm.assignStatus,
+        startTime: filterForm.createTimeRange?.[0],
+        endTime: filterForm.createTimeRange?.[1],
         page: pagination.page,
         pageSize: pagination.pageSize
       })
       tableData.value = data?.list || []
       pagination.total = data?.pagination?.total || 0
     } catch (error: any) {
-      ElMessage.error(error.message || '获取待分配线索失败')
+      ElMessage.error(error.message || '获取线索分配列表失败')
     } finally {
       loading.value = false
     }
@@ -252,12 +363,18 @@
       const { data } = await getCluePendingList({
         customerName: filterForm.customerName || undefined,
         sourceType: filterForm.sourceType,
+        validStatus: filterForm.validStatus,
+        ownerId: filterForm.ownerId,
+        creatorName: filterForm.creatorName,
+        assignStatus: filterForm.assignStatus,
+        startTime: filterForm.createTimeRange?.[0],
+        endTime: filterForm.createTimeRange?.[1],
         page: 1,
         pageSize: 99999
       })
       return data?.list || []
     },
-    fileName: '待分配线索',
+    fileName: '线索分配',
     createTimeLabel: '创建时间'
   })
 
@@ -267,7 +384,15 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { customerName: '', sourceType: undefined })
+    Object.assign(filterForm, {
+      customerName: '',
+      sourceType: undefined,
+      validStatus: undefined,
+      ownerId: undefined,
+      creatorName: undefined,
+      assignStatus: undefined,
+      createTimeRange: undefined
+    })
     handleSearch()
   }
 
@@ -277,13 +402,22 @@
     detailVisible.value = true
   }
 
-  /** 打开单条分配弹窗（按地域规则预填推荐负责人，管理员可修改） */
+  /**
+   * 打开单条分配弹窗
+   * 已分配记录：回填当前负责人便于调整（不再按地域推荐，尊重现有指派）；
+   * 待分配记录：按地域规则预填推荐负责人，管理员可修改。
+   */
   function openAssign(row: Clue) {
     isBatch.value = false
     assignTarget.value = row
-    const recommended = recommendOwnerByRegion(row.regionPath)
-    assignOwnerId.value = recommended ?? undefined
-    recommendedByRule.value = recommended != null
+    if (row.assignStatus === 2 && row.ownerId != null) {
+      defaultOwnerId.value = row.ownerId
+      recommendedByRule.value = false
+    } else {
+      const recommended = recommendOwnerByRegion(row.regionPath)
+      defaultOwnerId.value = recommended ?? undefined
+      recommendedByRule.value = recommended != null
+    }
     assignVisible.value = true
   }
 
@@ -295,43 +429,21 @@
     }
     isBatch.value = true
     assignTarget.value = null
-    assignOwnerId.value = undefined
+    defaultOwnerId.value = undefined
     recommendedByRule.value = false
     assignVisible.value = true
   }
 
-  /** 确认分配（单条/批量共用） */
-  async function handleAssign() {
-    if (!assignOwnerId.value) {
-      ElMessage.warning('请选择负责人')
-      return
-    }
-    const owner = userOptions.value.find((u) => u.id === assignOwnerId.value)
-    try {
-      assigning.value = true
-      if (isBatch.value) {
-        const ids = selectedRows.value.map((r) => r.id)
-        await batchAssignClue(ids, assignOwnerId.value, owner?.name || '')
-        ElMessage.success(`已分配 ${ids.length} 条线索`)
-      } else {
-        if (!assignTarget.value) return
-        await assignClue(assignTarget.value.id, assignOwnerId.value, owner?.name || '')
-        ElMessage.success('分配成功')
-      }
-      assignVisible.value = false
-      // 分配成功后清空勾选态，避免旧行对象残留导致重复分配
-      tableRef.value?.clearSelection()
-      selectedRows.value = []
-      fetchList()
-    } catch (error: any) {
-      ElMessage.error(error.message || '分配失败')
-    } finally {
-      assigning.value = false
-    }
+  /** 分配成功回调：清空勾选态（避免旧行对象残留导致重复分配）并刷新列表 */
+  function handleAssigned() {
+    tableRef.value?.clearSelection()
+    selectedRows.value = []
+    fetchList()
   }
 
   onMounted(() => {
     loadUsers()
+    loadCreatorOptions()
     loadAssignConfig()
     fetchList()
     loadExportColumns()
@@ -340,42 +452,9 @@
 
 <style lang="scss" scoped>
   .clue-pending {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-
-    .filter-card {
-      flex-shrink: 0;
-      border: none !important;
-      box-shadow: none !important;
-      border-radius: 12px;
-
-      :deep(.el-card__body) {
-        padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
-      }
-    }
+    @include listPageLayout;
 
     .table-card {
-      flex: 1;
-      border: none !important;
-      box-shadow: none !important;
-      border-radius: 12px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-
-      :deep(.el-card__body) {
-        padding: 20px;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-      }
-
       .table-toolbar {
         margin-bottom: 12px;
         flex-shrink: 0;
@@ -388,30 +467,7 @@
           margin-left: 0;
         }
       }
-
-      .table-container {
-        flex: 1;
-        overflow: hidden;
-      }
-
-      .pagination-container {
-        display: flex;
-        justify-content: flex-end;
-        margin-top: 16px;
-        flex-shrink: 0;
-      }
     }
 
-    .assign-clue-name {
-      color: var(--el-text-color-primary);
-      font-weight: 500;
-    }
-
-    // 地域规则推荐提示
-    .assign-tip {
-      margin: 4px 0 0;
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
-    }
   }
 </style>

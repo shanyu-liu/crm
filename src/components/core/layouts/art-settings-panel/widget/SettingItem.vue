@@ -18,7 +18,7 @@
     />
 
     <!-- 选择器类型 -->
-    <ElSelect
+    <ElSelect fit-input-width filterable
       v-else-if="config.type === 'select'"
       :model-value="modelValue"
       :style="config.style"

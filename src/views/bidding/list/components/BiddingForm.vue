@@ -1,9 +1,9 @@
 <!-- 招投标项目新增弹窗：包裹 BiddingInfoEdit 表单，支持独立新建与商机转化立项（预填） -->
 <template>
-  <ElDialog
+  <ElDrawer
     v-model="visible"
     :title="props.prefill ? '商机转化立项' : '新增招投标项目'"
-    width="680px"
+    size="960px"
     @closed="emit('closed')"
   >
     <BiddingInfoEdit
@@ -17,7 +17,7 @@
       <ElButton @click="visible = false">取消</ElButton>
       <ElButton type="primary" :loading="editRef?.submitting" @click="handleConfirm">确定</ElButton>
     </template>
-  </ElDialog>
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">

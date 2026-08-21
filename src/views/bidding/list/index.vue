@@ -1,22 +1,27 @@
 <!-- 招投标列表页面：项目筛选、列表、增删改、详情 -->
 <template>
   <div class="bidding-list">
+    <!-- 状态 Tab：进行中(流程态/结果态) / 已作废(仅项目作废)，切换即重置分页并按状态拉取 -->
+    <ElTabs v-model="activeTab" class="status-tabs" @tab-change="handleTabChange">
+      <ElTabPane label="进行中" name="active" />
+      <ElTabPane label="已作废" name="void" />
+    </ElTabs>
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="项目名称">
           <ElInput v-model="filterForm.name" placeholder="输入项目名称" clearable />
         </ElFormItem>
         <ElFormItem label="招标单位">
           <ElInput v-model="filterForm.bidUnit" placeholder="输入招标单位" clearable />
         </ElFormItem>
-        <ElFormItem label="负责人">
-          <ElInput v-model="filterForm.ownerName" placeholder="输入负责人" clearable />
+        <ElFormItem label="标书负责人">
+          <ElInput v-model="filterForm.ownerName" placeholder="输入标书负责人" clearable />
         </ElFormItem>
         <ElFormItem label="投标状态">
-          <ElSelect v-model="filterForm.status" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.status" placeholder="请选择" clearable>
             <ElOption
-              v-for="s in STATUS_OPTIONS"
+              v-for="s in filterStatusOptions"
               :key="s.value"
               :label="s.label"
               :value="s.value"
@@ -24,7 +29,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="立项方式">
-          <ElSelect v-model="filterForm.createType" placeholder="请选择" clearable>
+          <ElSelect fit-input-width filterable v-model="filterForm.createType" placeholder="请选择" clearable>
             <ElOption label="商机转化" value="商机转化" />
             <ElOption label="独立新建" value="独立新建" />
           </ElSelect>
@@ -39,11 +44,7 @@
             value-format="YYYY-MM-DD"
           />
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
@@ -52,7 +53,10 @@
         <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增招投标</ElButton>
+        <!-- 新增仅进行中 Tab 可用，作废 Tab 为归档只读视图 -->
+        <ElButton v-if="activeTab === 'active'" type="primary" :icon="Plus" @click="handleAdd"
+          >新增招投标</ElButton
+        >
         <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
 
@@ -69,6 +73,7 @@
           :action-width="310"
           height="100%"
           empty-text="暂无招投标项目数据"
+          @columns-loaded="onColumnsLoaded"
         >
           <!-- name 列：可点跳招投标详情（链接非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
@@ -86,19 +91,26 @@
               row.bidDeadline
             }}</span>
           </template>
-          <!-- 尾部操作列：详情/调整状态(仅流程态)/操作日志/删除，不参与编排 -->
+          <!-- 尾部操作列：详情/调整状态(仅流程态)/操作日志，不参与编排 -->
           <template #actions="{ row }">
             <ElButton link type="primary" @click="handleViewDetail(row as Bidding)">详情</ElButton>
-            <!-- 调整状态：仅流程态（待审核/已立项/编标中/标书审核中/标书定稿等）显示，结果态经「开标结果」登记变更 -->
+            <!-- 调整状态：仅进行中 Tab 且流程态（待审核/已立项/编标中/标书审核中/标书定稿等）显示，结果态经「开标结果」登记变更 -->
             <ElButton
-              v-if="canAdjustStatus(row as Bidding)"
+              v-if="activeTab === 'active' && canAdjustStatus(row as Bidding)"
               link
               type="warning"
               @click="openStatusDialog(row as Bidding)"
               >调整状态</ElButton
             >
-            <ElButton link type="primary" @click="openHistory(row as Bidding)">操作日志</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as Bidding)">删除</ElButton>
+            <AuditLogButton entity-type="bidding" :entity-id="(row as Bidding).id" />
+            <!-- 作废 Tab：恢复项目至作废前状态 -->
+            <ElButton
+              v-if="activeTab === 'void'"
+              link
+              type="success"
+              @click="handleRestore(row as Bidding)"
+              >恢复</ElButton
+            >
           </template>
         </DynamicTable>
       </div>
@@ -126,12 +138,6 @@
     <!-- 详情抽屉 -->
     <BiddingDetail v-model:open="detailVisible" :bidding-id="currentId" @refresh="fetchList" />
 
-    <!-- 操作日志抽屉 -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      entity-type="bidding"
-      :entity-id="historyId"
-    />
 
     <!-- 调整状态弹窗：仅流程态项目可用 -->
     <AdjustStatusDialog v-model:open="statusVisible" :bidding="statusRow" @success="fetchList" />
@@ -142,39 +148,30 @@
   import { ref, reactive, onMounted, computed } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Search, Plus, Download } from '@element-plus/icons-vue'
-  import { getBiddingList, deleteBidding, type Bidding } from '@/api/bidding'
+  import { Plus, Download } from '@element-plus/icons-vue'
+  import { getBiddingList, restoreBidding, type Bidding } from '@/api/bidding'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { useBiddingExport } from './exportConfig'
   import { getOpportunityDetail } from '@/api/opportunity'
   import BiddingForm from './components/BiddingForm.vue'
   import BiddingDetail from './components/BiddingDetail.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
-  import { useColumnSettings } from '@/composables/useColumnSettings'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import AdjustStatusDialog from './components/AdjustStatusDialog.vue'
   import { STATUS_OPTIONS, statusTagMap, SUBMITTED_STATUSES, type BiddingStatus } from './constants'
 
   defineOptions({ name: 'BiddingList' })
 
-  // 列显示配置：重要字段默认显示，其余默认隐藏，用户可自行勾选
-  const { checkList, reset: resetColumns } = useColumnSettings('bidding-list', [
-    { prop: 'id', label: '招投标ID', defaultVisible: true },
-    { prop: 'bidUnit', label: '招标单位', defaultVisible: true },
-    { prop: 'createType', label: '立项方式', defaultVisible: true },
-    { prop: 'status', label: '投标状态', defaultVisible: true },
-    { prop: 'projectType', label: '项目类型', defaultVisible: false },
-    { prop: 'region', label: '项目所在区域', defaultVisible: false },
-    { prop: 'marketOwner', label: '市场负责人', defaultVisible: false },
-    { prop: 'budget', label: '项目预算(万元)', defaultVisible: true },
-    { prop: 'bidDeadline', label: '投标截止时间', defaultVisible: true },
-    { prop: 'openTime', label: '开标时间', defaultVisible: false },
-    { prop: 'announceTime', label: '招标公告发布时间', defaultVisible: false },
-    { prop: 'industryLine', label: '行业线', defaultVisible: false },
-    { prop: 'ownerName', label: '负责人', defaultVisible: true },
-    { prop: 'createTime', label: '创建时间', defaultVisible: true },
-    { prop: 'updateTime', label: '更新时间', defaultVisible: false }
-  ])
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('bidding-list')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
 
   // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
   const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
@@ -195,6 +192,13 @@
     createType: '',
     deadlineRange: undefined as [string, string] | undefined
   })
+  // 状态 Tab：active=进行中（流程态+结果态），void=已作废（仅项目作废）
+  const activeTab = ref<'active' | 'void'>('active')
+  // 状态筛选下拉选项：始终排除「项目作废」（作废项目专由「已作废」Tab 承载），
+  // 防止用户在进行中 Tab 手选该状态绕过 Tab 隔离拉取作废项目
+  const filterStatusOptions = computed(() =>
+    STATUS_OPTIONS.filter((s) => s.value !== '项目作废')
+  )
 
   const route = useRoute()
   const router = useRouter()
@@ -221,11 +225,12 @@
   async function fetchList() {
     loading.value = true
     try {
+      // 作废 Tab 固定按「项目作废」拉取；进行中 Tab 沿用筛选状态（mock 默认排除项目作废）
       const { data } = await getBiddingList({
         name: filterForm.name || undefined,
         bidUnit: filterForm.bidUnit || undefined,
         ownerName: filterForm.ownerName || undefined,
-        status: filterForm.status,
+        status: activeTab.value === 'void' ? '项目作废' : filterForm.status,
         createType: filterForm.createType || undefined,
         bidDeadlineStart: filterForm.deadlineRange?.[0] || undefined,
         bidDeadlineEnd: filterForm.deadlineRange?.[1] || undefined,
@@ -243,7 +248,10 @@
 
   // 导出：主体列跟随「招投标详情/基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
   // 一对多明细（招标文件/竞对/评审/质疑）各成一个 Sheet，通过项目ID+名称关联主表
-  const { exporting, progressText, handleExport, loadExportColumns } = useBiddingExport(filterForm)
+  const { exporting, progressText, handleExport, loadExportColumns } = useBiddingExport(
+    filterForm,
+    () => activeTab.value === 'void'
+  )
 
   function handleSearch() {
     pagination.page = 1
@@ -260,6 +268,33 @@
       deadlineRange: undefined
     })
     handleSearch()
+  }
+
+  // 切换状态 Tab：清空筛选状态并回到首页重新拉取
+  function handleTabChange() {
+    filterForm.status = undefined
+    pagination.page = 1
+    fetchList()
+  }
+
+  // 恢复作废项目：二次确认后还原至作废前状态
+  async function handleRestore(row: Bidding) {
+    try {
+      await ElMessageBox.confirm(
+        `确认恢复项目「${row.name}」？将还原为作废前的状态。`,
+        '恢复确认',
+        { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+      )
+    } catch {
+      return
+    }
+    try {
+      await restoreBidding(row.id)
+      ElMessage.success('已恢复项目')
+      fetchList()
+    } catch (error: any) {
+      ElMessage.error(error.message || '恢复项目失败')
+    }
   }
 
   function handleAdd() {
@@ -312,13 +347,6 @@
     detailVisible.value = true
   }
 
-  // 操作日志抽屉
-  const historyVisible = ref(false)
-  const historyId = ref<number | null>(null)
-  function openHistory(row: Bidding) {
-    historyId.value = row.id
-    historyVisible.value = true
-  }
 
   // 调整状态：仅流程态（未进入已投标及之后终态）项目可手动切换，结果态经开标结果登记变更
   // 弹窗提交逻辑在 AdjustStatusDialog 组件内，父组件仅负责按钮显示与打开
@@ -327,25 +355,13 @@
 
   /** 是否允许手动调整状态：未进入已投标及之后阶段才可调整 */
   function canAdjustStatus(row: Bidding) {
-    return !SUBMITTED_STATUSES.includes(row.status as BiddingStatus)
+    // 已投标及之后结果态、以及已作废态均不可手动调整（作废项目只能走恢复流程）
+    return row.status !== '项目作废' && !SUBMITTED_STATUSES.includes(row.status as BiddingStatus)
   }
 
   function openStatusDialog(row: Bidding) {
     statusRow.value = row
     statusVisible.value = true
-  }
-
-  async function handleDelete(row: Bidding) {
-    try {
-      await ElMessageBox.confirm(`确定删除招投标项目"${row.name}"吗？删除后将无法恢复`, '提示', {
-        type: 'warning'
-      })
-      await deleteBidding(row.id)
-      ElMessage.success('删除成功')
-      fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
-    }
   }
 
   onMounted(() => {
@@ -373,6 +389,15 @@
     flex-direction: column;
     gap: 16px;
 
+    // 状态 Tab：紧贴顶部，去除默认下边距
+    .status-tabs {
+      flex-shrink: 0;
+
+      :deep(.el-tabs__header) {
+        margin-bottom: 0;
+      }
+    }
+
     .filter-card {
       flex-shrink: 0;
       border: none !important;
@@ -381,10 +406,6 @@
 
       :deep(.el-card__body) {
         padding: 12px 20px;
-      }
-
-      .filter-form {
-        @include responsiveFilterForm();
       }
     }
 

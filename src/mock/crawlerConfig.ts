@@ -311,7 +311,17 @@ function normalizeCrawlTimes(value) {
 
 /** 获取爬虫平台配置列表（分页，密码脱敏） */
 export function getCrawlerPlatformListMock(params = {}) {
-  const { name, status, page = 1, pageSize = 10 } = params || {}
+  const {
+    name,
+    status,
+    account,
+    keywords,
+    frequency,
+    startTime,
+    endTime,
+    page = 1,
+    pageSize = 10
+  } = params || {}
   let filtered = [...mockCrawlerPlatforms]
   if (name) {
     filtered = filtered.filter((p) => p.name.includes(name))
@@ -319,6 +329,22 @@ export function getCrawlerPlatformListMock(params = {}) {
   if (status !== undefined && status !== null && status !== '') {
     const statusValue = typeof status === 'string' ? parseInt(status) : status
     filtered = filtered.filter((p) => p.status === statusValue)
+  }
+  if (account) {
+    filtered = filtered.filter((p) => (p.account || '').includes(account))
+  }
+  if (keywords) {
+    filtered = filtered.filter((p) => (p.keywords || '').includes(keywords))
+  }
+  if (frequency) {
+    filtered = filtered.filter((p) => p.frequency === frequency)
+  }
+  if (startTime) {
+    filtered = filtered.filter((p) => p.createTime >= startTime)
+  }
+  if (endTime) {
+    const end = endTime + ' 23:59:59'
+    filtered = filtered.filter((p) => p.createTime <= end)
   }
   const start = (page - 1) * pageSize
   const list = filtered.slice(start, start + Number(pageSize)).map(desensitize)

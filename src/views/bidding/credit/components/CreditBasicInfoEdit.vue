@@ -46,17 +46,19 @@
         >
       </div>
       <ElTable :data="branches" border size="small" empty-text="暂无分支机构，可点击添加">
-        <ElTableColumn prop="companyName" label="公司名称" min-width="180" show-overflow-tooltip />
-        <ElTableColumn prop="registerAddress" label="注册地址" min-width="180" show-overflow-tooltip />
-        <ElTableColumn prop="leader" label="负责人" width="120" />
-        <ElTableColumn prop="establishDate" label="成立时间" width="130" />
-        <ElTableColumn prop="province" label="所属省份" width="110" />
-        <ElTableColumn label="操作" width="110" align="center"
+        <ElTableColumn prop="companyName" label="公司名称" min-width="180" align="center" show-overflow-tooltip />
+        <ElTableColumn prop="registerAddress" label="注册地址" min-width="180" align="center" show-overflow-tooltip />
+        <ElTableColumn prop="leader" label="负责人" width="120" align="center" />
+        <ElTableColumn prop="establishDate" label="成立时间" width="130" align="center" />
+        <ElTableColumn prop="province" label="所属省份" width="110" align="center" />
+        <ElTableColumn label="操作" width="110" align="left"
           ><template #default="{ row, $index }">
-            <ElButton link type="primary" @click="openBranchDialog(row as CompanyBranch, $index)"
-              >编辑</ElButton
-            >
-            <ElButton link type="danger" @click="removeBranch($index)">删除</ElButton>
+            <div class="op-actions">
+              <ElButton link type="primary" @click="openBranchDialog(row as CompanyBranch, $index)"
+                >编辑</ElButton
+              >
+              <ElButton link type="danger" @click="removeBranch($index)">删除</ElButton>
+            </div>
           </template></ElTableColumn
         >
       </ElTable>
@@ -72,26 +74,28 @@
       </div>
       <ElTable :data="finances" border size="small" empty-text="暂无财务信息，可点击添加">
         <ElTableColumn prop="year" label="年度" width="90" align="center" />
-        <ElTableColumn label="资产总额(元)" min-width="130" align="right"
+        <ElTableColumn label="资产总额(元)" min-width="130" align="center"
           ><template #default="{ row }">{{ formatAmount(row.totalAssets) }}</template></ElTableColumn
         >
-        <ElTableColumn label="负债总额(元)" min-width="130" align="right"
+        <ElTableColumn label="负债总额(元)" min-width="130" align="center"
           ><template #default="{ row }">{{
             formatAmount(row.totalLiabilities)
           }}</template></ElTableColumn
         >
-        <ElTableColumn label="营业收入(元)" min-width="130" align="right"
+        <ElTableColumn label="营业收入(元)" min-width="130" align="center"
           ><template #default="{ row }">{{ formatAmount(row.revenue) }}</template></ElTableColumn
         >
-        <ElTableColumn label="净利润(元)" min-width="130" align="right"
+        <ElTableColumn label="净利润(元)" min-width="130" align="center"
           ><template #default="{ row }">{{ formatAmount(row.netProfit) }}</template></ElTableColumn
         >
-        <ElTableColumn label="操作" width="110" align="center"
+        <ElTableColumn label="操作" width="110" align="left"
           ><template #default="{ row, $index }">
-            <ElButton link type="primary" @click="openFinanceDialog(row as CreditFinance, $index)"
-              >编辑</ElButton
-            >
-            <ElButton link type="danger" @click="removeFinance($index)">删除</ElButton>
+            <div class="op-actions">
+              <ElButton link type="primary" @click="openFinanceDialog(row as CreditFinance, $index)"
+                >编辑</ElButton
+              >
+              <ElButton link type="danger" @click="removeFinance($index)">删除</ElButton>
+            </div>
           </template></ElTableColumn
         >
       </ElTable>

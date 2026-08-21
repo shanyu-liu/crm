@@ -73,7 +73,7 @@ export interface Opportunity {
   industryLine: string
   // 关联招标公示（招投标公告链接）
   relatedTenderUrl: string
-  // 线索来源渠道：1客户转介绍 2招投标平台 3线下展会 4其他
+  // 商机来源：1客户转介绍 3线下展会 4其他（5线索转化为系统生成，仅展示映射）
   stage: number
   source: number
   // 线索等级：A/B/C 三级，手动标记
@@ -90,11 +90,17 @@ export interface Opportunity {
   creatorName: string
   // 分配状态：1待分配（等待负责人二次分配） 2已分配
   assignStatus: number
+  // 是否被人工手动指派过：为 true 时自动分配不再覆盖其负责人
+  manualAssigned?: boolean
   // 招投标立项分配：被指定去创建招投标项目的下属 ID/姓名
   biddingAssigneeId?: number | null
   biddingAssigneeName?: string
   // 招投标立项分配状态：待分配（转招投标后待招投标负责人指定）/ 已分配（已指定下属）/ 已立项（下属已创建招投标项目）
   biddingAssignStatus?: string
+  // 转化出的招投标项目 ID：立项（创建招投标项目）后回写，供商机↔招投标项目关联跳转，未立项为 null
+  biddingId?: number | null
+  // 转化出的招投标项目名称：与 biddingId 成对回写，供立项分配/待立项列表展示「立项名称」文本，未立项为 null
+  biddingName?: string | null
   budget: number
   // 项目类型（多选）：1支撑型项目 2紧密型项目，决定下方专属字段组是否填写
   businessTypes: number[]
@@ -106,10 +112,18 @@ export interface Opportunity {
   auditStatus: number | null
   invalidReason: number | null
   invalidReasonDesc: string
+  // 作废前的商机阶段（stage 置 8 无效时留存，恢复时还原到此阶段；未作废过为 null）
+  preVoidStage?: number | null
   // 来源线索 ID（source=5线索转化时有值，用于追溯由哪个线索转化而来）
   sourceClueId?: number | null
   // 来源线索客户名称（转化时冗余留存，供商机详情直接展示，无需回查线索）
   sourceClueName?: string
+  // 溯源实体类型：随线索转化带出，3合同到期(关联合同) 4投标未中标(关联招投标项目)，其余来源为 null
+  sourceRefType?: number | null
+  // 溯源实体 ID：合同到期=合同ID，投标未中标=招投标项目ID，供追溯原始招投标项目/合同跳转
+  sourceRefId?: number | null
+  // 溯源实体名称：合同名称 / 招投标项目名称，转化时冗余留存供详情可点击展示
+  sourceRefName?: string
   crawlerPlatform: string
   crawlerKeywords: string
   // 爬取来源公告的原始 URL（溯源用，原网站删除后仍留存记录）
@@ -129,27 +143,25 @@ export interface Opportunity {
 type TagType = 'primary' | 'success' | 'warning' | 'danger' | 'info'
 
 /**
- * 线索来源渠道下拉选项（供录入表单选择）：1客户转介绍 2招投标平台 3线下展会 4其他
+ * 商机来源下拉选项（供录入表单选择）：1客户转介绍 3线下展会 4其他
  * 注意：5线索转化为系统生成来源，不在录入表单可选项内，仅用于展示映射
  */
 export const SOURCE_OPTIONS = [
   { label: '客户转介绍', value: 1 },
-  { label: '招投标平台', value: 2 },
   { label: '线下展会', value: 3 },
   { label: '其他', value: 4 }
 ]
 
-/** 线索来源渠道枚举映射（value → 文案）：5线索转化为线索模块转化而来的商机 */
+/** 商机来源枚举映射（value → 文案）：5线索转化为线索模块转化而来的商机 */
 export const sourceMap: Record<number, string> = {
   1: '客户转介绍',
-  2: '招投标平台',
   3: '线下展会',
   4: '其他',
   5: '线索转化'
 }
 
 /**
- * 线索来源渠道筛选下拉选项（含 5线索转化）
+ * 商机来源筛选下拉选项（含 5线索转化）
  * 供商机列表/公海池等筛选使用；录入表单仍用 SOURCE_OPTIONS（不含线索转化，因其为系统生成来源）
  */
 export const SOURCE_FILTER_OPTIONS = [...SOURCE_OPTIONS, { label: '线索转化', value: 5 }]
@@ -194,8 +206,8 @@ export const STAGE_OPTIONS = [
 ]
 
 /**
- * 手动调整状态可选项（排除转招投标 4 系统态与无效 8 独立流程态）
- * 仅允许人工在跟进类与结果类状态间切换
+ * 手动调整状态可选项（排除转招投标 4 系统态）
+ * 允许人工在跟进类、结果类状态间切换，并可置为无效(8)替代删除；置无效需填无效原因
  */
 export const STAGE_ADJUST_OPTIONS = [
   { label: '待跟进', value: 1 },
@@ -203,7 +215,8 @@ export const STAGE_ADJUST_OPTIONS = [
   { label: '谈判中', value: 3 },
   { label: '已赢单', value: 5 },
   { label: '已输单', value: 6 },
-  { label: '已终止', value: 7 }
+  { label: '已终止', value: 7 },
+  { label: '无效', value: 8 }
 ]
 
 /** 商机阶段标签映射（含无效态，展示用超集） */
@@ -328,6 +341,12 @@ export const assignStatusMap: Record<number, { label: string; tagType: TagType }
   2: { label: '已分配', tagType: 'success' }
 }
 
+/** 分配状态筛选下拉选项 */
+export const ASSIGN_STATUS_OPTIONS = [
+  { label: '待分配', value: 1 },
+  { label: '已分配', value: 2 }
+]
+
 /** 爬虫商机审核状态枚举映射：1待审核 2有效 3无效 */
 export const auditStatusMap: Record<number, { label: string; tagType: TagType }> = {
   1: { label: '待审核', tagType: 'warning' },
@@ -403,6 +422,24 @@ export function getOpportunityList(params?: OpportunityListParams) {
 }
 
 /**
+ * 获取作废商机列表（分页，仅 stage=8 无效商机）
+ * 主列表已过滤无效商机，此接口专供列表页「已作废」Tab 承载。
+ * GET /admin/crm/opportunity/void-list
+ */
+export function getVoidOpportunityList(params?: OpportunityListParams) {
+  return request.get<PageData<Opportunity>>({ url: '/admin/crm/opportunity/void-list', params })
+}
+
+/**
+ * 恢复作废商机（stage=8 → 还原作废前状态，清空无效原因）
+ * POST /admin/crm/opportunity/restore/:id
+ * @param id 商机 ID
+ */
+export function restoreOpportunity(id: number) {
+  return request.post({ url: `/admin/crm/opportunity/restore/${id}` })
+}
+
+/**
  * 获取商机详情
  * GET /admin/crm/opportunity/detail/:id
  */
@@ -424,14 +461,6 @@ export function addOpportunity(data: Partial<Opportunity>) {
  */
 export function updateOpportunity(data: Partial<Opportunity> & { id: number }) {
   return request.put({ url: '/admin/crm/opportunity/update', data })
-}
-
-/**
- * 删除商机
- * DELETE /admin/crm/opportunity/delete/:id
- */
-export function deleteOpportunity(id: number) {
-  return request.del({ url: `/admin/crm/opportunity/delete/${id}` })
 }
 
 /**
@@ -466,9 +495,13 @@ export function uploadCostEstimation(
 
 /**
  * 手动调整商机状态
+ * 置为无效(stage=8)时须传 invalidReason（无效原因），可选 invalidReasonDesc（原因说明）。
  * POST /admin/crm/opportunity/adjust-stage/:id
  */
-export function adjustOpportunityStage(id: number, data: { stage: number; remark?: string }) {
+export function adjustOpportunityStage(
+  id: number,
+  data: { stage: number; remark?: string; invalidReason?: number; invalidReasonDesc?: string }
+) {
   return request.post({ url: `/admin/crm/opportunity/adjust-stage/${id}`, data })
 }
 
@@ -498,17 +531,37 @@ export interface BiddingAssignRecord {
 /**
  * 获取招投标立项分配列表（已转招投标、待/已指定立项负责人的商机）
  * GET /admin/crm/opportunity/bidding-assign/list
- * 说明：待分配商机为短生命周期数据（分配后即流转、立项后即移出），量级天然有限，故不分页；
- * 若真实业务量增长，后端应改为分页返回 PageData<Opportunity>。
+ * 说明：含「待分配/已分配/已立项」三态——已立项行保留在列表，供招投标负责人查看下属立项结果（立项名称+链接）；
+ * 待分配商机为短生命周期数据，量级天然有限，故不分页；若真实业务量增长，后端应改为分页返回 PageData<Opportunity>。
  */
 export function getBiddingAssignList(params?: {
   name?: string
   customerName?: string
-  /** 分配状态：待分配/已分配 */
+  /** 分配状态：待分配/已分配/已立项 */
   biddingAssignStatus?: string
 }) {
   return request.get<Opportunity[]>({
     url: '/admin/crm/opportunity/bidding-assign/list',
+    params
+  })
+}
+
+/**
+ * 获取招投标待立项列表（招投标专员专属工作台：分配给本人、待创建或已创建项目的立项任务）
+ * GET /admin/crm/opportunity/bidding-pending-init/list
+ * 说明：与立项分配页数据同源（Opportunity），但过滤维度不同——本接口含「已分配 + 已立项」两态且按当前登录立项负责人过滤，
+ * 供专员查看本人立项任务全景；真实后端应从会话/Token 解析当前登录人 ID，不信任前端传入的 assigneeId，防越权查看他人任务。
+ */
+export function getBiddingPendingInitList(params?: {
+  name?: string
+  customerName?: string
+  /** 立项状态：已分配（待创建项目）/已立项（已创建项目），不传返回两态全部 */
+  biddingAssignStatus?: string
+  /** 立项负责人 ID（仅返回归属本人的任务） */
+  assigneeId?: number
+}) {
+  return request.get<Opportunity[]>({
+    url: '/admin/crm/opportunity/bidding-pending-init/list',
     params
   })
 }
@@ -663,18 +716,34 @@ export function saveAssignConfig(data: AssignConfig) {
   return request.put({ url: '/admin/crm/opportunity-assign/config', data })
 }
 
-/** 待分配商机列表查询参数 */
+/** 商机分配列表查询参数 */
 export interface PendingAssignListParams {
   name?: string
   customerName?: string
+  /** 商机状态筛选（stage 枚举） */
+  stage?: number
+  /** 商机来源筛选（source 枚举） */
+  source?: number
+  /** 线索等级筛选（A/B/C） */
+  leadLevel?: string
+  /** 项目类型筛选（单值，命中 businessTypes 数组即匹配） */
+  businessType?: number
+  /** 负责人筛选 */
+  ownerId?: number
   creatorId?: number
+  /** 分配状态筛选：1待分配 2已分配（不传则全量） */
+  assignStatus?: number
+  /** 创建时间范围（起，YYYY-MM-DD） */
+  startTime?: string
+  /** 创建时间范围（止，YYYY-MM-DD） */
+  endTime?: string
   page?: number
   pageSize?: number
 }
 
 /**
- * 获取待分配商机列表（分页）
- * 待分配商机：新录入后按分配规则未匹配到负责人（无地域或地域未覆盖）、等待管理员手动分配的商机
+ * 获取商机分配列表（分页）
+ * 显示全量参与分配的商机（含已分配），供管理员统一调整负责人；可按分配状态筛选
  * GET /admin/crm/opportunity-assign/pending
  */
 export function getPendingAssignList(params?: PendingAssignListParams) {

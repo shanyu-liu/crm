@@ -62,7 +62,7 @@
   // 合同到期线索生成规则（单例全局配置）
   const config = reactive<ExpiryClueRule>({
     enabled: true,
-    advanceDays: 30,
+    advanceDays: 90,
     remark: ''
   })
   const configLoading = ref(false)
@@ -74,7 +74,7 @@
       const { data } = await getExpiryClueRule()
       if (data) {
         config.enabled = data.enabled ?? true
-        config.advanceDays = data.advanceDays ?? 30
+        config.advanceDays = data.advanceDays ?? 90
         config.remark = data.remark ?? ''
       }
     } catch (error: any) {

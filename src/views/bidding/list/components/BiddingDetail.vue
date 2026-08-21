@@ -18,7 +18,7 @@
           <!-- 只读态显示操作日志/编辑，编辑态显示保存/取消 -->
           <template #actions>
             <template v-if="!editMode">
-              <ElButton link type="primary" @click="openHistory('bidding')">操作日志</ElButton>
+              <AuditLogButton entity-type="bidding" :entity-id="biddingId" />
               <ElButton link type="primary" @click="editMode = true">编辑</ElButton>
             </template>
             <template v-else>
@@ -83,9 +83,7 @@
             >
               <!-- 操作日志按钮注入子组件区块头右侧，与上传按钮同行 -->
               <template #header-extra>
-                <ElButton link type="primary" @click="openHistory('biddingDocument')"
-                  >操作日志</ElButton
-                >
+                <AuditLogButton entity-type="biddingDocument" :entity-id="biddingId" />
               </template>
             </DocumentTab>
           </ElTabPane>
@@ -106,9 +104,7 @@
             <div class="block-header">
               <span class="block-title">结果登记</span>
               <div>
-                <ElButton link type="primary" @click="openHistory('biddingResult')"
-                  >操作日志</ElButton
-                >
+                <AuditLogButton entity-type="biddingResult" :entity-id="biddingId" />
                 <ElButton
                   v-if="canRegister && !hasResult"
                   link
@@ -231,9 +227,7 @@
             <div class="block-header">
               <span class="block-title">竞对信息</span>
               <div>
-                <ElButton link type="primary" @click="openHistory('biddingCompetitor')"
-                  >操作日志</ElButton
-                >
+                <AuditLogButton entity-type="biddingCompetitor" :entity-id="biddingId" />
                 <ElButton link type="primary" @click="competitorVisible = true">竞对管理</ElButton>
               </div>
             </div>
@@ -266,9 +260,7 @@
             >
               <!-- 操作日志按钮注入子组件区块头右侧，与登记质疑按钮同行 -->
               <template #header-extra>
-                <ElButton link type="primary" @click="openHistory('biddingReview')"
-                  >操作日志</ElButton
-                >
+                <AuditLogButton entity-type="biddingReview" :entity-id="biddingId" />
               </template>
             </ReviewTab>
           </ElTabPane>
@@ -299,8 +291,12 @@
           </ElTabPane>
 
           <!-- 审批流程：独立展示本项目的审批流，为后续接入审批流系统预留 -->
-          <ElTabPane label="审批流程" name="approval" lazy>
-            <ApprovalFlow entity-type="bidding" :entity-id="detail?.id ?? null" />
+          <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+            <ApprovalFlow
+              entity-type="bidding"
+              :entity-id="detail?.id ?? null"
+              @count-change="approvalCount = $event"
+            />
           </ElTabPane>
         </ElTabs>
       </template>
@@ -333,12 +329,6 @@
       :preset-bidding="presetBidding"
       @success="loadFees"
     />
-    <!-- 操作日志抽屉（基本信息/招标文件/投标结果/开标复盘共用，按 historyType 切换实体类型） -->
-    <OperationHistoryDrawer
-      v-model:open="historyVisible"
-      :entity-type="historyType"
-      :entity-id="biddingId"
-    />
     <!-- 来源商机详情抽屉：复用商机列表详情组件，展示转化来源商机完整信息 -->
     <OpportunityDetail v-model:open="sourceOppVisible" :opportunity-id="sourceOppId" />
   </ElDrawer>
@@ -364,7 +354,7 @@
   import BiddingInfoEdit from './BiddingInfoEdit.vue'
   import BidDocumentTab from './BidDocumentTab.vue'
   import FeeForm from '@/views/bidding/fee/components/FeeForm.vue'
-  import OperationHistoryDrawer from '@/components/OperationHistoryDrawer/index.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
@@ -397,18 +387,11 @@
   const documentCount = ref(0)
   const bidDocumentCount = ref(0)
   const reviewCount = ref(0)
-  // 操作日志抽屉可见性 + 当前查看的模块实体类型（4 个 Tab 共用一个抽屉，entityId 统一用 biddingId）
-  const historyVisible = ref(false)
-  const historyType = ref('bidding')
+  // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
+  const approvalCount = ref(0)
   // 来源商机详情抽屉可见性 + 当前查看的商机 ID
   const sourceOppVisible = ref(false)
   const sourceOppId = ref<number | null>(null)
-
-  /** 打开操作日志抽屉，按来源 Tab 切换模块实体类型 */
-  function openHistory(type: string) {
-    historyType.value = type
-    historyVisible.value = true
-  }
 
   /** 打开来源商机详情抽屉，展示转化来源商机信息 */
   function openSourceOpportunity() {

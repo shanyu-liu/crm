@@ -1,9 +1,9 @@
-<!-- 招投标立项分配页面：商机转招投标后进入本列表，招投标负责人指定下属去创建招投标项目，分配历史留存 -->
+<!-- 招投标立项分配页面：商机转招投标后进入本列表，招投标负责人指定下属去创建招投标项目，操作日志留存 -->
 <template>
   <div class="assign-owner">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
-      <ElForm :model="filterForm" :inline="true" class="filter-form">
+      <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="商机名称">
           <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
         </ElFormItem>
@@ -11,7 +11,7 @@
           <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
         </ElFormItem>
         <ElFormItem label="分配状态">
-          <ElSelect
+          <ElSelect fit-input-width filterable
             v-model="filterForm.biddingAssignStatus"
             placeholder="全部"
             clearable
@@ -19,13 +19,10 @@
           >
             <ElOption label="待分配" value="待分配" />
             <ElOption label="已分配" value="已分配" />
+            <ElOption label="已立项" value="已立项" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem>
-          <ElButton type="primary" :icon="Search" @click="handleSearch">搜索</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-        </ElFormItem>
-      </ElForm>
+      </FilterBar>
     </ElCard>
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
@@ -33,6 +30,7 @@
         <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
           exporting && progressText ? progressText : '导出 Excel'
         }}</ElButton>
+        <ColumnSettings v-model="checkList" @reset="resetColumns" />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「立项分配/列表列」编排决定；分配状态默认值+条件色标签走插槽 -->
@@ -42,36 +40,58 @@
           sub-module="list_column"
           :data="tableData"
           :data-loading="loading"
+          :hidden-codes="hiddenCodes"
           height="100%"
           empty-text="暂无待分配的商机转招投标记录"
           :action-width="250"
+          @columns-loaded="onColumnsLoaded"
         >
-          <!-- 分配状态：默认「待分配」，已分配 success / 待分配 warning -->
+          <!-- 分配状态：默认「待分配」，已分配/已立项 success / 待分配 warning -->
           <template #col:biddingAssignStatus="{ row }">
             <ElTag
-              :type="(row.biddingAssignStatus || '待分配') === '已分配' ? 'success' : 'warning'"
+              :type="(row.biddingAssignStatus || '待分配') === '待分配' ? 'warning' : 'success'"
               size="small"
               disable-transitions
             >
               {{ row.biddingAssignStatus || '待分配' }}
             </ElTag>
           </template>
-          <!-- 操作列 -->
+          <!-- 立项名称：已立项行显示可点击项目名，点击跳转招投标列表并打开对应项目详情；未立项显示 - -->
+          <template #col:biddingName="{ row }">
+            <ElButton
+              v-if="row.biddingId != null"
+              link
+              type="primary"
+              @click="viewBidding(row as Opportunity)"
+              >{{ row.biddingName || '查看项目' }}</ElButton
+            >
+            <span v-else>-</span>
+          </template>
+          <!-- 操作列：已立项为终态，只给「查看项目」；待分配/已分配给「指定立项人/改派」 -->
           <template #actions="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as Opportunity)">查看详情</ElButton>
-            <ElButton link type="primary" @click="openAssign(row as Opportunity)">
+            <ElButton link type="primary" @click="openDetail(row as Opportunity)"
+              >查看详情</ElButton
+            >
+            <ElButton
+              v-if="(row.biddingAssignStatus || '待分配') === '已立项'"
+              link
+              type="primary"
+              @click="viewBidding(row as Opportunity)"
+              >查看项目</ElButton
+            >
+            <ElButton v-else link type="primary" @click="openAssign(row as Opportunity)">
               {{ (row.biddingAssignStatus || '待分配') === '已分配' ? '改派' : '指定立项人' }}
             </ElButton>
-            <ElButton link type="primary" @click="openHistory(row as Opportunity)">分配历史</ElButton>
+            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
           </template>
         </DynamicTable>
       </div>
     </ElCard>
     <!-- 分配/改派弹窗 -->
-    <ElDialog
+    <ElDrawer
       v-model="assignVisible"
       :title="isReassign ? '改派立项负责人' : '指定立项负责人'"
-      width="520px"
+      size="960px"
       @closed="resetAssignForm"
     >
       <ElForm ref="assignFormRef" :model="assignForm" :rules="assignRules" label-width="100px">
@@ -79,7 +99,7 @@
           <span>{{ currentRow?.name }}</span>
         </ElFormItem>
         <ElFormItem label="立项负责人" prop="assigneeId">
-          <ElSelect
+          <ElSelect fit-input-width
             v-model="assignForm.assigneeId"
             filterable
             placeholder="请选择立项负责人"
@@ -102,57 +122,61 @@
         <ElButton @click="assignVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="assignSubmitting" @click="handleAssign">确定</ElButton>
       </template>
-    </ElDialog>
+    </ElDrawer>
 
-    <!-- 分配历史弹窗 -->
-    <ElDialog v-model="historyVisible" title="立项负责人分配历史" width="600px">
-      <ElTimeline v-if="historyRecords.length">
-        <ElTimelineItem
-          v-for="record in historyRecords"
-          :key="record.id"
-          :timestamp="record.createTime"
-          placement="top"
-        >
-          <div class="history-item">
-            <span class="history-owner">分配给：{{ record.assigneeName }}</span>
-          </div>
-          <div class="history-remark">说明：{{ record.remark || '-' }}</div>
-          <div class="history-operator">操作人：{{ record.operator }}</div>
-        </ElTimelineItem>
-      </ElTimeline>
-      <ElEmpty v-else description="暂无分配记录" :image-size="60" />
-    </ElDialog>
 
     <!-- 商机详情抽屉（复用商机管理详情，信息一致） -->
-    <OpportunityDetail v-model:open="detailVisible" :opportunity-id="detailId" @refresh="fetchList" />
+    <OpportunityDetail
+      v-model:open="detailVisible"
+      :opportunity-id="detailId"
+      @refresh="fetchList"
+    />
   </div>
 </template>
 <script setup lang="ts">
   // 招投标立项分配：已转招投标的商机在此指定/改派立项负责人，分配后生成下属立项待办
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
+  import { useRouter } from 'vue-router'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { Search, Document } from '@element-plus/icons-vue'
+  import { Document } from '@element-plus/icons-vue'
   import {
     getBiddingAssignList,
     assignBiddingOwner,
     getBiddingAssignHistory,
-    stageTagMap,
-    sourceMap,
-    leadLevelTagMap,
-    mapMultiLabels,
-    formatRegionsText,
-    invalidReasonMap,
-    assignStatusMap,
-    BUSINESS_TYPE_OPTIONS,
-    type Opportunity,
-    type BiddingAssignRecord
+    type Opportunity
   } from '@/api/opportunity'
+  import FilterBar from '@/components/FilterBar/index.vue'
   import { getUserList } from '@/api/organization'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import {
+    assignExportColumns,
+    assignParentColumns
+  } from '@/views/bidding/shared/assignExportColumns'
   import { useExcelExport } from '@/composables/useExcelExport'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import ColumnSettings from '@/components/ColumnSettings/index.vue'
+  import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'BiddingAssignOwner' })
+
+  const router = useRouter()
+
+  // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
+  const {
+    checkList,
+    syncColumns,
+    reset: resetColumns
+  } = useDynamicColumnSettings('bidding-assign-owner')
+
+  /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
+  function onColumnsLoaded(columns: PlacementFieldItem[]) {
+    syncColumns(columns)
+  }
+
+  // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
+  const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
@@ -195,77 +219,7 @@
     fetchList()
   }
 
-  // 导出主表列：补全 Opportunity 全部字段（枚举/多选转中文），该接口直接返回全量数组
-  const exportColumns = [
-    { prop: 'id', label: '商机ID' },
-    { prop: 'name', label: '商机名称' },
-    { prop: 'customerName', label: '客户单位' },
-    { prop: 'contactName', label: '联系人姓名' },
-    { prop: 'contactPhone', label: '联系人电话' },
-    { prop: 'contactAddress', label: '联系地址' },
-    { prop: 'businessRegion', label: '业务区域' },
-    { prop: 'industryLine', label: '所属行业线' },
-    {
-      prop: 'stage',
-      label: '商机状态',
-      formatter: (v: unknown) => stageTagMap[v as number]?.label || '-'
-    },
-    {
-      prop: 'source',
-      label: '线索来源渠道',
-      formatter: (v: unknown) => sourceMap[v as number] || '-'
-    },
-    {
-      prop: 'leadLevel',
-      label: '线索等级',
-      formatter: (v: unknown) => leadLevelTagMap[v as string]?.label || '-'
-    },
-    {
-      prop: 'businessTypes',
-      label: '项目类型',
-      formatter: (_v: unknown, row: Record<string, unknown>) =>
-        mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes as number[]) || '-'
-    },
-    { prop: 'budget', label: '商机金额(万元)' },
-    { prop: 'leadObtainDate', label: '线索获取日期' },
-    {
-      prop: 'businessRegions',
-      label: '项目服务/施工地点',
-      formatter: (_v: unknown, row: Record<string, unknown>) =>
-        formatRegionsText(row as Partial<Opportunity>)
-    },
-    { prop: 'relatedTenderUrl', label: '关联招标公示' },
-    { prop: 'ownerName', label: '招投标负责人', formatter: (v: unknown) => (v as string) || '公海池' },
-    { prop: 'deptName', label: '分配部门' },
-    { prop: 'creatorName', label: '创建人' },
-    {
-      prop: 'assignStatus',
-      label: '分配状态',
-      formatter: (v: unknown) => assignStatusMap[v as number]?.label || '-'
-    },
-    { prop: 'biddingAssigneeName', label: '立项负责人' },
-    {
-      prop: 'biddingAssignStatus',
-      label: '立项分配状态',
-      formatter: (v: unknown) => (v as string) || '待分配'
-    },
-    {
-      prop: 'invalidReason',
-      label: '无效原因',
-      formatter: (v: unknown) => (v == null ? '' : invalidReasonMap[v as number] || '-')
-    },
-    { prop: 'invalidReasonDesc', label: '无效原因说明' },
-    { prop: 'crawlerPlatform', label: '爬取平台' },
-    { prop: 'crawlerKeywords', label: '爬取关键词' },
-    { prop: 'nextFollowTime', label: '下次跟进' },
-    { prop: 'createTime', label: '创建时间' },
-    { prop: 'updateTime', label: '更新时间' }
-  ]
-  // 立项分配历史明细的主记录关联列：商机ID + 商机名称
-  const assignParentColumns = [
-    { prop: 'id', label: '商机ID' },
-    { prop: 'name', label: '商机名称' }
-  ]
+  // 导出：主表列 + 明细列定义与待立项页共享（见 shared/assignExportColumns），该接口直接返回全量数组
   const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
     fetchAll: async () => {
       const { data } = await getBiddingAssignList({
@@ -275,7 +229,7 @@
       })
       return data || []
     },
-    columns: exportColumns,
+    columns: assignExportColumns,
     fileName: '招投标立项分配',
     mainSheetName: '立项分配',
     detailSheets: [
@@ -348,19 +302,14 @@
     detailVisible.value = true
   }
 
-  // 分配历史弹窗
-  const historyVisible = ref(false)
-  const historyRecords = ref<BiddingAssignRecord[]>([])
 
-  async function openHistory(row: Opportunity) {
-    historyVisible.value = true
-    historyRecords.value = []
-    try {
-      const { data } = await getBiddingAssignHistory(row.id)
-      historyRecords.value = data || []
-    } catch {
-      historyRecords.value = []
+  // 查看已立项行转化出的招投标项目：跳转招投标列表并自动打开详情（与待立项页数据同源）
+  function viewBidding(row: Opportunity) {
+    if (row.biddingId == null) {
+      ElMessage.warning('未找到关联的招投标项目')
+      return
     }
+    router.push({ name: 'BiddingList', query: { detailId: String(row.biddingId) } })
   }
 
   onMounted(() => {
@@ -385,10 +334,6 @@
       :deep(.el-card__body) {
         padding: 12px 20px;
       }
-
-      .filter-form {
-        @include responsiveFilterForm();
-      }
     }
 
     .table-card {
@@ -412,29 +357,14 @@
         margin-bottom: 16px;
         display: flex;
         justify-content: flex-end;
+        align-items: center;
+        gap: 12px;
       }
 
       .table-container {
         flex: 1;
         overflow: hidden;
       }
-    }
-
-    .history-item {
-      .history-owner {
-        font-weight: 600;
-        color: var(--el-text-color-primary);
-      }
-    }
-
-    .history-remark {
-      margin: 4px 0;
-      color: var(--el-text-color-regular);
-    }
-
-    .history-operator {
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
     }
   }
 </style>

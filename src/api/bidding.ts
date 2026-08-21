@@ -15,8 +15,10 @@ export interface Bidding {
   /** 是否已被合并（合并态从状态维度剥离，不占用 status 值） */
   merged: boolean
   winAmount: number | null
-  winRank: number | null
-  score: number | null
+  /** 我司排名（文本录入，支持「并列第2」等非纯数字表述） */
+  winRank: string | null
+  /** 我司得分（文本录入，支持「85.5分」等带单位表述） */
+  score: string | null
   /** 投标结果说明 */
   resultRemark: string
   /** 未中标/废标归因（未登记时为 null） */
@@ -51,6 +53,8 @@ export interface Bidding {
   ownerName: string
   createTime: string
   updateTime: string
+  /** 作废前状态（作废时留存，恢复时还原；未作废为 null） */
+  preVoidStatus?: string | null
 }
 
 /** 招标文件 */
@@ -106,6 +110,14 @@ export function getBiddingList(params?: BiddingListParams) {
 }
 
 /**
+ * 恢复作废项目：还原至作废前状态（无留存则回「待审核」）
+ * POST /admin/crm/bidding/restore/:id
+ */
+export function restoreBidding(id: number) {
+  return request.post({ url: `/admin/crm/bidding/restore/${id}` })
+}
+
+/**
  * 获取招投标项目详情
  * GET /admin/crm/bidding/detail/:id
  */
@@ -127,14 +139,6 @@ export function addBidding(data: Partial<Bidding>) {
  */
 export function updateBidding(data: Partial<Bidding> & { id: number }) {
   return request.put({ url: '/admin/crm/bidding/update', data })
-}
-
-/**
- * 删除招投标项目
- * DELETE /admin/crm/bidding/delete/:id
- */
-export function deleteBidding(id: number) {
-  return request.del({ url: `/admin/crm/bidding/delete/${id}` })
 }
 
 /**
@@ -176,10 +180,10 @@ export interface OpenResult {
   participants: string
   /** 我司投标报价(万元) */
   ourQuote: number | null
-  /** 我司最终得分 */
-  score: number | null
-  /** 我司排名 */
-  ourRank: number | null
+  /** 我司最终得分（文本录入，支持「85.5分」等带单位表述） */
+  score: string | null
+  /** 我司排名（文本录入，支持「并列第2」等非纯数字表述） */
+  ourRank: string | null
   /** 中标候选人名单 */
   candidateList: string
   /** 中标单位 */
@@ -208,8 +212,8 @@ export interface OpenResult {
 export interface ResultPayload {
   result: number
   winAmount?: number
-  winRank?: number
-  score?: number
+  winRank?: string
+  score?: string
   /** 结果说明 */
   resultRemark?: string
   /** 开标结果模块明细字段 */

@@ -46,10 +46,20 @@
     >
       <ElForm ref="uploadFormRef" :model="uploadForm" :rules="uploadRules" label-width="100px">
         <ElFormItem label="文件类型" prop="docType">
-          <ElSelect v-model="uploadForm.docType" placeholder="请选择文件类型" style="width: 100%">
+          <ElSelect fit-input-width filterable v-model="uploadForm.docType" placeholder="请选择文件类型" style="width: 100%">
             <ElOption v-for="t in DOC_TYPES" :key="t" :label="t" :value="t" />
           </ElSelect>
         </ElFormItem>
+        <ElFormItem label="文件说明">
+          <ElInput
+            v-model="uploadForm.description"
+            type="textarea"
+            :rows="2"
+            maxlength="500"
+            placeholder="请输入文件说明"
+          />
+        </ElFormItem>
+        <!-- 附件字段放在表单最下方 -->
         <ElFormItem label="文件" prop="fileName">
           <ElUpload
             :auto-upload="false"
@@ -63,15 +73,6 @@
               <div class="upload-tip">支持 PDF/Word/压缩包，单文件 ≤50MB，上传后自动OCR识别</div>
             </template>
           </ElUpload>
-        </ElFormItem>
-        <ElFormItem label="文件说明">
-          <ElInput
-            v-model="uploadForm.description"
-            type="textarea"
-            :rows="2"
-            maxlength="500"
-            placeholder="请输入文件说明"
-          />
         </ElFormItem>
         <!-- OCR 识别结果展示 -->
         <ElAlert
