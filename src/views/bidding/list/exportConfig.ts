@@ -63,7 +63,6 @@ export const biddingDetailSheets = [
       { prop: 'fileName', label: '文件名' },
       { prop: 'fileSize', label: '文件大小(KB)' },
       { prop: 'description', label: '说明' },
-      { prop: 'ocrConfidence', label: 'OCR置信度' },
       { prop: 'uploadTime', label: '上传时间' }
     ]
   },

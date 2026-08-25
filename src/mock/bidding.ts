@@ -968,7 +968,6 @@ const mockDocuments = [
     fileName: '国网江苏智能巡检招标文件.pdf',
     fileSize: 2048,
     description: '正式招标文件',
-    ocrConfidence: 0.85,
     uploadTime: '2026-06-16 10:00:00'
   },
   {
@@ -978,7 +977,6 @@ const mockDocuments = [
     fileName: '国网江苏智能巡检招标公告.pdf',
     fileSize: 512,
     description: '公开招标公告',
-    ocrConfidence: 0.92,
     uploadTime: '2026-06-15 14:00:00'
   },
   {
@@ -988,7 +986,6 @@ const mockDocuments = [
     fileName: '国网江苏智能巡检补充文件.pdf',
     fileSize: 768,
     description: '资质要求补充说明',
-    ocrConfidence: 0.79,
     uploadTime: '2026-06-20 11:00:00'
   },
   {
@@ -998,7 +995,6 @@ const mockDocuments = [
     fileName: '国网江苏智能巡检答疑纪要.pdf',
     fileSize: 640,
     description: '投标人问题答疑汇总',
-    ocrConfidence: 0.81,
     uploadTime: '2026-06-24 16:00:00'
   },
   {
@@ -1008,7 +1004,6 @@ const mockDocuments = [
     fileName: '省人民医院智慧病房招标文件.pdf',
     fileSize: 2560,
     description: '正式招标文件',
-    ocrConfidence: 0.87,
     uploadTime: '2026-06-21 10:00:00'
   },
   {
@@ -1018,7 +1013,6 @@ const mockDocuments = [
     fileName: '省人民医院智慧病房招标公告.pdf',
     fileSize: 480,
     description: '公开招标公告',
-    ocrConfidence: 0.9,
     uploadTime: '2026-06-20 09:00:00'
   },
   {
@@ -1028,7 +1022,6 @@ const mockDocuments = [
     fileName: '江苏调度自动化升级招标文件.pdf',
     fileSize: 3072,
     description: '正式招标文件',
-    ocrConfidence: 0.84,
     uploadTime: '2026-06-29 10:00:00'
   },
   {
@@ -1038,7 +1031,6 @@ const mockDocuments = [
     fileName: '江苏调度自动化升级答疑.pdf',
     fileSize: 560,
     description: '技术参数澄清',
-    ocrConfidence: 0.77,
     uploadTime: '2026-07-04 15:00:00'
   },
   {
@@ -1048,7 +1040,6 @@ const mockDocuments = [
     fileName: '大唐淮南安全管控招标文件.pdf',
     fileSize: 2200,
     description: '正式招标文件',
-    ocrConfidence: 0.86,
     uploadTime: '2026-06-23 10:00:00'
   },
   {
@@ -1058,7 +1049,6 @@ const mockDocuments = [
     fileName: '大唐淮南安全管控补充文件.pdf',
     fileSize: 700,
     description: '评分办法调整说明',
-    ocrConfidence: 0.8,
     uploadTime: '2026-06-28 14:00:00'
   },
   {
@@ -1068,7 +1058,6 @@ const mockDocuments = [
     fileName: '中广核辐射监测招标公告.pdf',
     fileSize: 520,
     description: '公开招标公告',
-    ocrConfidence: 0.91,
     uploadTime: '2026-06-30 11:00:00'
   },
   {
@@ -1078,7 +1067,6 @@ const mockDocuments = [
     fileName: '中广核辐射监测招标文件.pdf',
     fileSize: 2800,
     description: '正式招标文件',
-    ocrConfidence: 0.83,
     uploadTime: '2026-07-01 10:00:00'
   },
   {
@@ -1088,7 +1076,6 @@ const mockDocuments = [
     fileName: '中广核辐射监测答疑纪要.pdf',
     fileSize: 610,
     description: '核安全资质答疑',
-    ocrConfidence: 0.76,
     uploadTime: '2026-07-06 16:00:00'
   },
   {
@@ -1098,7 +1085,6 @@ const mockDocuments = [
     fileName: '江西营销稽查招标文件.pdf',
     fileSize: 1900,
     description: '正式招标文件',
-    ocrConfidence: 0.88,
     uploadTime: '2026-06-27 10:00:00'
   },
   {
@@ -1108,7 +1094,6 @@ const mockDocuments = [
     fileName: '江西营销稽查补充文件.pdf',
     fileSize: 540,
     description: '数据接口要求补充',
-    ocrConfidence: 0.78,
     uploadTime: '2026-06-30 14:00:00'
   },
   {
@@ -1118,7 +1103,6 @@ const mockDocuments = [
     fileName: '中石化华东智慧管网招标公告.pdf',
     fileSize: 496,
     description: '公开招标公告',
-    ocrConfidence: 0.9,
     uploadTime: '2026-06-26 09:30:00'
   },
   {
@@ -1128,7 +1112,6 @@ const mockDocuments = [
     fileName: '中石化华东智慧管网招标文件.pdf',
     fileSize: 3320,
     description: '正式招标文件',
-    ocrConfidence: 0.85,
     uploadTime: '2026-06-27 10:00:00'
   },
   {
@@ -1138,7 +1121,6 @@ const mockDocuments = [
     fileName: '南京地铁5号线综合监控招标文件.pdf',
     fileSize: 4200,
     description: '正式招标文件，含技术规格书',
-    ocrConfidence: 0.82,
     uploadTime: '2026-06-02 10:00:00'
   },
   {
@@ -1148,7 +1130,6 @@ const mockDocuments = [
     fileName: '南京地铁5号线综合监控答疑纪要.pdf',
     fileSize: 720,
     description: '弱电集成资质答疑',
-    ocrConfidence: 0.79,
     uploadTime: '2026-06-30 15:00:00'
   },
   {
@@ -1158,7 +1139,6 @@ const mockDocuments = [
     fileName: '苏州园区智慧安防招标文件.pdf',
     fileSize: 1860,
     description: '正式招标文件',
-    ocrConfidence: 0.88,
     uploadTime: '2026-05-21 10:00:00'
   },
   {
@@ -1168,7 +1148,6 @@ const mockDocuments = [
     fileName: '扬州港智慧港口调度招标文件.pdf',
     fileSize: 2680,
     description: '正式招标文件',
-    ocrConfidence: 0.86,
     uploadTime: '2026-04-26 10:00:00'
   },
   {
@@ -1178,7 +1157,6 @@ const mockDocuments = [
     fileName: '扬州港智慧港口调度补充文件.pdf',
     fileSize: 640,
     description: '港口自动化业绩要求补充',
-    ocrConfidence: 0.8,
     uploadTime: '2026-05-02 14:00:00'
   },
   {
@@ -1188,7 +1166,6 @@ const mockDocuments = [
     fileName: '国能江苏智能燃料管控招标公告.pdf',
     fileSize: 520,
     description: '公开招标公告',
-    ocrConfidence: 0.91,
     uploadTime: '2026-07-06 09:00:00'
   },
   {
@@ -1198,7 +1175,6 @@ const mockDocuments = [
     fileName: '国网安徽配电网自动化招标文件.pdf',
     fileSize: 3080,
     description: '正式招标文件',
-    ocrConfidence: 0.84,
     uploadTime: '2026-06-06 10:00:00'
   },
   {
@@ -1208,7 +1184,6 @@ const mockDocuments = [
     fileName: '国网山东新能源功率预测招标文件.pdf',
     fileSize: 2240,
     description: '正式招标文件',
-    ocrConfidence: 0.87,
     uploadTime: '2026-05-19 10:00:00'
   },
   {
@@ -1218,7 +1193,6 @@ const mockDocuments = [
     fileName: '三峡能源陆上风电集控招标文件.pdf',
     fileSize: 3560,
     description: '正式招标文件',
-    ocrConfidence: 0.83,
     uploadTime: '2026-05-13 10:00:00'
   },
   {
@@ -1228,7 +1202,6 @@ const mockDocuments = [
     fileName: '三峡能源陆上风电集控答疑纪要.pdf',
     fileSize: 680,
     description: '集控中心建设业绩答疑',
-    ocrConfidence: 0.77,
     uploadTime: '2026-05-30 16:00:00'
   }
 ]
@@ -1250,7 +1223,6 @@ mockBiddings
         fileName: `${b.name}${docTypesPool[i % docTypesPool.length]}.pdf`,
         fileSize: 600 + ((docSeq * 137) % 3200),
         description: `${docTypesPool[i % docTypesPool.length]}（系统补充）`,
-        ocrConfidence: Number((0.76 + ((docSeq * 7) % 20) / 100).toFixed(2)),
         uploadTime: `2026-07-${String((docSeq % 27) + 1).padStart(2, '0')} 10:00:00`
       })
       docSeq++
@@ -1611,7 +1583,6 @@ export function uploadDocumentMock(data) {
     fileName: data.fileName || '未命名文件.pdf',
     fileSize: data.fileSize ?? 0,
     description: data.description || '',
-    ocrConfidence: 0.82,
     uploadTime: new Date().toLocaleString('zh-CN')
   }
   mockDocuments.unshift(newDoc)

@@ -67,7 +67,6 @@ export interface BiddingDocument {
   fileName: string
   fileSize: number
   description: string
-  ocrConfidence: number
   uploadTime: string
 }
 

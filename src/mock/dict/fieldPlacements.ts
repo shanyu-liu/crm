@@ -1314,7 +1314,7 @@ const OPPORTUNITY_COST_LIST = {
   subModule: 'cost_estimation_column',
   subModuleName: '成本测算列'
 }
-// 招投标详情/招标文件Tab「文件列表」子表位置（size=small;ocrConfidence派生百分比走插槽,操作走#actions）
+// 招投标详情/招标文件Tab「文件列表」子表位置（size=small;操作走#actions）
 const BIDDING_DOCUMENT_LIST = {
   menu: 'bidding',
   menuName: '招投标管理',
@@ -2136,11 +2136,10 @@ export const mockFieldPlacements = [
   roCol(1502, 'fileSize', 3, '大小', 90, 'center', 'text', OPPORTUNITY_COST_LIST),
   roCol(1503, 'uploader', 4, '上传人', 100, 'center', 'text', OPPORTUNITY_COST_LIST),
   roCol(1504, 'uploadTime', 5, '上传时间', 160, 'center', 'text', OPPORTUNITY_COST_LIST),
-  // —— 招投标详情/招标文件Tab「文件列表」子表(document_column,size=small)：ocrConfidence派生百分比走插槽,操作走#actions ——
+  // —— 招投标详情/招标文件Tab「文件列表」子表(document_column,size=small)：操作走#actions ——
   roCol(1514, 'docType', 1, '文件类型', 110, 'center', 'text', BIDDING_DOCUMENT_LIST),
   roCol(1515, 'fileName', 2, '文件名', null, 'center', 'text', BIDDING_DOCUMENT_LIST, 200),
-  roCol(1516, 'ocrConfidence', 3, 'OCR置信度', 110, 'center', 'text', BIDDING_DOCUMENT_LIST),
-  roCol(1517, 'uploadTime', 4, '上传时间', 160, 'center', 'text', BIDDING_DOCUMENT_LIST),
+  roCol(1517, 'uploadTime', 3, '上传时间', 160, 'center', 'text', BIDDING_DOCUMENT_LIST),
   // —— 招投标详情/标书Tab卡片内「章节」子表(bid_doc_section_column,size=small)：首列行序号走引擎index,余纯文本 ——
   roCol(1518, 'rowIndex', 1, '序号', 60, 'center', 'index', BIDDING_DOC_SECTION_LIST),
   roCol(1519, 'name', 2, '章节', null, 'center', 'text', BIDDING_DOC_SECTION_LIST, 160),

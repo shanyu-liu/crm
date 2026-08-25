@@ -9,7 +9,7 @@
         <ElButton link type="primary" @click="uploadVisible = true">上传招标文件</ElButton>
       </div>
     </div>
-    <!-- 招标文件表：列走配置驱动,ocrConfidence派生百分比走插槽,操作走#actions -->
+    <!-- 招标文件表：列走配置驱动,操作走#actions -->
     <DynamicTable
       menu="bidding"
       sub-page="bidding_detail"
@@ -20,7 +20,6 @@
       :action-width="120"
       empty-text="暂无招标文件"
     >
-      <template #col:ocrConfidence="{ row }">{{ ((row.ocrConfidence as number) * 100).toFixed(0) }}%</template>
       <template #actions="{ row }">
         <ElButton
           v-if="isPreviewable(row.fileName as string)"
