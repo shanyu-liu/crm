@@ -54,8 +54,6 @@ const mockBiddings = [
   {
     id: 1,
     opportunityId: null,
-    customerId: 3,
-    customerName: '国家电网江苏电力公司',
     name: '国网江苏电力智能巡检系统采购',
     bidUnit: '国网江苏招标有限公司',
     createType: '独立新建',
@@ -80,8 +78,6 @@ const mockBiddings = [
   {
     id: 2,
     opportunityId: 1,
-    customerId: 2,
-    customerName: '中石化华东分公司',
     name: '中石化华东智慧管网数字化项目',
     bidUnit: '中石化招标中心',
     createType: '商机转化',
@@ -106,8 +102,6 @@ const mockBiddings = [
   {
     id: 3,
     opportunityId: null,
-    customerId: 4,
-    customerName: '苏州工业园区科技有限公司',
     name: '苏州园区智慧安防项目',
     bidUnit: '苏州工业园区管委会',
     createType: '独立新建',
@@ -133,8 +127,6 @@ const mockBiddings = [
   {
     id: 4,
     opportunityId: null,
-    customerId: 5,
-    customerName: '南京地铁集团有限公司',
     name: '南京地铁5号线综合监控系统集成',
     bidUnit: '江苏省设备成套招标有限公司',
     createType: '独立新建',
@@ -160,8 +152,6 @@ const mockBiddings = [
   {
     id: 5,
     opportunityId: 3,
-    customerId: 6,
-    customerName: '江苏省人民医院',
     name: '省人民医院智慧病房信息化建设',
     bidUnit: '江苏医疗设备招标中心',
     createType: '商机转化',
@@ -186,8 +176,6 @@ const mockBiddings = [
   {
     id: 6,
     opportunityId: null,
-    customerId: 7,
-    customerName: '无锡市自然资源和规划局',
     name: '无锡市国土空间规划一张图平台',
     bidUnit: '无锡市公共资源交易中心',
     createType: '独立新建',
@@ -213,8 +201,6 @@ const mockBiddings = [
   {
     id: 7,
     opportunityId: null,
-    customerId: 8,
-    customerName: '常州市教育局',
     name: '常州市中小学智慧校园云平台',
     bidUnit: '常州市政府采购中心',
     createType: '独立新建',
@@ -239,8 +225,6 @@ const mockBiddings = [
   {
     id: 8,
     opportunityId: 5,
-    customerId: 9,
-    customerName: '扬州港务集团',
     name: '扬州港智慧港口调度系统',
     bidUnit: '扬州市公共资源交易中心',
     createType: '商机转化',
@@ -266,8 +250,6 @@ const mockBiddings = [
   {
     id: 9,
     opportunityId: null,
-    customerId: 10,
-    customerName: '国家能源集团江苏公司',
     name: '国能江苏火电厂智能燃料管控系统',
     bidUnit: '国家能源集团招标有限公司',
     createType: '独立新建',
@@ -293,8 +275,6 @@ const mockBiddings = [
   {
     id: 10,
     opportunityId: 7,
-    customerId: 11,
-    customerName: '华能南通电厂',
     name: '华能南通电厂脱硫脱硝环保改造',
     bidUnit: '华能招标（北京）有限公司',
     createType: '商机转化',
@@ -320,8 +300,6 @@ const mockBiddings = [
   {
     id: 11,
     opportunityId: null,
-    customerId: 12,
-    customerName: '江苏方天电力技术有限公司',
     name: '江苏电网调度自动化系统升级',
     bidUnit: '江苏省电力设备招标中心',
     createType: '独立新建',
@@ -347,8 +325,6 @@ const mockBiddings = [
   {
     id: 12,
     opportunityId: null,
-    customerId: 13,
-    customerName: '大唐淮南发电厂',
     name: '大唐淮南电厂智慧安全管控平台',
     bidUnit: '大唐集团招标有限公司',
     createType: '独立新建',
@@ -374,8 +350,6 @@ const mockBiddings = [
   {
     id: 13,
     opportunityId: 9,
-    customerId: 14,
-    customerName: '国网安徽电力公司',
     name: '国网安徽配电网自动化改造工程',
     bidUnit: '安徽电力设备招标有限公司',
     createType: '商机转化',
@@ -401,8 +375,6 @@ const mockBiddings = [
   {
     id: 14,
     opportunityId: null,
-    customerId: 15,
-    customerName: '浙江省电力设计院',
     name: '浙江海上风电场智能运维平台',
     bidUnit: '浙江省招标投标中心',
     createType: '独立新建',
@@ -428,8 +400,6 @@ const mockBiddings = [
   {
     id: 15,
     opportunityId: null,
-    customerId: 16,
-    customerName: '国网山东电力公司',
     name: '国网山东新能源功率预测系统',
     bidUnit: '山东电力招标有限公司',
     createType: '独立新建',
@@ -455,8 +425,6 @@ const mockBiddings = [
   {
     id: 16,
     opportunityId: null,
-    customerId: 17,
-    customerName: '中国华电集团湖北公司',
     name: '华电湖北水电站群集中监控系统',
     bidUnit: '华电招标有限公司',
     createType: '独立新建',
@@ -482,8 +450,6 @@ const mockBiddings = [
   {
     id: 17,
     opportunityId: null,
-    customerId: 18,
-    customerName: '国网冀北电力公司',
     name: '国网冀北张家口储能电站管理系统',
     bidUnit: '冀北电力招标中心',
     createType: '独立新建',
@@ -509,8 +475,6 @@ const mockBiddings = [
   {
     id: 18,
     opportunityId: null,
-    customerId: 19,
-    customerName: '广东电网有限责任公司',
     name: '广东电网智能计量终端采购项目',
     bidUnit: '广东省招标中心',
     createType: '独立新建',
@@ -541,8 +505,6 @@ const mockBiddings = [
   {
     id: 19,
     opportunityId: null,
-    customerId: 20,
-    customerName: '国网河南电力公司',
     name: '国网河南变电站智能巡视机器人采购',
     bidUnit: '河南电力招标有限公司',
     createType: '独立新建',
@@ -568,8 +530,6 @@ const mockBiddings = [
   {
     id: 20,
     opportunityId: null,
-    customerId: 21,
-    customerName: '国网四川电力公司',
     name: '国网四川特高压换流站运维系统',
     bidUnit: '四川电力设备招标中心',
     createType: '独立新建',
@@ -595,8 +555,6 @@ const mockBiddings = [
   {
     id: 21,
     opportunityId: 11,
-    customerId: 22,
-    customerName: '中广核工程有限公司',
     name: '中广核核电站辐射监测数据平台',
     bidUnit: '中广核招标有限公司',
     createType: '商机转化',
@@ -622,8 +580,6 @@ const mockBiddings = [
   {
     id: 22,
     opportunityId: null,
-    customerId: 23,
-    customerName: '国网天津电力公司',
     name: '国网天津综合能源服务管理平台',
     bidUnit: '天津市公共资源交易中心',
     createType: '独立新建',
@@ -649,8 +605,6 @@ const mockBiddings = [
   {
     id: 23,
     opportunityId: null,
-    customerId: 23,
-    customerName: '国网天津电力公司',
     name: '国网天津能源大数据中心一期',
     bidUnit: '天津市公共资源交易中心',
     createType: '独立新建',
@@ -676,8 +630,6 @@ const mockBiddings = [
   {
     id: 24,
     opportunityId: 13,
-    customerId: 24,
-    customerName: '国投电力控股股份有限公司',
     name: '国投雅砻江水风光互补调度系统',
     bidUnit: '国投招标有限公司',
     createType: '商机转化',
@@ -703,8 +655,6 @@ const mockBiddings = [
   {
     id: 25,
     opportunityId: null,
-    customerId: 25,
-    customerName: '国网江西电力公司',
     name: '国网江西电力营销稽查分析系统',
     bidUnit: '江西省公共资源交易中心',
     createType: '独立新建',
@@ -730,8 +680,6 @@ const mockBiddings = [
   {
     id: 26,
     opportunityId: null,
-    customerId: 26,
-    customerName: '国网湖南电力公司',
     name: '国网湖南输电线路在线监测系统',
     bidUnit: '湖南省招标投标中心',
     createType: '独立新建',
@@ -757,8 +705,6 @@ const mockBiddings = [
   {
     id: 27,
     opportunityId: null,
-    customerId: 27,
-    customerName: '三峡能源股份有限公司',
     name: '三峡能源陆上风电集控中心建设',
     bidUnit: '三峡集团招标有限公司',
     createType: '独立新建',
@@ -784,8 +730,6 @@ const mockBiddings = [
   {
     id: 28,
     opportunityId: null,
-    customerId: 28,
-    customerName: '国家电投集团上海公司',
     name: '国电投上海分布式光伏运维平台',
     bidUnit: '国家电投招标有限公司',
     createType: '独立新建',
@@ -811,8 +755,6 @@ const mockBiddings = [
   {
     id: 29,
     opportunityId: null,
-    customerId: 29,
-    customerName: '国网陕西电力公司',
     name: '国网陕西电能质量监测治理项目',
     bidUnit: '陕西省公共资源交易中心',
     createType: '独立新建',
@@ -843,8 +785,6 @@ const mockBiddings = [
   {
     id: 30,
     opportunityId: 15,
-    customerId: 30,
-    customerName: '中核集团核工业西南研究院',
     name: '中核西南院实验室能源计量系统',
     bidUnit: '中核集团招标有限公司',
     createType: '商机转化',
@@ -943,6 +883,7 @@ mockBiddings.forEach((b) => {
   // 废标/流标/未中标原因沿用原结果说明
   b.failReason = ['已废标', '已流标', '未中标'].includes(b.status) ? b.resultRemark || '' : ''
   // 剥离已废弃的客户字段（招投标项目通过关联商机间接承载客户来源）
+  // 种子里已不再书写 customerId/customerName，此处保留兜底：防止后续新增记录或外部数据重新带入这些字段
   delete b.customerId
   delete b.customerName
   delete b.customerCategory
