@@ -33,6 +33,8 @@
     budget?: number | null
     /** 从来源商机带出的行业线 */
     industryLine?: string
+    /** 来源商机名称：用于表单内「来源商机」只读区块展示 */
+    opportunityName?: string
   }
 
   const props = defineProps<{ open: boolean; prefill?: BiddingPrefill | null }>()

@@ -97,7 +97,7 @@ export interface Opportunity {
   // 招投标立项分配：被指定去创建招投标项目的下属 ID/姓名
   biddingAssigneeId?: number | null
   biddingAssigneeName?: string
-  // 招投标立项分配状态：待分配（转招投标后待招投标负责人指定）/ 已分配（已指定下属）/ 已立项（下属已创建招投标项目）
+  // 招投标立项分配状态：待分配（转招投标后待商机负责人指定）/ 已分配（已指定下属）/ 已立项（下属已创建招投标项目）
   biddingAssignStatus?: string
   // 转化出的招投标项目 ID：立项（创建招投标项目）后回写，供商机↔招投标项目关联跳转，未立项为 null
   biddingId?: number | null
@@ -533,9 +533,9 @@ export interface BiddingAssignRecord {
 }
 
 /**
- * 获取招投标立项分配列表（已转招投标、待/已指定立项负责人的商机）
+ * 获取招投标立项分配列表（已转招投标、待/已指定投标负责人的商机）
  * GET /admin/crm/opportunity/bidding-assign/list
- * 说明：含「待分配/已分配/已立项」三态——已立项行保留在列表，供招投标负责人查看下属立项结果（立项名称+链接）；
+ * 说明：含「待分配/已分配/已立项」三态——已立项行保留在列表，供商机负责人查看下属立项结果（立项名称+链接）；
  * 待分配商机为短生命周期数据，量级天然有限，故不分页；若真实业务量增长，后端应改为分页返回 PageData<Opportunity>。
  */
 export function getBiddingAssignList(params?: {
@@ -553,7 +553,7 @@ export function getBiddingAssignList(params?: {
 /**
  * 获取招投标待立项列表（招投标专员专属工作台：分配给本人、待创建或已创建项目的立项任务）
  * GET /admin/crm/opportunity/bidding-pending-init/list
- * 说明：与立项分配页数据同源（Opportunity），但过滤维度不同——本接口含「已分配 + 已立项」两态且按当前登录立项负责人过滤，
+ * 说明：与立项分配页数据同源（Opportunity），但过滤维度不同——本接口含「已分配 + 已立项」两态且按当前登录投标负责人过滤，
  * 供专员查看本人立项任务全景；真实后端应从会话/Token 解析当前登录人 ID，不信任前端传入的 assigneeId，防越权查看他人任务。
  */
 export function getBiddingPendingInitList(params?: {
@@ -561,7 +561,7 @@ export function getBiddingPendingInitList(params?: {
   customerName?: string
   /** 立项状态：已分配（待创建项目）/已立项（已创建项目），不传返回两态全部 */
   biddingAssignStatus?: string
-  /** 立项负责人 ID（仅返回归属本人的任务） */
+  /** 投标负责人 ID（仅返回归属本人的任务） */
   assigneeId?: number
 }) {
   return request.get<Opportunity[]>({
@@ -571,7 +571,7 @@ export function getBiddingPendingInitList(params?: {
 }
 
 /**
- * 指定/改派立项负责人（记录分配历史，生成下属立项待办）
+ * 指定/改派投标负责人（记录分配历史，生成下属立项待办）
  * POST /admin/crm/opportunity/bidding-assign/assign
  */
 export function assignBiddingOwner(data: {

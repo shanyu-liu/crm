@@ -15,8 +15,8 @@
         <ElFormItem label="招标单位">
           <ElInput v-model="filterForm.bidUnit" placeholder="输入招标单位" clearable />
         </ElFormItem>
-        <ElFormItem label="标书负责人">
-          <ElInput v-model="filterForm.ownerName" placeholder="输入标书负责人" clearable />
+        <ElFormItem label="投标负责人">
+          <ElInput v-model="filterForm.ownerName" placeholder="输入投标负责人" clearable />
         </ElFormItem>
         <ElFormItem label="投标状态">
           <ElSelect fit-input-width filterable v-model="filterForm.status" placeholder="请选择" clearable>
@@ -212,6 +212,8 @@
     budget?: number | null
     /** 从来源商机带出的行业线 */
     industryLine?: string
+    /** 来源商机名称：用于表单内「来源商机」只读区块展示 */
+    opportunityName?: string
   }
   const biddingPrefill = ref<BiddingPrefill | null>(null)
 
@@ -309,7 +311,7 @@
    */
   async function openConvertForm(opportunityId: number) {
     // 注意：此处仅原型 mock 直接信任 URL query 的 opportunityId。真实后端 POST /admin/crm/bidding/add
-    // （携带 opportunityId 时）必须从会话/Token 校验当前登录人是否为该商机的立项负责人，防止越权代建。
+    // （携带 opportunityId 时）必须从会话/Token 校验当前登录人是否为该商机的投标负责人，防止越权代建。
     try {
       const { data } = await getOpportunityDetail(opportunityId)
       if (!data) {
@@ -321,7 +323,8 @@
         name: data.name,
         budget: data.budget,
         // 行业线从来源商机带出，招投标表单可再手动调整
-        industryLine: data.industryLine || ''
+        industryLine: data.industryLine || '',
+        opportunityName: data.name
       }
       formVisible.value = true
     } catch (error: any) {

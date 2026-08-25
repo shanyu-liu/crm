@@ -71,7 +71,7 @@ export function useOpportunityExport(filterForm: OpportunityFilterForm, isVoid?:
       label: '分配状态',
       formatter: (v) => assignStatusMap[v as number]?.label || '-'
     },
-    { prop: 'biddingAssigneeName', label: '立项分配负责人' },
+    { prop: 'biddingAssigneeName', label: '投标负责人' },
     { prop: 'biddingAssignStatus', label: '立项分配状态' },
     {
       prop: 'invalidReason',
@@ -152,7 +152,7 @@ export function useOpportunityExport(filterForm: OpportunityFilterForm, isVoid?:
         },
         parentColumns: oppoParentColumns,
         columns: [
-          { prop: 'assigneeName', label: '立项负责人' },
+          { prop: 'assigneeName', label: '投标负责人' },
           { prop: 'remark', label: '分配说明' },
           { prop: 'operator', label: '操作人' },
           { prop: 'createTime', label: '分配时间' }

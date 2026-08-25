@@ -1107,7 +1107,7 @@ oppoDemoBasics.forEach((demo, i) => {
 // 立项分配演示：部分已转招投标商机预置为「已分配」，保证列表两种状态都有内容
 const mockBiddingAssignRecords = []
 let nextBiddingAssignRecordId = 1
-// 已分配演示：分批归属两名立项负责人（超级管理员 id=1 / 张伟 id=2），
+// 已分配演示：分批归属两名投标负责人（超级管理员 id=1 / 张伟 id=2），
 // 保证默认登录人(admin,id=1)在「招投标待立项」页开箱即有专属任务
 const biddingAssigneeRotation = [
   { id: 1, name: '超级管理员' },
@@ -1835,7 +1835,7 @@ export function convertToBiddingMock(id) {
     throw new Error('请先上传成本测算文件，才能转招投标')
   }
   opp.stage = 4
-  // 转招投标后进入立项分配列表，待招投标负责人指定下属立项
+  // 转招投标后进入立项分配列表，待商机负责人指定下属立项
   opp.biddingAssignStatus = '待分配'
   opp.biddingAssigneeId = null
   opp.biddingAssigneeName = ''
@@ -1848,10 +1848,10 @@ export function convertToBiddingMock(id) {
     action: 'action',
     summary: '转为招投标项目'
   })
-  // 生成「二次分配」待办，提醒招投标负责人指定立项负责人
+  // 生成「二次分配」待办，提醒商机负责人指定投标负责人
   addReminderMock({
     type: '二次分配',
-    content: `「${opp.name}」商机已转招投标，待指定立项负责人`,
+    content: `「${opp.name}」商机已转招投标，待指定投标负责人`,
     project: opp.name,
     deadline: new Date().toLocaleString('zh-CN'),
     assigner: '系统提醒',
@@ -1865,10 +1865,10 @@ export function convertToBiddingMock(id) {
 
 // ==================== 招投标立项分配 ====================
 
-/** 招投标立项分配列表：已转招投标(stage=4)、待/已指定立项负责人的商机（已立项移出） */
+/** 招投标立项分配列表：已转招投标(stage=4)、待/已指定投标负责人的商机（已立项移出） */
 export function getBiddingAssignListMock(params = {}) {
   const { name, customerName, biddingAssignStatus } = params || {}
-  // 含三态：待分配/已分配 + 已立项（已立项行保留，供招投标负责人查看下属立项结果及跳转项目）
+  // 含三态：待分配/已分配 + 已立项（已立项行保留，供商机负责人查看下属立项结果及跳转项目）
   let list = mockOpportunities.filter(
     (o) =>
       o.stage === 4 &&
@@ -1885,7 +1885,7 @@ export function getBiddingAssignListMock(params = {}) {
 }
 
 /**
- * 招投标待立项列表：已转招投标(stage=4)、归属指定立项负责人、「已分配 + 已立项」两态的商机
+ * 招投标待立项列表：已转招投标(stage=4)、归属指定投标负责人、「已分配 + 已立项」两态的商机
  * 与立项分配列表数据同源但维度不同：本函数含已立项态（立项后仍保留，供专员看本人任务全景），且强制按 assigneeId 过滤
  * 真实后端应从会话/Token 解析当前登录人 ID，不信任前端传入，防越权查看他人立项任务
  */
@@ -1906,20 +1906,20 @@ export function getBiddingPendingInitListMock(params = {}) {
   return list
 }
 
-/** 指定/改派立项负责人（记录历史，生成下属立项待办） */
+/** 指定/改派投标负责人（记录历史，生成下属立项待办） */
 export function assignBiddingOwnerMock(data) {
   const opp = mockOpportunities.find((o) => o.id === data.opportunityId)
   if (!opp) throw new Error('商机不存在')
-  if (opp.stage !== 4) throw new Error('仅已转招投标的商机可指定立项负责人')
+  if (opp.stage !== 4) throw new Error('仅已转招投标的商机可指定投标负责人')
   opp.biddingAssigneeId = data.assigneeId
   opp.biddingAssigneeName = data.assigneeName || ''
   opp.biddingAssignStatus = '已分配'
   opp.updateTime = new Date().toLocaleString('zh-CN')
-  // 关闭该商机「待指定立项负责人」待办，避免完成分配后仍残留
+  // 关闭该商机「待指定投标负责人」待办，避免完成分配后仍残留（关键字须与 convertToBiddingMock 生成的待办文案一致）
   resolveRemindersMock(
-    (r) => r.type === '二次分配' && r.project === opp.name && r.content.includes('待指定立项')
+    (r) => r.type === '二次分配' && r.project === opp.name && r.content.includes('待指定投标负责人')
   )
-  // 改派场景：关闭原立项负责人「请创建招投标项目」旧待办，避免其仍可代建
+  // 改派场景：关闭原投标负责人「请创建招投标项目」旧待办，避免其仍可代建
   resolveRemindersMock(
     (r) => r.type === '二次分配' && r.project === opp.name && r.content.includes('请创建招投标项目')
   )
@@ -1938,12 +1938,12 @@ export function assignBiddingOwnerMock(data) {
     entityId: opp.id,
     entityName: opp.name,
     action: 'assign',
-    summary: `指定立项负责人：${data.assigneeName || ''}${data.remark ? `（分配说明：${data.remark}）` : ''}`
+    summary: `指定投标负责人：${data.assigneeName || ''}${data.remark ? `（分配说明：${data.remark}）` : ''}`
   })
-  // 生成待办给被指派的立项负责人，跳转招投标列表并携带商机 ID 预填新建表单
+  // 生成待办给被指派的投标负责人，跳转招投标列表并携带商机 ID 预填新建表单
   addReminderMock({
     type: '二次分配',
-    content: `你已被指派为「${opp.name}」的立项负责人，请创建招投标项目并推进`,
+    content: `你已被指派为「${opp.name}」的投标负责人，请创建招投标项目并推进`,
     project: opp.name,
     deadline: new Date().toLocaleString('zh-CN'),
     assigner: '超级管理员',

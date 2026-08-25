@@ -119,12 +119,12 @@ export const biddingFields = [
   {
     id: 329,
     dictCode: 'ownerId',
-    dictName: '标书负责人',
+    dictName: '投标负责人',
     ...loc('bidding', 'bidding_detail', 'basic_info'),
     fieldType: 'select',
-    placeholder: '请选择标书负责人',
+    placeholder: '请选择投标负责人',
     status: 1,
-    remark: '标书负责人（成员选择，走插槽渲染）',
+    remark: '投标负责人（成员选择，走插槽渲染）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },

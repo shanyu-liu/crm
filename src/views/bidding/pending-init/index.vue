@@ -55,7 +55,7 @@
               {{ row.biddingAssignStatus || '已分配' }}
             </ElTag>
           </template>
-          <!-- 立项名称：已立项行显示可点击项目名，点击跳转招投标列表并打开对应项目详情；未立项显示 - -->
+          <!-- 立项名称：已立项行显示可点击项目名，点击就地弹出该项目详情抽屉；未立项显示 - -->
           <template #col:biddingName="{ row }">
             <ElButton
               v-if="row.biddingId != null"
@@ -101,12 +101,18 @@
       :opportunity-id="detailId"
       @refresh="fetchList"
     />
+
+    <!-- 招投标项目详情抽屉：已立项行就地查看转化出的项目，不跳转招投标列表 -->
+    <BiddingDetail
+      v-model:open="biddingDetailVisible"
+      :bidding-id="biddingDetailId"
+      @refresh="fetchList"
+    />
   </div>
 </template>
 <script setup lang="ts">
   // 招投标待立项：招投标专员查看分配给本人（已分配态）的立项任务，就地创建招投标项目
   import { ref, reactive, onMounted, computed } from 'vue'
-  import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import { Document } from '@element-plus/icons-vue'
   import {
@@ -119,6 +125,7 @@
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import BiddingForm from '@/views/bidding/list/components/BiddingForm.vue'
+  import BiddingDetail from '@/views/bidding/list/components/BiddingDetail.vue'
   import {
     assignExportColumns,
     assignParentColumns
@@ -131,9 +138,7 @@
 
   defineOptions({ name: 'BiddingPendingInit' })
 
-  const router = useRouter()
-
-  // 当前登录立项负责人 ID：仅拉取分配给本人的立项任务（真实后端应从会话解析，不信任前端）
+  // 当前登录投标负责人 ID：仅拉取分配给本人的立项任务（真实后端应从会话解析，不信任前端）
   const userStore = useUserStore()
   const currentUserId = computed(() => userStore.info.id ?? null)
 
@@ -205,7 +210,7 @@
         },
         parentColumns: assignParentColumns,
         columns: [
-          { prop: 'assigneeName', label: '立项负责人' },
+          { prop: 'assigneeName', label: '投标负责人' },
           { prop: 'remark', label: '分配说明' },
           { prop: 'operator', label: '操作人' },
           { prop: 'createTime', label: '分配时间' }
@@ -221,6 +226,7 @@
     name?: string
     budget?: number | null
     industryLine?: string
+    opportunityName?: string
   } | null>(null)
 
   function openCreate(row: Opportunity) {
@@ -229,7 +235,9 @@
       name: row.name,
       budget: row.budget,
       // 行业线从来源商机带出，招投标表单可再手动调整
-      industryLine: row.industryLine || ''
+      industryLine: row.industryLine || '',
+      // 来源商机名称：表单内「来源商机」只读区块展示，来源锁定不可改
+      opportunityName: row.name
     }
     createVisible.value = true
   }
@@ -254,13 +262,18 @@
   }
 
 
-  // 查看已立项行转化出的招投标项目：跳转招投标列表并自动打开详情
+  // 招投标项目详情抽屉：已立项行就地查看，不跳转招投标列表
+  const biddingDetailVisible = ref(false)
+  const biddingDetailId = ref<number | null>(null)
+
+  /** 查看已立项行转化出的招投标项目：就地弹出项目详情抽屉 */
   function viewBidding(row: Opportunity) {
     if (row.biddingId == null) {
       ElMessage.warning('未找到关联的招投标项目')
       return
     }
-    router.push({ name: 'BiddingList', query: { detailId: String(row.biddingId) } })
+    biddingDetailId.value = row.biddingId
+    biddingDetailVisible.value = true
   }
 
   onMounted(() => {

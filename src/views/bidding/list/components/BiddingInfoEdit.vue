@@ -3,6 +3,18 @@
      投标状态仅编辑态显示、含冻结/结果提示走固定分区。通过 ref 暴露 submit()。 -->
 <template>
   <div class="bidding-info-edit">
+    <!-- 固定分区：来源商机。仅商机转化立项时展示，来源已锁定不可修改，点击可查看来源商机详情 -->
+    <ElForm v-if="props.prefill" label-width="120px">
+      <ElFormItem label="来源商机">
+        <div class="source-opp">
+          <ElButton link type="primary" @click="openSourceOpportunity">
+            {{ sourceOppLabel }}
+          </ElButton>
+          <span class="source-opp__hint">立项来源已锁定，不可修改</span>
+        </div>
+      </ElFormItem>
+    </ElForm>
+
     <DynamicFormRuntime
       ref="runtimeRef"
       menu="bidding"
@@ -102,6 +114,9 @@
         </div>
       </ElFormItem>
     </ElForm>
+
+    <!-- 来源商机详情抽屉：查看锁定的来源商机完整信息 -->
+    <OpportunityDetail v-model:open="sourceOppVisible" :opportunity-id="sourceOppId" />
   </div>
 </template>
 
@@ -115,6 +130,7 @@
   import { getUserList } from '@/api/organization'
   import { getContractList } from '@/api/contract'
   import { OPPO_INDUSTRY_LINE_OPTIONS } from '@/api/opportunity'
+  import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import {
     PROCESS_STATUS_OPTIONS,
     PROJECT_TYPE_OPTIONS,
@@ -131,6 +147,8 @@
     budget?: number | null
     /** 从来源商机带出的行业线 */
     industryLine?: string
+    /** 来源商机名称：用于「来源商机」只读区块展示，缺省时退化为显示商机 ID */
+    opportunityName?: string
   }
 
   const props = defineProps<{ editData?: Bidding | null; prefill?: BiddingPrefill | null }>()
@@ -141,6 +159,22 @@
 
   // 来源商机 ID：新建且来自商机转化时携带，提交时透传给后端标记立项来源
   const opportunityId = ref<number | null>(null)
+
+  // 来源商机只读区块：展示文案 + 详情抽屉可见性
+  const sourceOppLabel = computed(() => {
+    const p = props.prefill
+    if (!p) return '-'
+    // 商机名称缺省时退化为 ID，保证入口始终可点
+    return p.opportunityName ? `${p.opportunityName}（ID：${p.opportunityId}）` : `商机#${p.opportunityId}`
+  })
+  const sourceOppVisible = ref(false)
+  const sourceOppId = computed(() => props.prefill?.opportunityId ?? null)
+
+  /** 打开来源商机详情抽屉 */
+  function openSourceOpportunity() {
+    if (sourceOppId.value == null) return
+    sourceOppVisible.value = true
+  }
 
   const isEditing = computed(() => !!props.editData)
   // 已投标及之后关键字段冻结（投标截止/开标时间/投标状态）
@@ -324,3 +358,18 @@
 
   defineExpose({ submit, submitting, resetForm })
 </script>
+
+<style lang="scss" scoped>
+  .bidding-info-edit {
+    .source-opp {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      &__hint {
+        font-size: 12px;
+        color: var(--el-text-color-secondary);
+      }
+    }
+  }
+</style>

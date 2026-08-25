@@ -14,7 +14,10 @@ import {
   type Opportunity
 } from '@/api/opportunity'
 
-/** 导出主表列：补全 Opportunity 全部字段（枚举/多选转中文） */
+/**
+ * 导出主表列：Opportunity 字段（枚举/多选转中文）
+ * 与列表列口径严格一致——不含商机负责人 ownerName（已与投标负责人合并为单列）
+ */
 export const assignExportColumns = [
   { prop: 'code', label: '商机编号' },
   { prop: 'name', label: '商机名称' },
@@ -54,11 +57,8 @@ export const assignExportColumns = [
       formatRegionsText(row as Partial<Opportunity>)
   },
   { prop: 'relatedTenderUrl', label: '关联招标公示' },
-  {
-    prop: 'ownerName',
-    label: '招投标负责人',
-    formatter: (v: unknown) => (v as string) || '公海池'
-  },
+  // 注：不导出商机负责人 ownerName——与「投标负责人」biddingAssigneeName 语义重复，
+  // 已按列表口径合并为单列，导出与列表保持严格一致
   { prop: 'deptName', label: '分配部门' },
   { prop: 'creatorName', label: '创建人' },
   {
@@ -66,7 +66,7 @@ export const assignExportColumns = [
     label: '分配状态',
     formatter: (v: unknown) => assignStatusMap[v as number]?.label || '-'
   },
-  { prop: 'biddingAssigneeName', label: '立项负责人' },
+  { prop: 'biddingAssigneeName', label: '投标负责人' },
   {
     prop: 'biddingAssignStatus',
     label: '立项分配状态',

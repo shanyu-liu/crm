@@ -1,4 +1,4 @@
-<!-- 招投标立项分配页面：商机转招投标后进入本列表，招投标负责人指定下属去创建招投标项目，操作日志留存 -->
+<!-- 招投标立项分配页面：商机转招投标后进入本列表，商机负责人指定下属为投标负责人去创建招投标项目，操作日志留存 -->
 <template>
   <div class="assign-owner">
     <!-- 筛选卡片 -->
@@ -56,7 +56,7 @@
               {{ row.biddingAssignStatus || '待分配' }}
             </ElTag>
           </template>
-          <!-- 立项名称：已立项行显示可点击项目名，点击跳转招投标列表并打开对应项目详情；未立项显示 - -->
+          <!-- 立项名称：已立项行显示可点击项目名，点击就地弹出该项目详情抽屉；未立项显示 - -->
           <template #col:biddingName="{ row }">
             <ElButton
               v-if="row.biddingId != null"
@@ -90,7 +90,7 @@
     <!-- 分配/改派弹窗 -->
     <ElDrawer
       v-model="assignVisible"
-      :title="isReassign ? '改派立项负责人' : '指定立项负责人'"
+      :title="isReassign ? '改派投标负责人' : '指定投标负责人'"
       size="960px"
       @closed="resetAssignForm"
     >
@@ -98,11 +98,11 @@
         <ElFormItem label="商机名称">
           <span>{{ currentRow?.name }}</span>
         </ElFormItem>
-        <ElFormItem label="立项负责人" prop="assigneeId">
+        <ElFormItem label="投标负责人" prop="assigneeId">
           <ElSelect fit-input-width
             v-model="assignForm.assigneeId"
             filterable
-            placeholder="请选择立项负责人"
+            placeholder="请选择投标负责人"
             style="width: 100%"
           >
             <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
@@ -131,12 +131,18 @@
       :opportunity-id="detailId"
       @refresh="fetchList"
     />
+
+    <!-- 招投标项目详情抽屉：已立项行就地查看转化出的项目，不跳转招投标列表 -->
+    <BiddingDetail
+      v-model:open="biddingDetailVisible"
+      :bidding-id="biddingDetailId"
+      @refresh="fetchList"
+    />
   </div>
 </template>
 <script setup lang="ts">
-  // 招投标立项分配：已转招投标的商机在此指定/改派立项负责人，分配后生成下属立项待办
+  // 招投标立项分配：已转招投标的商机在此指定/改派投标负责人，分配后生成下属立项待办
   import { ref, reactive, onMounted, computed } from 'vue'
-  import { useRouter } from 'vue-router'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { Document } from '@element-plus/icons-vue'
   import {
@@ -148,6 +154,7 @@
   import FilterBar from '@/components/FilterBar/index.vue'
   import { getUserList } from '@/api/organization'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
+  import BiddingDetail from '@/views/bidding/list/components/BiddingDetail.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import {
     assignExportColumns,
@@ -160,8 +167,6 @@
   import type { PlacementFieldItem } from '@/api/dictionary'
 
   defineOptions({ name: 'BiddingAssignOwner' })
-
-  const router = useRouter()
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -182,7 +187,7 @@
   const tableData = ref<Opportunity[]>([])
   const filterForm = reactive({ name: '', customerName: '', biddingAssignStatus: '' })
 
-  // 立项负责人候选（用户列表）
+  // 投标负责人候选（用户列表）
   const userOptions = ref<Array<{ id: number; name: string }>>([])
 
   async function loadUsers() {
@@ -241,7 +246,7 @@
         },
         parentColumns: assignParentColumns,
         columns: [
-          { prop: 'assigneeName', label: '立项负责人' },
+          { prop: 'assigneeName', label: '投标负责人' },
           { prop: 'remark', label: '分配说明' },
           { prop: 'operator', label: '操作人' },
           { prop: 'createTime', label: '分配时间' }
@@ -257,7 +262,7 @@
   const assignFormRef = ref<FormInstance>()
   const assignForm = reactive({ assigneeId: undefined as number | undefined, remark: '' })
   const assignRules: FormRules = {
-    assigneeId: [{ required: true, message: '请选择立项负责人', trigger: 'change' }]
+    assigneeId: [{ required: true, message: '请选择投标负责人', trigger: 'change' }]
   }
 
   function openAssign(row: Opportunity) {
@@ -303,13 +308,18 @@
   }
 
 
-  // 查看已立项行转化出的招投标项目：跳转招投标列表并自动打开详情（与待立项页数据同源）
+  // 招投标项目详情抽屉：已立项行就地查看，不跳转招投标列表
+  const biddingDetailVisible = ref(false)
+  const biddingDetailId = ref<number | null>(null)
+
+  /** 查看已立项行转化出的招投标项目：就地弹出项目详情抽屉 */
   function viewBidding(row: Opportunity) {
     if (row.biddingId == null) {
       ElMessage.warning('未找到关联的招投标项目')
       return
     }
-    router.push({ name: 'BiddingList', query: { detailId: String(row.biddingId) } })
+    biddingDetailId.value = row.biddingId
+    biddingDetailVisible.value = true
   }
 
   onMounted(() => {
