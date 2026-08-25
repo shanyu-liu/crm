@@ -30,10 +30,6 @@
 
         <div v-if="currentContract" class="contract-meta">
           <div class="meta-item">
-            <span class="meta-label">合同ID</span>
-            <strong class="meta-value">{{ currentContract.id }}</strong>
-          </div>
-          <div class="meta-item">
             <span class="meta-label">合同编号</span>
             <strong class="meta-value">{{ currentContract.code }}</strong>
           </div>

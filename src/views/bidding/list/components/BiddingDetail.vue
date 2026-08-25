@@ -49,9 +49,9 @@
             <template #detail:contractId="{ entity }">{{
               entity.contractId ? contractName || `合同#${entity.contractId}` : '-'
             }}</template>
-            <!-- 尾部固定：系统/流程字段(招投标ID/立项方式/时间/废标原因)，不参与编排 -->
+            <!-- 尾部固定：系统/流程字段(项目编号/立项方式/时间/废标原因)，不参与编排 -->
             <template #append>
-              <ElDescriptionsItem label="招投标ID">{{ detail?.id }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="项目编号">{{ detail?.code }}</ElDescriptionsItem>
               <ElDescriptionsItem label="立项方式">
                 {{ detail?.createType }}
                 <!-- 来源为商机转化且存在关联商机时，提供查看来源商机入口 -->

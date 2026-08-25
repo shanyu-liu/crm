@@ -10,6 +10,8 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { nextBizCode } from './bizCode'
+import { mockContracts } from './contract'
 
 // 注册关键人审计字段中文名与状态枚举
 registerEntityFields(
@@ -194,6 +196,18 @@ const mockKeyPersonProjects = [
     updateTime: '2026-02-01 09:00:00'
   }
 ]
+
+// 合同编号快照回源：交付项目自存一份合同编号，按合同名从合同主表取当前编号，
+// 主表没有的历史合同（补充协议/早期咨询）沿用旧编号尾部流水号派生标准编号，避免新旧两种格式并存
+mockKeyPersonProjects.forEach((project) => {
+  const contract = mockContracts.find((c) => c.name === project.contractName)
+  if (contract) {
+    project.contractCode = contract.code
+    return
+  }
+  const legacySeq = Number(String(project.contractCode).replace(/\D/g, '').slice(-3)) || project.id
+  project.contractCode = nextBizCode('contract', legacySeq, project.createTime)
+})
 
 /** 统计指定关键人关联的交付项目数量 */
 function countProjectsByPerson(keyPersonId) {

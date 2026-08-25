@@ -24,8 +24,8 @@ const exportFormatters: ExportFormatterMap = {
   password: () => '****',
   status: (v) => (v === 1 ? '启用' : '停用')
 }
-// 固定前置列：平台ID(不参与编排)
-const crawlerLeadColumns: ExportColumn[] = [{ prop: 'id', label: '平台ID' }]
+// 固定前置列：平台编号(不参与编排)
+const crawlerLeadColumns: ExportColumn[] = [{ prop: 'code', label: '平台编号' }]
 // 固定尾部列：创建/更新时间(不参与编排)
 const crawlerTailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '创建时间' },

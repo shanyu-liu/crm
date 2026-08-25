@@ -10,6 +10,7 @@
  */
 
 import { addReminderMock, resolveRemindersMock } from './reminder'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { recordAudit, recordUpdate } from './auditLog'
 import { getUserNameByIdMock } from './organization'
 
@@ -1268,6 +1269,28 @@ mockOpportunities.forEach((opp) => {
   opp.preVoidStage = opp.stage === 8 ? (PRE_VOID_STAGE_SEEDS[opp.id] ?? null) : null
 })
 
+// 业务编号补齐（SJ-年月-流水-校验位），须在全部 push 之后执行
+stampBizCode(mockOpportunities, 'opportunity')
+
+// 作废原因说明里引用的重复商机改用业务编号：原文案写死「与商机#3内容重复」这类裸数字，
+// 与列表不再展示数字主键的口径冲突。id → 编号在 stamp 之后回源，编号规则变更时文案自动跟随
+// 作废商机 id → [被重复的商机 id, 原措辞后缀]，措辞按各条原文保留差异，不做归一
+const DUP_OPP_REF_SEEDS = { 26: [3, '内容重复'], 34: [2, '重复'] }
+mockOpportunities.forEach((opp) => {
+  const seed = DUP_OPP_REF_SEEDS[opp.id]
+  if (!seed) return
+  const dup = mockOpportunities.find((o) => o.id === seed[0])
+  if (dup) opp.invalidReasonDesc = `与商机 ${dup.code} ${seed[1]}`
+})
+
+/**
+ * 按 id 取商机业务编号（供线索转化快照等跨模块引用，避免别处拼裸数字主键）
+ * 记录不存在时返回空串，由调用方决定降级
+ */
+export function getOpportunityCode(id) {
+  return mockOpportunities.find((o) => o.id === Number(id))?.code || ''
+}
+
 let nextOpportunityId = 69
 
 // 跟进记录数据
@@ -1567,8 +1590,11 @@ export function addOpportunityMock(data) {
   const creatorName = data.creatorName || '超级管理员'
   // 负责人归属判定（三分支，详见 resolveOwnerOnCreate）
   const { ownerId, ownerName, assignStatus } = resolveOwnerOnCreate(data, creatorId, creatorName)
+  const opportunityId = nextOpportunityId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newOpp = {
-    id: nextOpportunityId++,
+    id: opportunityId,
+    code: nextBizCode('opportunity', opportunityId, createdAt),
     name: data.name || '',
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
@@ -1610,11 +1636,13 @@ export function addOpportunityMock(data) {
     sourceRefType: data.sourceRefType ?? null,
     sourceRefId: data.sourceRefId ?? null,
     sourceRefName: data.sourceRefName || '',
+    // 溯源实体编号快照：由线索转化时带入（商机不自建溯源关系，故无种子回填需求）
+    sourceRefCode: data.sourceRefCode || '',
     crawlerPlatform: '',
     crawlerKeywords: '',
     costEstimations: [],
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockOpportunities.unshift(newOpp)
   // 记录新增操作日志
@@ -2110,6 +2138,8 @@ const mockAssignConflicts = [
     status: 1 // 1待处理 2已裁决
   }
 ]
+// 业务编号补齐（RC-年月-流水-校验位）：冲突记录取 conflictTime 作年月来源，无 createTime 字段
+stampBizCode(mockAssignConflicts, 'assignConflict', { timeField: 'conflictTime' })
 // 冲突记录自增 ID
 let assignConflictSeq = 100
 
@@ -2216,6 +2246,7 @@ function enrichConflict(conflict) {
   const claimants = [...new Set(opportunities.map((o) => o.ownerName).filter(Boolean))].join('、')
   return {
     id: conflict.id,
+    code: conflict.code,
     primaryOpportunityId: conflict.primaryOpportunityId,
     primaryOpportunityName: primary ? primary.opportunityName : '',
     opportunities,
@@ -2256,11 +2287,14 @@ export function addAssignConflictMock(opportunityIds, primaryOpportunityId) {
   if (conflicted.length > 0) throw new Error('所选商机已存在待处理冲突，请先处理原冲突')
   const primaryId = Number(primaryOpportunityId)
   if (!ids.includes(primaryId)) throw new Error('主商机必须在所选冲突商机中')
+  const conflictId = ++assignConflictSeq
+  const conflictTime = new Date().toLocaleString('zh-CN')
   mockAssignConflicts.unshift({
-    id: ++assignConflictSeq,
+    id: conflictId,
+    code: nextBizCode('assignConflict', conflictId, conflictTime),
     opportunityIds: ids,
     primaryOpportunityId: primaryId,
-    conflictTime: new Date().toLocaleString('zh-CN'),
+    conflictTime,
     status: 1
   })
   return true

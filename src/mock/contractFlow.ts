@@ -5,15 +5,18 @@
  */
 
 import { recordAudit } from './auditLog'
-import { isBlankDraftApproved } from './blankDraftApproval'
+import { isBlankDraftApproved, getBlankDraftCode } from './blankDraftApproval'
 import { addReminderMock } from './reminder'
+import { mockContracts } from './contract'
+import { nextBizCode, matchBizCode } from './bizCode'
 
 // 审批待办（当前节点：部门经理/法务/总经理）
+// 四类记录均不写 contractCode 字面量：该字段是合同编号快照，
+// 由文件末尾按 contractId 从合同主表统一回源，避免主表编号格式升级后此处残留历史短编号
 const mockApprovals = [
   {
     id: 1,
     contractId: 2,
-    contractCode: 'CT2026002',
     contractName: '国网江苏电力营销系统升级订单合同',
     customerName: '国家电网江苏电力公司',
     amount: 620,
@@ -25,7 +28,6 @@ const mockApprovals = [
   {
     id: 2,
     contractId: 7,
-    contractCode: 'CT2026007',
     contractName: '中石化华东智慧管网运维范围补充协议',
     customerName: '中石化华东分公司',
     amount: 120,
@@ -37,7 +39,6 @@ const mockApprovals = [
   {
     id: 3,
     contractId: 13,
-    contractCode: 'CT2026011',
     contractName: '国网浙江电力调度系统改造订单合同',
     customerName: '国家电网浙江电力公司',
     amount: 430,
@@ -49,7 +50,6 @@ const mockApprovals = [
   {
     id: 4,
     contractId: 20,
-    contractCode: 'CT2026016',
     contractName: '国电投黄河水电光伏电站巡检订单合同',
     customerName: '黄河上游水电开发有限责任公司',
     amount: 320,
@@ -61,7 +61,6 @@ const mockApprovals = [
   {
     id: 5,
     contractId: 25,
-    contractCode: 'CT2026019',
     contractName: '中广核广西信息化服务外包子合同',
     customerName: '中广核广西防城港核电有限公司',
     amount: 160,
@@ -73,7 +72,6 @@ const mockApprovals = [
   {
     id: 6,
     contractId: 40,
-    contractCode: 'CT2026030',
     contractName: '国网湖北电力智能变电站改造框架合同',
     customerName: '国家电网湖北电力公司',
     amount: 580,
@@ -85,7 +83,6 @@ const mockApprovals = [
   {
     id: 7,
     contractId: 41,
-    contractCode: 'CT2026031',
     contractName: '华能陕西风电场技术支撑订单合同',
     customerName: '华能陕西发电有限公司',
     amount: 260,
@@ -365,7 +362,6 @@ const mockArchives = [
   {
     id: 1,
     contractId: 1,
-    contractCode: 'CT2026001',
     contractName: '中石化华东智慧管网数字化服务框架合同',
     customerName: '中石化华东分公司',
     archivist: '档案管理员',
@@ -382,7 +378,6 @@ const mockArchives = [
   {
     id: 2,
     contractId: 3,
-    contractCode: 'CT2026003',
     contractName: '南方电网广东配网自动化建设框架合同',
     customerName: '南方电网广东电网公司',
     archivist: '档案管理员',
@@ -399,7 +394,6 @@ const mockArchives = [
   {
     id: 3,
     contractId: 4,
-    contractCode: 'CT2026004',
     contractName: '大唐国际发电厂智能巡检机器人采购订单合同',
     customerName: '大唐国际发电股份有限公司',
     archivist: '张丽',
@@ -416,7 +410,6 @@ const mockArchives = [
   {
     id: 4,
     contractId: 9,
-    contractCode: 'CT2025051',
     contractName: '国投电力甘肃新能源数据平台运维订单合同',
     customerName: '国投电力控股股份有限公司',
     archivist: '档案管理员',
@@ -433,7 +426,6 @@ const mockArchives = [
   {
     id: 5,
     contractId: 6,
-    contractCode: 'CT2026006',
     contractName: '中石化华东智慧管网二期子项建设合同',
     customerName: '中石化华东分公司',
     archivist: '李强',
@@ -450,7 +442,6 @@ const mockArchives = [
   {
     id: 6,
     contractId: 23,
-    contractCode: 'CT2026017',
     contractName: '国网上海电力储能电站接入订单合同',
     customerName: '国家电网上海电力公司',
     archivist: '张丽',
@@ -467,7 +458,6 @@ const mockArchives = [
   {
     id: 7,
     contractId: 27,
-    contractCode: 'CT2026021',
     contractName: '国家电投内蒙古风光储一体化订单合同',
     customerName: '国家电投内蒙古能源有限公司',
     archivist: '档案管理员',
@@ -484,7 +474,6 @@ const mockArchives = [
   {
     id: 8,
     contractId: 12,
-    contractCode: 'CT2026010',
     contractName: '三峡新能源海上风电人力支撑框架合同',
     customerName: '三峡新能源发电有限公司',
     archivist: '李强',
@@ -501,7 +490,6 @@ const mockArchives = [
   {
     id: 9,
     contractId: 19,
-    contractCode: 'CT2026015',
     contractName: '中广核广西核电站信息化服务外包框架合同',
     customerName: '中广核广西防城港核电有限公司',
     archivist: '张丽',
@@ -518,7 +506,6 @@ const mockArchives = [
   {
     id: 10,
     contractId: 24,
-    contractCode: 'CT2026018',
     contractName: '大唐甘肃风电场自营运营服务框架合同',
     customerName: '大唐甘肃发电有限公司',
     archivist: '档案管理员',
@@ -539,7 +526,6 @@ const mockRenewals = [
   {
     id: 1,
     contractId: 1,
-    contractCode: 'CT2026001',
     contractName: '中石化华东智慧管网数字化服务框架合同',
     renewType: '续签',
     newName: '中石化华东智慧管网数字化服务续签合同',
@@ -554,7 +540,6 @@ const mockRenewals = [
   {
     id: 2,
     contractId: 3,
-    contractCode: 'CT2026003',
     contractName: '南方电网广东配网自动化建设框架合同',
     renewType: '顺延',
     newName: '',
@@ -569,7 +554,6 @@ const mockRenewals = [
   {
     id: 3,
     contractId: 5,
-    contractCode: 'CT2026005',
     contractName: '华能山东风电场运维支撑服务框架合同',
     renewType: '续签',
     newName: '华能山东风电场运维支撑服务续签合同',
@@ -584,7 +568,6 @@ const mockRenewals = [
   {
     id: 4,
     contractId: 12,
-    contractCode: 'CT2026010',
     contractName: '三峡新能源海上风电人力支撑框架合同',
     renewType: '续签',
     newName: '三峡新能源海上风电人力支撑续签合同',
@@ -599,7 +582,6 @@ const mockRenewals = [
   {
     id: 5,
     contractId: 19,
-    contractCode: 'CT2026015',
     contractName: '中广核广西核电站信息化服务外包框架合同',
     renewType: '顺延',
     newName: '',
@@ -614,7 +596,6 @@ const mockRenewals = [
   {
     id: 6,
     contractId: 10,
-    contractCode: 'CT2025052',
     contractName: '华电福建燃机电厂DCS改造框架合同',
     renewType: '续签',
     newName: '华电福建燃机电厂DCS运维续签合同',
@@ -629,7 +610,6 @@ const mockRenewals = [
   {
     id: 7,
     contractId: 24,
-    contractCode: 'CT2026018',
     contractName: '大唐甘肃风电场自营运营服务框架合同',
     renewType: '续签',
     newName: '大唐甘肃风电场自营运营服务续签合同',
@@ -644,7 +624,6 @@ const mockRenewals = [
   {
     id: 8,
     contractId: 1,
-    contractCode: 'CT2026001',
     contractName: '中石化华东智慧管网数字化服务框架合同',
     renewType: '顺延',
     newName: '',
@@ -659,7 +638,6 @@ const mockRenewals = [
   {
     id: 9,
     contractId: 29,
-    contractCode: 'CT2024088',
     contractName: '国网安徽电力老旧计量装置改造框架合同',
     renewType: '顺延',
     newName: '',
@@ -674,7 +652,6 @@ const mockRenewals = [
   {
     id: 10,
     contractId: 27,
-    contractCode: 'CT2026021',
     contractName: '国家电投内蒙古风光储一体化订单合同',
     renewType: '续签',
     newName: '国家电投内蒙古风光储一体化运维续签合同',
@@ -689,7 +666,6 @@ const mockRenewals = [
   {
     id: 11,
     contractId: 23,
-    contractCode: 'CT2026017',
     contractName: '国网上海电力储能电站接入订单合同',
     renewType: '顺延',
     newName: '',
@@ -708,7 +684,6 @@ mockArchives.push(
     ...mockArchives[index % 8],
     id: index + 11,
     contractId: (index % 15) + 31,
-    contractCode: `CT2026${String((index % 15) + 31).padStart(3, '0')}`,
     contractName: `合同归档演示场景${index + 1}`,
     status: index % 2 === 0 ? '待归档' : '已归档',
     applicant: ['张伟', '李娜', '王强'][index % 3],
@@ -722,7 +697,6 @@ mockRenewals.push(
     ...mockRenewals[index % 8],
     id: index + 12,
     contractId: (index % 15) + 31,
-    contractCode: `CT2026${String((index % 15) + 31).padStart(3, '0')}`,
     contractName: `合同续签顺延场景${index + 1}`,
     renewType: index % 2 === 0 ? '续签' : '顺延',
     status: ['审批中', '审批通过', '已驳回'][index % 3],
@@ -731,6 +705,20 @@ mockRenewals.push(
     updateTime: '2026-07-10 09:00:00'
   }))
 )
+
+// 合同编号快照回源：审批/变更/归档/续签四类记录各自存了一份 contractCode，
+// 统一按 contractId 从合同主表取当前编号，避免主表升级编号格式后这里仍显示历史短编号
+;[mockApprovals, mockHistories, mockArchives, mockRenewals].forEach((list) => {
+  list.forEach((row) => {
+    const contract = mockContracts.find((c) => c.id === row.contractId)
+    if (contract) row.contractCode = contract.code
+  })
+})
+
+// 档案编号升级（DA-年月-流水-校验位）：仅已分配档案号的记录改写，待归档记录保持空值
+mockArchives.forEach((archive) => {
+  if (archive.archiveNo) archive.archiveNo = nextBizCode('archive', archive.id, archive.applyTime)
+})
 
 let nextApprovalId = 8
 let nextHistoryId = 27
@@ -763,7 +751,8 @@ export function submitApprovalMock(contractId, data) {
   const newTask = {
     id: nextApprovalId++,
     contractId,
-    contractCode: data.contractCode || `CT${contractId}`,
+    // 合同编号快照：调用方未传时按合同主键派生标准编号，避免旧 CTxx 格式与主表编号并存
+    contractCode: data.contractCode || nextBizCode('contract', contractId),
     contractName: data.contractName || '',
     customerName: data.customerName || '',
     amount: data.amount ?? 0,
@@ -783,9 +772,9 @@ export function submitApprovalMock(contractId, data) {
     comment: '',
     approveTime: null
   })
-  // 记录提交审批操作日志（无合同报备携带关联的无合同报备审批 ID）
+  // 记录提交审批操作日志（无合同报备携带关联的无合同报备审批申请编号，取不到编号时才回落裸 id）
   const blankNote = data.blankDraftApprovalId
-    ? `（关联无合同报备审批 #${data.blankDraftApprovalId}）`
+    ? `（关联无合同报备审批 ${getBlankDraftCode(data.blankDraftApprovalId) || `#${data.blankDraftApprovalId}`}）`
     : ''
   recordAudit({
     entityType: 'contract',
@@ -835,7 +824,7 @@ export function getArchiveListMock(params = {}) {
     pageSize = 20
   } = params || {}
   let list = [...mockArchives]
-  if (contractCode) list = list.filter((a) => a.contractCode.includes(contractCode))
+  if (contractCode) list = list.filter((a) => matchBizCode(a.contractCode, contractCode))
   if (contractName) list = list.filter((a) => a.contractName.includes(contractName))
   if (customerName) list = list.filter((a) => a.customerName.includes(customerName))
   if (archivist) list = list.filter((a) => a.archivist.includes(archivist))
@@ -882,7 +871,8 @@ export function confirmArchiveMock(id, data) {
   const record = mockArchives.find((a) => a.id === id)
   if (!record) throw new Error('归档记录不存在')
   record.receivedCount = data.receivedCount ?? record.paperCount
-  record.archiveNo = data.archiveNo || ''
+  // 档案编号以档案管理员填写为准，未填时按统一规则生成，避免归档后编号列留空
+  record.archiveNo = data.archiveNo || nextBizCode('archive', record.id, record.applyTime)
   record.location = data.location || ''
   record.archiveNote = data.archiveNote || ''
   record.status = '已归档'

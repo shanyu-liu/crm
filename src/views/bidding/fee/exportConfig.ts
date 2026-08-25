@@ -23,9 +23,9 @@ const feeFormatters: ExportFormatterMap = {
   biddingId: (_v, row) => (row.biddingName as string) ?? '',
   payVoucher: fileText
 }
-// 固定前置列：费用ID + 关联合同(非编排系统字段)
+// 固定前置列：费用编号 + 关联合同(非编排系统字段)
 const feeLeadColumns: ExportColumn[] = [
-  { prop: 'id', label: '费用ID' },
+  { prop: 'code', label: '费用编号' },
   { prop: 'contractName', label: '关联合同' }
 ]
 // 固定尾部列：到期/回款/凭证/申请人/时间(均不属于 fee_form 编排)
@@ -40,9 +40,9 @@ const feeTailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '创建时间' },
   { prop: 'updateTime', label: '更新时间' }
 ]
-// 展期记录明细的主记录关联列：费用ID + 费用类型
+// 展期记录明细的主记录关联列：费用编号 + 费用类型
 const feeParentColumns = [
-  { prop: 'id', label: '费用ID' },
+  { prop: 'code', label: '费用编号' },
   { prop: 'feeType', label: '费用类型' }
 ]
 

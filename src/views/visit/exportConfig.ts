@@ -28,7 +28,7 @@ const exportFormatters: ExportFormatterMap = {
   customerGrade: (v) => (v ? gradeTagMap[v as string]?.label || String(v) : '-')
 }
 // 固定前置列：系统字段(不参与编排)
-const visitLeadColumns: ExportColumn[] = [{ prop: 'id', label: '拜访ID' }]
+const visitLeadColumns: ExportColumn[] = [{ prop: 'code', label: '拜访编号' }]
 // 固定尾部列：附件/待办数量 + 时间(均不属于 visit_basic 编排)
 const visitTailColumns: ExportColumn[] = [
   {
@@ -44,9 +44,9 @@ const visitTailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '创建时间' },
   { prop: 'updateTime', label: '更新时间' }
 ]
-// 明细表统一的主记录关联列：拜访ID + 客户名称
+// 明细表统一的主记录关联列：拜访编号 + 客户名称
 const visitParentColumns = [
-  { prop: 'id', label: '拜访ID' },
+  { prop: 'code', label: '拜访编号' },
   { prop: 'customerName', label: '客户名称' }
 ]
 // 待办状态文案映射

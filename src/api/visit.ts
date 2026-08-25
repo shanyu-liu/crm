@@ -34,6 +34,8 @@ export interface VisitTodo {
 /** 客户拜访数据结构（字段对照客户拜访管理清单） */
 export interface Visit {
   id: number
+  /** 拜访业务编号（BF-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   /** 拜访日期 */
   visitDate: string
   /** 申请人 */

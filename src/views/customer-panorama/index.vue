@@ -30,8 +30,8 @@
 
         <div v-if="selectedCustomer" class="customer-meta">
           <div class="meta-item">
-            <span class="meta-label">客户ID</span>
-            <strong class="meta-value">{{ selectedCustomer.id }}</strong>
+            <span class="meta-label">客户编号</span>
+            <strong class="meta-value">{{ selectedCustomer.code }}</strong>
           </div>
           <div class="meta-item">
             <span class="meta-label">客户等级</span>

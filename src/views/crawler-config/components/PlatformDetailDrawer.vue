@@ -28,7 +28,7 @@
         <!-- 编辑态：复用统一编辑表单（含基本信息 + 采集配置全部字段） -->
         <PlatformInfoEdit v-if="editMode" ref="editRef" :edit-data="detail" @success="handleSaved" />
         <ElDescriptions v-else :column="1" border>
-          <ElDescriptionsItem label="平台ID">{{ detail.id ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="平台编号">{{ detail.code || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="平台名称">{{ detail.name || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="平台URL">
             <ElLink

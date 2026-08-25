@@ -3,6 +3,8 @@ import request from '@/utils/http'
 /** 投标费用记录 */
 export interface BiddingFee {
   id: number
+  /** 费用业务编号（FY-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   biddingId: number
   biddingName: string
   contractId: number | null

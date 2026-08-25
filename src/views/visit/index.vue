@@ -208,7 +208,7 @@
   }
 
   // 导出：主体列跟随「拜访记录/拜访基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
-  // 附件/待办各成一个 Sheet，通过拜访ID+客户名称关联主表
+  // 附件/待办各成一个 Sheet，通过拜访编号+客户名称关联主表
   const { exporting, progressText, handleExport, loadExportColumns } = useVisitExport(filterForm)
 
   function handleSearch() {

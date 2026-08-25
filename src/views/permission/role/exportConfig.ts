@@ -11,8 +11,8 @@ const exportFormatters: ExportFormatterMap = {
   remark: (v) => (v ? String(v) : '-'),
   status: (v) => (v === 1 ? '启用' : '禁用')
 }
-// 固定前置列：角色ID(不参与编排)
-const roleLeadColumns: ExportColumn[] = [{ prop: 'id', label: '角色ID' }]
+// 固定前置列：角色编号(不参与编排)
+const roleLeadColumns: ExportColumn[] = [{ prop: 'code', label: '角色编号' }]
 // 固定尾部列：创建/更新时间(不参与编排)
 const roleTailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '创建时间' },
@@ -25,7 +25,7 @@ const roleTailColumns: ExportColumn[] = [
  */
 export function useRoleExport(fetchAll: () => Promise<Record<string, unknown>[]>) {
   const exportMainColumns = ref<ExportColumn[]>([])
-  // 导出侧读 role_basic(含状态列)，前置ID+尾部时间列不参与编排，与列表位置 role_list 独立
+  // 导出侧读 role_basic(含状态列)，前置编号+尾部时间列不参与编排，与列表位置 role_list 独立
   const buildExportColumns = (): ExportColumn[] => [
     ...roleLeadColumns,
     ...exportMainColumns.value,

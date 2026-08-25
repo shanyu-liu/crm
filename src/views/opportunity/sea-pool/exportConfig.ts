@@ -1,6 +1,6 @@
 // 公海池商机导出配置：与商机主模块同实体，复用同一套 basic_info 编排取值口径
-// 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删；前置商机ID，尾部为公海特有系统列
-// 跟进记录成独立 Sheet，通过商机ID+名称关联主表
+// 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删；前置商机编号，尾部为公海特有系统列
+// 跟进记录成独立 Sheet，通过商机编号+名称关联主表
 import { ref } from 'vue'
 import {
   getSeaPoolList,
@@ -25,8 +25,8 @@ export interface SeaPoolFilterForm {
   dateRange?: [string, string]
 }
 
-// 固定前置列：商机ID(不参与编排)
-const leadColumns: ExportColumn[] = [{ prop: 'id', label: '商机ID' }]
+// 固定前置列：商机编号(不参与编排)
+const leadColumns: ExportColumn[] = [{ prop: 'code', label: '商机编号' }]
 // 固定尾部列：联系人/区域/状态/进入公海时间等(均不属于 basic_info 编排)
 const tailColumns: ExportColumn[] = [
   { prop: 'contactName', label: '联系人姓名' },
@@ -39,9 +39,9 @@ const tailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '进入公海时间' },
   { prop: 'updateTime', label: '更新时间' }
 ]
-// 明细表主记录关联列：商机ID + 商机名称
+// 明细表主记录关联列：商机编号 + 商机名称
 const parentColumns = [
-  { prop: 'id', label: '商机ID' },
+  { prop: 'code', label: '商机编号' },
   { prop: 'name', label: '商机名称' }
 ]
 

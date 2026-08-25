@@ -41,7 +41,7 @@
     </template>
     <!-- 尾部固定：系统字段(ID/负责人/状态/时间)，不参与编排 -->
     <template #append>
-      <ElDescriptionsItem label="商机ID">{{ detail.id ?? '-' }}</ElDescriptionsItem>
+      <ElDescriptionsItem label="商机编号">{{ detail.code ?? '-' }}</ElDescriptionsItem>
       <ElDescriptionsItem label="负责人">{{ detail.ownerName || '公海池' }}</ElDescriptionsItem>
       <ElDescriptionsItem label="创建人">{{ detail.creatorName || '-' }}</ElDescriptionsItem>
       <ElDescriptionsItem label="商机状态">

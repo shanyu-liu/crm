@@ -3,6 +3,9 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
+        <ElFormItem label="角色编号">
+          <ElInput v-model="filterForm.code" placeholder="按角色编号搜索" clearable />
+        </ElFormItem>
         <ElFormItem label="角色名称">
           <ElInput v-model="filterForm.keyword" placeholder="输入角色名称/标识" clearable />
         </ElFormItem>
@@ -173,6 +176,8 @@
 
   interface RoleItem {
     id: number
+    /** 角色业务编号（JS-年月-流水-校验位），列表展示取此字段替代裸主键 */
+    code: string
     name: string
     label: string | null
     remark: string | null
@@ -188,6 +193,7 @@
   }
 
   const filterForm = reactive({
+    code: '',
     keyword: '',
     status: undefined as number | undefined,
     // 创建时间范围 [起, 止]，daterange 组件绑定
@@ -224,6 +230,7 @@
 
   /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
   const buildQuery = () => ({
+    code: filterForm.code || undefined,
     keyword: filterForm.keyword || undefined,
     status: filterForm.status,
     startTime: filterForm.dateRange?.[0],
@@ -256,6 +263,7 @@
   /** 重置筛选并重新查询 */
   const handleReset = () => {
     Object.assign(filterForm, {
+      code: '',
       keyword: '',
       status: undefined,
       dateRange: undefined

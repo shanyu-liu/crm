@@ -6,12 +6,13 @@
  */
 
 import { recordAudit } from './auditLog'
+import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 
 // 无合同报备审批记录（模块顶层持久化）
 const mockApprovals = [
   {
     id: 1,
-    code: 'BDA2026001',
+    // code 不在种子里写死：统一由文件末尾 stampBizCode 按 id + applyTime 派生
     applyContent: '国网江苏电力应急抢修支撑服务无合同报备',
     applyItem: '无合同报备',
     detail: '客户紧急抢修需求，暂无标准合同文本，需先行起拟保障服务',
@@ -25,7 +26,6 @@ const mockApprovals = [
   },
   {
     id: 2,
-    code: 'BDA2026002',
     applyContent: '中石化华东临时运维补充服务无合同报备',
     applyItem: '无合同报备',
     detail: '框架合同外新增临时运维范围，无现成合同文件',
@@ -39,7 +39,6 @@ const mockApprovals = [
   },
   {
     id: 3,
-    code: 'BDA2026003',
     applyContent: '南方电网广东配网数据治理服务无合同报备',
     applyItem: '无合同报备',
     detail: '新业务方向探索，尚无标准合同模板',
@@ -53,7 +52,6 @@ const mockApprovals = [
   },
   {
     id: 4,
-    code: 'BDA2026004',
     applyContent: '华能山东风电场零星技术服务无合同报备',
     applyItem: '无合同报备',
     detail: '零星技术服务，金额较小，客户要求快速起拟',
@@ -67,7 +65,6 @@ const mockApprovals = [
   },
   {
     id: 5,
-    code: 'BDA2026005',
     applyContent: '大唐国际发电厂智能巡检试点服务无合同报备',
     applyItem: '无合同报备',
     detail: '试点项目先行起拟，正式合同待商务谈判后补充',
@@ -93,8 +90,10 @@ mockApprovals.forEach((record, index) => {
   Object.assign(record, seedSupplements[index] || {})
 })
 
+// 申请编号统一按全系统业务编号规则派生（WQ-年月-流水-校验位），时间取申请时间而非创建时间
+stampBizCode(mockApprovals, 'blankDraft', { timeField: 'applyTime' })
+
 let nextId = 6
-let nextCodeSeq = 6
 
 function paginate(list, page = 1, pageSize = 20) {
   const start = (page - 1) * pageSize
@@ -109,7 +108,7 @@ export function getBlankDraftApprovalListMock(params = {}) {
   const { code, applyItem, applicant, status, startTime, endTime, page = 1, pageSize = 20 } =
     params || {}
   let list = [...mockApprovals]
-  if (code) list = list.filter((a) => a.code.includes(code))
+  if (code) list = list.filter((a) => matchBizCode(a.code, code))
   if (applyItem) list = list.filter((a) => a.applyItem.includes(applyItem))
   if (applicant) list = list.filter((a) => a.applicant.includes(applicant))
   if (status) list = list.filter((a) => a.status === status)
@@ -136,10 +135,12 @@ export function applyBlankDraftApprovalMock(data) {
   if (!data.settleMode?.trim()) throw new Error('合作的结算模式不能为空')
   if (!data.needAdvance?.trim()) throw new Error('是否垫资不能为空')
   if (!data.approver?.trim()) throw new Error('审批人不能为空')
-  const code = `BDA2026${String(nextCodeSeq++).padStart(3, '0')}`
+  // 编号依赖 id 与申请时间，先取出再派生，保证与种子走同一套规则
+  const id = nextId++
+  const applyTime = new Date().toLocaleString('zh-CN')
   const newRecord = {
-    id: nextId++,
-    code,
+    id,
+    code: nextBizCode('blankDraft', id, applyTime),
     applyContent: data.applyContent || '',
     applyItem: data.applyItem || '',
     detail: data.detail || '',
@@ -158,7 +159,7 @@ export function applyBlankDraftApprovalMock(data) {
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     approver: data.approver || '',
     applicant: '超级管理员',
-    applyTime: new Date().toLocaleString('zh-CN'),
+    applyTime,
     status: '审批中'
   }
   mockApprovals.unshift(newRecord)
@@ -201,4 +202,12 @@ export function getApprovedBlankDraftListMock() {
 export function isBlankDraftApproved(id) {
   const record = mockApprovals.find((a) => a.id === Number(id))
   return !!record && record.status === '审批通过'
+}
+
+/**
+ * 按 id 取申请编号（供操作日志等文案引用，避免在文案里拼裸数字主键）
+ * 记录不存在时返回空串，由调用方决定降级文案
+ */
+export function getBlankDraftCode(id) {
+  return mockApprovals.find((a) => a.id === Number(id))?.code || ''
 }

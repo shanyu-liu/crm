@@ -11,6 +11,8 @@ export interface CustomerAttachment {
 /** 客户档案数据结构 */
 export interface Customer {
   id: number
+  /** 客户业务编号（KH-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   /** 客户状态：1 潜在客户 / 2 合作客户 */
   customerStatus: number
   name: string
@@ -168,9 +170,11 @@ export function getCustomerOptions() {
   })
 }
 
-/** 客户关联商机精简信息（列展示：ID/名称/地区/来源/创建时间/状态，可跳转商机详情） */
+/** 客户关联商机精简信息（列展示：编号/名称/地区/来源/创建时间/状态，可跳转商机详情） */
 export interface RelatedOpportunity {
   id: number
+  /** 商机业务编号（SJ-年月-流水-校验位），列表标识列取此字段，数字 id 仅内部跳转用 */
+  code: string
   name: string
   /** 业务地区（商机 businessRegion 单字段带出） */
   region: string
@@ -181,9 +185,11 @@ export interface RelatedOpportunity {
   createTime: string
 }
 
-/** 客户关联线索精简信息（列展示：ID/名称/地区/来源/创建时间/状态，可跳转线索详情） */
+/** 客户关联线索精简信息（列展示：编号/名称/地区/来源/创建时间/状态，可跳转线索详情） */
 export interface RelatedClue {
   id: number
+  /** 线索业务编号（XS-年月-流水-校验位），列表标识列取此字段，数字 id 仅内部跳转用 */
+  code: string
   /** 线索名称：取关联客户名称（线索无独立名称字段） */
   name: string
   /** 地区文案（mock 层按 regionPath 拼接） */
@@ -208,6 +214,8 @@ export interface RelatedContract {
 /** 客户关联拜访精简信息 */
 export interface RelatedVisit {
   id: number
+  /** 拜访业务编号（BF-年月-流水-校验位），列表标识列取此字段，数字 id 仅内部跳转用 */
+  code: string
   visitDate: string
   applicant: string
   keyContact: string
@@ -220,6 +228,8 @@ export interface RelatedVisit {
 /** 客户下级精简信息 */
 export interface SubCustomer {
   id: number
+  /** 客户业务编号（KH-年月-流水-校验位），列表标识列取此字段，数字 id 仅内部跳转用 */
+  code: string
   name: string
   industryLine: string
   customerStatus: number

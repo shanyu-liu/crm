@@ -129,7 +129,7 @@
 
   // 导出列定义：覆盖冲突实体全部字段，涉及商机数组拼接为名称串，状态转中文
   const exportColumns = [
-    { prop: 'id', label: '冲突ID' },
+    { prop: 'code', label: '冲突编号' },
     { prop: 'primaryOpportunityName', label: '主商机' },
     {
       prop: 'opportunities',

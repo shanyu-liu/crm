@@ -2,7 +2,7 @@
  * 商机列表导出配置：格式化器 + 固定前后列 + 配置驱动主体列 + Excel 编排
  * 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删（loadExportColumns 拉取）；
  * 系统/状态/爬虫/时间等字段不参与编排，作为固定前置/尾部列。
- * 一对多明细（跟进记录/立项分配历史/成本测算）各成一个 Sheet，通过商机ID+名称关联主表。
+ * 一对多明细（跟进记录/立项分配历史/成本测算）各成一个 Sheet，通过商机编号+名称关联主表。
  */
 import { ref } from 'vue'
 import {
@@ -55,7 +55,7 @@ export const opportunityExportFormatters: ExportFormatterMap = {
 export function useOpportunityExport(filterForm: OpportunityFilterForm, isVoid?: () => boolean) {
   const exportFormatters = opportunityExportFormatters
   // 固定前置列：系统字段(不参与编排)
-  const exportLeadColumns: ExportColumn[] = [{ prop: 'id', label: '商机ID' }]
+  const exportLeadColumns: ExportColumn[] = [{ prop: 'code', label: '商机编号' }]
   // 固定尾部列：状态/分配/爬虫/时间等(均不属于 basic_info 编排)
   const exportTailColumns: ExportColumn[] = [
     { prop: 'stage', label: '商机状态', formatter: (v) => stageTagMap[v as number]?.label || '-' },
@@ -93,9 +93,9 @@ export function useOpportunityExport(filterForm: OpportunityFilterForm, isVoid?:
     ...exportMainColumns.value,
     ...exportTailColumns
   ]
-  // 明细表统一的主记录关联列：商机ID + 商机名称
+  // 明细表统一的主记录关联列：商机编号 + 商机名称
   const oppoParentColumns = [
-    { prop: 'id', label: '商机ID' },
+    { prop: 'code', label: '商机编号' },
     { prop: 'name', label: '商机名称' }
   ]
 

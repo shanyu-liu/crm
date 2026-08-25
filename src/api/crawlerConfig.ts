@@ -3,6 +3,8 @@ import request from '@/utils/http'
 /** 爬虫平台配置数据结构（列表返回时 password 脱敏为 ****） */
 export interface CrawlerPlatform {
   id: number
+  /** 平台业务编号（PT-年月-流水-校验位），列表与导出展示取此字段替代裸主键 */
+  code: string
   /** 平台名称，如"中国招标投标公共服务平台" */
   name: string
   /** 平台访问地址 */
@@ -25,6 +27,8 @@ export interface CrawlerPlatform {
 
 /** 平台配置列表查询参数 */
 export interface CrawlerPlatformListParams {
+  /** 平台编号（PT-年月-流水-校验位，模糊匹配） */
+  code?: string
   name?: string
   status?: number
   /** 登录账号（模糊匹配） */

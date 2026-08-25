@@ -12,10 +12,11 @@ import {
 } from './opportunity'
 import { addReminderMock, resolveRemindersMock } from './reminder'
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import { runConversion } from './conversion/engine'
 import { getEnabledConversionMock } from './entityConversion'
-import { addSystemClueMock } from './clue'
+import { addSystemClueMock, backfillClueSourceRefCodes } from './clue'
 import { getBiddingLossClueRuleMock } from './biddingLossClue'
 
 // 注册招投标项目审计字段中文名与状态枚举
@@ -1009,6 +1010,12 @@ mockBiddings.forEach((b) => {
   delete b.scoreRule
 })
 
+// 业务编号补齐（ZB-年月-流水-校验位）
+stampBizCode(mockBiddings, 'bidding')
+
+// 回填未中标衍生线索(sourceType=4)的溯源编号快照：本模块编号已就绪，线索模块先于此执行故无法自取
+backfillClueSourceRefCodes(4, (id) => mockBiddings.find((b) => b.id === id)?.code || '')
+
 let nextBiddingId = 50
 
 // 招标文件数据（docType：招标公告/招标文件/补充文件/答疑文件）
@@ -1555,8 +1562,11 @@ export function getBiddingNameByIdMock(id) {
 export function addBiddingMock(data) {
   // 携带 opportunityId 表示由商机转化立项，否则为独立新建
   const fromOpportunity = data.opportunityId != null
+  const biddingId = nextBiddingId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newBidding = {
-    id: nextBiddingId++,
+    id: biddingId,
+    code: nextBizCode('bidding', biddingId, createdAt),
     opportunityId: fromOpportunity ? data.opportunityId : null,
     name: data.name || '',
     bidUnit: data.bidUnit || '',
@@ -1582,8 +1592,8 @@ export function addBiddingMock(data) {
     // 投标负责人优先用表单提交值，未选时兜底为超级管理员
     ownerId: data.ownerId ?? 1,
     ownerName: data.ownerName || '超级管理员',
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockBiddings.unshift(newBidding)
   // 由商机转化立项：回写商机为「已立项」、关联本项目 ID + 名称，关闭下属立项待办
@@ -1831,7 +1841,8 @@ function generateClueFromBiddingMock(bidding) {
     sourceType: 4,
     sourceTypeText: '投标未中标',
     sourceRefId: bidding.id,
-    sourceRefName: bidding.name
+    sourceRefName: bidding.name,
+    sourceRefCode: bidding.code
   })
   // 置位去重标记，后续重复提交归因不再生成
   bidding.lossClueGenerated = true

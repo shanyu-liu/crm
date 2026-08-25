@@ -3,6 +3,8 @@ import request from '@/utils/http'
 /** 招投标项目数据结构 */
 export interface Bidding {
   id: number
+  /** 招投标项目业务编号（ZB-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   opportunityId: number | null
   name: string
   bidUnit: string

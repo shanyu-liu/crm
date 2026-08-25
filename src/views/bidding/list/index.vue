@@ -247,7 +247,7 @@
   }
 
   // 导出：主体列跟随「招投标详情/基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
-  // 一对多明细（招标文件/竞对/评审/质疑）各成一个 Sheet，通过项目ID+名称关联主表
+  // 一对多明细（招标文件/竞对/评审/质疑）各成一个 Sheet，通过项目编号+名称关联主表
   const { exporting, progressText, handleExport, loadExportColumns } = useBiddingExport(
     filterForm,
     () => activeTab.value === 'void'

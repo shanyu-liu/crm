@@ -15,6 +15,7 @@
  * - 原始种子仍以旧字段书写，模块加载时经 normalizeCustomer 统一转为新字段结构
  */
 
+import { stampBizCode, nextBizCode } from './bizCode'
 import { getOpportunitiesByCustomerMock } from './opportunity'
 import { getContractsByCustomerMock } from './contract'
 import { getVisitsByCustomerMock } from './visit'
@@ -941,6 +942,9 @@ function normalizeCustomer(c, index) {
 // 原地规范化：转换后 mockCustomers 各项均为新字段结构
 mockCustomers.splice(0, mockCustomers.length, ...mockCustomers.map(normalizeCustomer))
 
+// 业务编号补齐（KH-年月-流水-校验位）：与 customerCode（拼音简称）是两个字段，前者标识记录、后者供人工速记
+stampBizCode(mockCustomers, 'customer')
+
 let nextCustomerId = 46
 
 // 行业线字典（供筛选/表单下拉，替换旧 INDUSTRY_OPTIONS）
@@ -1015,8 +1019,11 @@ export function addCustomerMock(data) {
   const parent = data.parentId ? mockCustomers.find((c) => c.id === data.parentId) : null
   const level = calcCustomerLevel(data.parentId)
   if (level > 5) throw new Error('客户层级不得超过5级')
+  const customerId = nextCustomerId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newCustomer = {
-    id: nextCustomerId++,
+    id: customerId,
+    code: nextBizCode('customer', customerId, createdAt),
     customerStatus: data.customerStatus ?? 1,
     name: data.name || '',
     shortName: data.shortName || '',
@@ -1044,8 +1051,8 @@ export function addCustomerMock(data) {
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     remark: data.remark || '',
     hasContract: false,
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockCustomers.unshift(newCustomer)
   // 记录新增操作日志
@@ -1174,18 +1181,20 @@ export function getCustomerRelationsMock(id) {
   const customer = mockCustomers.find((c) => c.id === id)
   if (!customer) throw new Error('客户不存在')
 
-  // 关联商机：列展示 ID/名称/地区/来源/创建时间/状态（阶段），来源编码预转文案
+  // 关联商机：列展示 编号/名称/地区/来源/创建时间/状态（阶段），来源编码预转文案
   const opportunities = getOpportunitiesByCustomerMock(id).map((o) => ({
     id: o.id,
+    code: o.code,
     name: o.name,
     region: o.businessRegion || '',
     source: opportunitySourceMap[o.source] || '',
     stage: o.stage,
     createTime: o.createTime
   }))
-  // 关联线索：列展示 ID/名称/地区/来源/创建时间/状态（分配状态），地区路径拼接、来源类型转文案
+  // 关联线索：列展示 编号/名称/地区/来源/创建时间/状态（分配状态），地区路径拼接、来源类型转文案
   const clues = getCluesByCustomerMock(id).map((c) => ({
     id: c.id,
+    code: c.code,
     name: c.customerName,
     region: formatClueRegion(c.regionPath),
     source: clueSourceTypeMap[c.sourceType] || '',
@@ -1202,6 +1211,7 @@ export function getCustomerRelationsMock(id) {
   }))
   const visits = getVisitsByCustomerMock(id).map((v) => ({
     id: v.id,
+    code: v.code,
     visitDate: v.visitDate,
     applicant: v.applicant,
     keyContact: v.keyContact,
@@ -1214,6 +1224,7 @@ export function getCustomerRelationsMock(id) {
     .filter((c) => c.parentId === id)
     .map((c) => ({
       id: c.id,
+      code: c.code,
       name: c.name,
       industryLine: c.industryLine,
       customerStatus: c.customerStatus,

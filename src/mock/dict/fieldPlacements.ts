@@ -7,6 +7,10 @@
 
 // ==================== 字段位置绑定数据 ====================
 // orderNum：同一位置（menu+subPage+subModule）内字段的显示顺序，升序排列
+// 业务编号列（code / xxxCode）宽度分三档，按容纳 16 字符编号（如 HT-202608-0042-7）校准：
+//   180 = 主列表（Element 默认字号）
+//   170 = 详情内嵌子表（size=small 字号更小，同档更省宽度）
+//   215 = 合同主体（主键来自外部系统为 7 位，流水段不截断故编号更长）
 // 客户基本信息位置绑定：真实字段两列布局（colSpan=12），备注整行（colSpan=24）
 // 顺序与真实 CustomerInfoEdit 表单一致，让画布=真实页面
 const CUSTOMER_BASIC = {
@@ -1524,7 +1528,7 @@ export const mockFieldPlacements = [
   vtField(389, 'communication', 12, 1, 24),
   // —— 客户详情/关联商机列表：6 列（ID/名称/地区/来源/创建时间/状态），名称列可点击跳商机详情 ——
   // 状态即阶段(stage)，经 stageTagMap 渲染带色标签；名称走 #col:name 插槽做链接（text 为兜底格式）
-  roCol(390, 'id', 1, 'ID', 80, 'center', 'text'),
+  roCol(390, 'code', 1, '商机编号', 170, 'center', 'text'),
   roCol(391, 'name', 2, '商机名称', 180, 'center', 'text'),
   roCol(392, 'region', 3, '地区', 110, 'center', 'text'),
   roCol(393, 'source', 4, '来源', 120, 'center', 'text'),
@@ -1532,27 +1536,26 @@ export const mockFieldPlacements = [
   roCol(409, 'stage', 6, '状态', 90, 'center', 'tag'),
   // —— 客户详情/关联线索列表：6 列（ID/名称/地区/来源/创建时间/状态），名称列可点击跳线索详情 ——
   // 状态为分配状态(assignStatus)，经 clueAssignStatusMap 渲染带色标签
-  roCol(410, 'id', 1, 'ID', 80, 'center', 'text', CUSTOMER_REL_CLUE),
+  roCol(410, 'code', 1, '线索编号', 170, 'center', 'text', CUSTOMER_REL_CLUE),
   roCol(411, 'name', 2, '线索名称', 180, 'center', 'text', CUSTOMER_REL_CLUE),
   roCol(412, 'region', 3, '地区', 110, 'center', 'text', CUSTOMER_REL_CLUE),
   roCol(413, 'source', 4, '来源', 120, 'center', 'text', CUSTOMER_REL_CLUE),
   roCol(414, 'createTime', 5, '创建时间', 160, 'center', 'text', CUSTOMER_REL_CLUE),
   roCol(415, 'assignStatus', 6, '状态', 90, 'center', 'tag', CUSTOMER_REL_CLUE),
   // —— 客户详情/关联合同列表：与真实 Tab 列一致 ——
-  roCol(416, 'id', 1, 'ID', 80, 'center', 'text', CUSTOMER_REL_CONTRACT),
-  roCol(395, 'code', 2, '合同编号', 140, 'center', 'text', CUSTOMER_REL_CONTRACT),
+  roCol(395, 'code', 1, '合同编号', 170, 'center', 'text', CUSTOMER_REL_CONTRACT),
   roCol(396, 'name', 3, '合同名称', 200, 'center', 'text', CUSTOMER_REL_CONTRACT),
   roCol(397, 'amount', 4, '合同金额(万元)', 140, 'center', 'amount', CUSTOMER_REL_CONTRACT),
   roCol(398, 'signDate', 5, '签约日期', 110, 'center', 'date', CUSTOMER_REL_CONTRACT),
   roCol(399, 'status', 6, '状态', 90, 'center', 'text', CUSTOMER_REL_CONTRACT),
   // —— 客户详情/下级客户列表：与真实 Tab 列一致 ——
-  roCol(417, 'id', 1, 'ID', 80, 'center', 'text', CUSTOMER_REL_SUB),
+  roCol(417, 'code', 1, '客户编号', 170, 'center', 'text', CUSTOMER_REL_SUB),
   roCol(400, 'name', 2, '客户名称', 200, 'center', 'text', CUSTOMER_REL_SUB),
   roCol(401, 'industryLine', 3, '行业线', 110, 'center', 'text', CUSTOMER_REL_SUB),
   roCol(402, 'customerStatus', 4, '客户状态', 90, 'center', 'tag', CUSTOMER_REL_SUB),
   roCol(403, 'ownerName', 5, '负责人', 100, 'center', 'text', CUSTOMER_REL_SUB),
   // —— 客户详情/拜访记录列表：主表列，展开行(待办子表)由页面插槽保留 ——
-  roCol(418, 'id', 1, 'ID', 80, 'center', 'text', CUSTOMER_REL_VISIT),
+  roCol(418, 'code', 1, '拜访编号', 170, 'center', 'text', CUSTOMER_REL_VISIT),
   roCol(404, 'visitDate', 2, '拜访日期', 110, 'center', 'date', CUSTOMER_REL_VISIT),
   roCol(405, 'applicant', 3, '申请人', 90, 'center', 'text', CUSTOMER_REL_VISIT),
   roCol(406, 'keyContact', 4, '客户关键人', 110, 'center', 'text', CUSTOMER_REL_VISIT),
@@ -1606,7 +1609,7 @@ export const mockFieldPlacements = [
   roCol(952, 'remark', 3, '备注', 240, 'center', 'text', PERM_ROLE),
   roCol(953, 'status', 4, '状态', 90, 'center', 'tag', PERM_ROLE),
   // role_list：真实列表列(零偏差)，DynamicTable 读取
-  roCol(1130, 'id', 1, 'ID', 80, 'center', 'text', ROLE_LIST),
+  roCol(1130, 'code', 1, '角色编号', 180, 'center', 'text', ROLE_LIST),
   roCol(1131, 'name', 2, '角色名称', null, 'center', 'text', ROLE_LIST, 150),
   roCol(1132, 'label', 3, '角色标识', 150, 'center', 'text', ROLE_LIST),
   roCol(1133, 'remark', 4, '备注', null, 'center', 'text', ROLE_LIST, 200),
@@ -1638,7 +1641,7 @@ export const mockFieldPlacements = [
   roCol(976, 'password', 7, '登录密码', 120, 'center', 'text', SYS_CRAWLER),
   roCol(977, 'status', 8, '状态', 90, 'center', 'tag', SYS_CRAWLER),
   // crawler_list：真实列表列(零偏差)，DynamicTable 读取(frequency/crawlTimes/password 走页面 #col 插槽)
-  roCol(1150, 'id', 1, '平台ID', 90, 'center', 'text', CRAWLER_LIST),
+  roCol(1150, 'code', 1, '平台编号', 180, 'center', 'text', CRAWLER_LIST),
   roCol(1151, 'name', 2, '平台名称', null, 'center', 'text', CRAWLER_LIST, 180),
   roCol(1152, 'url', 3, '平台URL', null, 'center', 'text', CRAWLER_LIST, 200),
   roCol(1153, 'keywords', 4, '抓取关键词', null, 'center', 'text', CRAWLER_LIST, 180),
@@ -1715,7 +1718,7 @@ export const mockFieldPlacements = [
   roCol(1064, 'crawlerKeywords', 26, '爬取关键词', 140, 'center', 'text', BIDDING_ASSIGN),
   roCol(1065, 'nextFollowTime', 27, '下次跟进', 160, 'center', 'text', BIDDING_ASSIGN),
   // —— 客户管理/客户档案主列表：可编排主体列（name 链接列+操作列走页面插槽，不在此配置）——
-  roCol(1100, 'id', 1, '客户ID', 90, 'center', 'text', CUSTOMER_LIST),
+  roCol(1100, 'code', 1, '客户编号', 180, 'center', 'text', CUSTOMER_LIST),
   roCol(1101, 'name', 2, '客户名称', null, 'center', 'text', CUSTOMER_LIST, 200),
   roCol(1102, 'customerCode', 3, '客户编码', 120, 'center', 'text', CUSTOMER_LIST),
   roCol(1103, 'taxNumber', 4, '客户税号', 180, 'center', 'text', CUSTOMER_LIST),
@@ -1757,7 +1760,7 @@ export const mockFieldPlacements = [
   roCol(1191, 'createTime', 8, '创建时间', 180, 'center', 'text', ORG_USER_LIST),
   roCol(1192, 'updateTime', 9, '更新时间', 180, 'center', 'text', ORG_USER_LIST),
   // —— 商机管理主列表：name(链接)/stage(标签)/source(映射)/leadLevel(条件标签)/businessTypes(多值)/ownerName(公海池兜底)/nextFollowTime(逾期高亮) 走页面插槽 ——
-  roCol(1193, 'id', 1, '商机ID', 90, 'center', 'text', OPPORTUNITY_LIST),
+  roCol(1193, 'code', 1, '商机编号', 180, 'center', 'text', OPPORTUNITY_LIST),
   roCol(1194, 'name', 2, '商机名称', null, 'center', 'text', OPPORTUNITY_LIST, 220),
   roCol(1195, 'customerName', 3, '客户名称', null, 'center', 'text', OPPORTUNITY_LIST, 180),
   roCol(1196, 'stage', 4, '商机状态', 100, 'center', 'tag', OPPORTUNITY_LIST),
@@ -1771,8 +1774,8 @@ export const mockFieldPlacements = [
   roCol(1204, 'createTime', 12, '创建时间', 160, 'center', 'text', OPPORTUNITY_LIST),
   roCol(1205, 'updateTime', 13, '更新时间', 160, 'center', 'text', OPPORTUNITY_LIST),
   // —— 合同管理主列表：name(链接)/contractType(映射)/draftMode·signStatus·status(标签)/legalReview(布尔)/signDate·expiryDate(可空日期,透传保留空白) 走页面插槽 ——
-  roCol(1206, 'id', 1, '合同ID', 90, 'center', 'text', CONTRACT_LIST),
-  roCol(1207, 'code', 2, '合同编号', 140, 'center', 'text', CONTRACT_LIST),
+  // 合同ID 与合同编号合并为单一标识列：数字 id 退回内部主键（详情跳转/外键），列表只展示业务编号
+  roCol(1207, 'code', 1, '合同编号', 180, 'center', 'text', CONTRACT_LIST),
   roCol(1208, 'name', 3, '合同名称', null, 'center', 'text', CONTRACT_LIST, 220),
   roCol(1209, 'contractType', 4, '合同类型', 110, 'center', 'text', CONTRACT_LIST),
   roCol(1210, 'draftMode', 5, '起拟方式', 110, 'center', 'text', CONTRACT_LIST),
@@ -1794,7 +1797,7 @@ export const mockFieldPlacements = [
   roCol(1225, 'createTime', 21, '创建时间', 160, 'center', 'text', CONTRACT_LIST),
   roCol(1226, 'updateTime', 22, '更新时间', 160, 'center', 'text', CONTRACT_LIST),
   // —— 招投标管理主列表：name(链接)/budget(0→-特殊逻辑)/bidDeadline(临近高亮) 走页面插槽，status 走 tagMaps ——
-  roCol(1227, 'id', 1, '招投标ID', 100, 'center', 'text', BIDDING_LIST),
+  roCol(1227, 'code', 1, '项目编号', 180, 'center', 'text', BIDDING_LIST),
   roCol(1228, 'name', 2, '项目名称', null, 'center', 'text', BIDDING_LIST, 220),
   roCol(1229, 'bidUnit', 3, '招标单位', null, 'center', 'text', BIDDING_LIST, 180),
   roCol(1230, 'createType', 4, '立项方式', 100, 'center', 'text', BIDDING_LIST),
@@ -1813,7 +1816,7 @@ export const mockFieldPlacements = [
   // —— 线索列表 13 列：id/客户名(链接)/客户单位/地区(regionPath派生)/详情/来源/关联合同项目/有效性(tag)/负责人/创建人/创建时间/更新时间/转化状态(converted派生) ——
   // 列表恒为已分配线索（待分配走待分配页），与商机列表一致不展示分配状态列
   // 字段与顺序与「线索详情」编排对齐：详情有「客户单位」列，列表同步补齐（此前列表漏此列导致列表/详情字段不一致）
-  roCol(1243, 'id', 1, 'ID', 80, 'center', 'text', CLUE_LIST),
+  roCol(1243, 'code', 1, '线索编号', 180, 'center', 'text', CLUE_LIST),
   roCol(1244, 'customerName', 2, '客户名称', null, 'center', 'text', CLUE_LIST, 180),
   // 客户单位：直接取 row.customerUnitName（关联客户档案名），未关联线索为空串→引擎渲染 '-'，与详情 customerId 插槽行为一致
   roCol(1596, 'customerUnitName', 3, '客户单位', null, 'center', 'text', CLUE_LIST, 180),
@@ -1821,7 +1824,7 @@ export const mockFieldPlacements = [
   roCol(1245, 'regionPath', 4, '地区', null, 'center', 'text', CLUE_LIST, 140),
   roCol(1246, 'detail', 5, '线索详情', null, 'center', 'text', CLUE_LIST, 240),
   roCol(1247, 'source', 6, '线索来源', null, 'center', 'text', CLUE_LIST, 180),
-  // 关联来源列无真实 prop，dictCode=sourceRef 供插槽渲染：合同到期→合同ID/名称链接，投标未中标→项目ID/名称链接，可点击跳转
+  // 关联来源列无真实 prop，dictCode=sourceRef 供插槽渲染：合同到期→合同编号/名称链接，投标未中标→项目编号/名称链接，可点击跳转
   roCol(1544, 'sourceRef', 7, '关联合同/项目', null, 'center', 'text', CLUE_LIST, 200),
   // 有效性状态：validStatus 走 tagMaps(clueValidStatusMap)，展示有效/无效（替代删除的作废态）
   // id=1597（1600 已被归档确认弹窗 acField 'location' 占用，避免字段编排增删改误命中）
@@ -1833,7 +1836,7 @@ export const mockFieldPlacements = [
   // 转化状态列无真实 prop，dictCode=converted 供插槽渲染「已转商机」tag / '-'
   roCol(1253, 'converted', 13, '转化状态', 100, 'center', 'text', CLUE_LIST),
   // —— 拜访列表 17 列：按真实表格视觉顺序；customerGrade/attachments/todoList 走插槽 ——
-  roCol(1254, 'id', 1, '拜访ID', 90, 'center', 'text', VISIT_LIST),
+  roCol(1254, 'code', 1, '拜访编号', 180, 'center', 'text', VISIT_LIST),
   roCol(1255, 'visitDate', 2, '拜访日期', 110, 'center', 'text', VISIT_LIST),
   roCol(1256, 'applicant', 3, '申请人', 90, 'center', 'text', VISIT_LIST),
   roCol(1257, 'applicantDept', 4, '申请部门', null, 'center', 'text', VISIT_LIST, 110),
@@ -1853,7 +1856,7 @@ export const mockFieldPlacements = [
   roCol(1269, 'attachments', 16, '附件', 80, 'center', 'text', VISIT_LIST),
   roCol(1270, 'todoList', 17, 'TO DO清单', 100, 'center', 'text', VISIT_LIST),
   // —— 投标费用页-费用表 9 列：amount走引擎amount(必填数字)，status(费用状态)走插槽保留色函数 ——
-  roCol(1271, 'id', 1, '费用ID', 90, 'center', 'text', FEE_LIST),
+  roCol(1271, 'code', 1, '费用编号', 180, 'center', 'text', FEE_LIST),
   roCol(1272, 'biddingName', 2, '关联项目', null, 'center', 'text', FEE_LIST, 200),
   roCol(1273, 'feeType', 3, '费用类型', 120, 'center', 'text', FEE_LIST),
   roCol(1274, 'amount', 4, '费用金额(元)', 130, 'center', 'amount', FEE_LIST),
@@ -1870,7 +1873,7 @@ export const mockFieldPlacements = [
   roCol(1284, 'status', 5, '审批状态', 110, 'center', 'text', SEAL_LIST),
   roCol(1285, 'applyTime', 6, '申请时间', 170, 'center', 'text', SEAL_LIST),
   // —— 商机分配 15 列（多选列走引擎selection不占列）：name链接/地域派生/budget(0→-)/source/leadLevel/businessTypes/nextFollowTime走插槽，stage/assignStatus走tagMaps ——
-  roCol(1286, 'id', 1, '商机ID', 90, 'center', 'text', OPP_PENDING_LIST),
+  roCol(1286, 'code', 1, '商机编号', 180, 'center', 'text', OPP_PENDING_LIST),
   roCol(1287, 'name', 2, '商机名称', null, 'center', 'text', OPP_PENDING_LIST, 200),
   roCol(1288, 'customerName', 3, '客户单位', null, 'center', 'text', OPP_PENDING_LIST, 160),
   // 地域列无真实标量 prop，dictCode=regionsText 供插槽 formatRegionsText 渲染
@@ -1894,7 +1897,7 @@ export const mockFieldPlacements = [
   roCol(1292, 'createTime', 14, '创建时间', 160, 'center', 'text', OPP_PENDING_LIST),
   roCol(1293, 'updateTime', 15, '更新时间', 160, 'center', 'text', OPP_PENDING_LIST),
   // —— 商机公海 7 列：name链接/source映射/budget(0→-)走插槽；createTime列头=创建时间（与详情/其余商机列表同名，消除「进入公海时间」异名） ——
-  roCol(1294, 'id', 1, '商机ID', 90, 'center', 'text', OPP_SEA_LIST),
+  roCol(1294, 'code', 1, '商机编号', 180, 'center', 'text', OPP_SEA_LIST),
   roCol(1295, 'name', 2, '商机名称', null, 'center', 'text', OPP_SEA_LIST, 220),
   roCol(1296, 'customerName', 3, '客户名称', null, 'center', 'text', OPP_SEA_LIST, 180),
   roCol(1297, 'source', 4, '商机来源', 120, 'center', 'text', OPP_SEA_LIST),
@@ -1902,14 +1905,14 @@ export const mockFieldPlacements = [
   roCol(1299, 'createTime', 6, '创建时间', 160, 'center', 'text', OPP_SEA_LIST),
   roCol(1300, 'updateTime', 7, '更新时间', 160, 'center', 'text', OPP_SEA_LIST),
   // —— 认领冲突处理 5 列：opportunities(数组→名称拼接)派生列走插槽，其余纯列走引擎 ——
-  roCol(1301, 'id', 1, '冲突ID', 90, 'center', 'text', OPP_CONFLICT_LIST),
+  roCol(1301, 'code', 1, '冲突编号', 180, 'center', 'text', OPP_CONFLICT_LIST),
   roCol(1302, 'primaryOpportunityName', 2, '主商机', null, 'center', 'text', OPP_CONFLICT_LIST, 220),
   roCol(1303, 'opportunities', 3, '涉及商机', null, 'center', 'text', OPP_CONFLICT_LIST, 240),
   roCol(1304, 'claimants', 4, '涉及负责人', null, 'center', 'text', OPP_CONFLICT_LIST, 160),
   roCol(1305, 'conflictTime', 5, '冲突时间', 180, 'center', 'text', OPP_CONFLICT_LIST),
   // —— 线索分配 14 列：字段与「线索列表」编排全量对齐（汇入客户单位/关联来源/有效性/转化状态），额外保留分配页特有的分配状态列 ——
   // customerName链接/regionPath地区派生/sourceRef关联跳转/converted转化状态走插槽；validStatus/assignStatus走tagMaps；customerUnitName/creatorName/updateTime空值走引擎'-'
-  roCol(1306, 'id', 1, 'ID', 80, 'center', 'text', CLUE_PENDING_LIST),
+  roCol(1306, 'code', 1, '线索编号', 180, 'center', 'text', CLUE_PENDING_LIST),
   roCol(1307, 'customerName', 2, '客户名称', null, 'center', 'text', CLUE_PENDING_LIST, 180),
   // 客户单位：直接取 row.customerUnitName（关联客户档案名），未关联为空→引擎渲染 '-'（与线索列表 customerUnitName 列同口径）
   roCol(1728, 'customerUnitName', 3, '客户单位', null, 'center', 'text', CLUE_PENDING_LIST, 180),
@@ -1930,7 +1933,7 @@ export const mockFieldPlacements = [
   // 转化状态列无真实 prop，dictCode=converted 供插槽渲染「已转商机」tag / '-'
   roCol(1731, 'converted', 14, '转化状态', 100, 'center', 'text', CLUE_PENDING_LIST),
   // —— 线索公海 7 列：customerName链接/regionPath地区派生走插槽；createTime列头=创建时间（与详情/其余线索列表同名，消除「进入公海时间」异名），updateTime空值走引擎'-' ——
-  roCol(1314, 'id', 1, 'ID', 80, 'center', 'text', CLUE_SEA_LIST),
+  roCol(1314, 'code', 1, '线索编号', 180, 'center', 'text', CLUE_SEA_LIST),
   roCol(1315, 'customerName', 2, '客户名称', null, 'center', 'text', CLUE_SEA_LIST, 180),
   roCol(1316, 'regionPath', 3, '地区', null, 'center', 'text', CLUE_SEA_LIST, 140),
   roCol(1317, 'detail', 4, '线索详情', null, 'center', 'text', CLUE_SEA_LIST, 240),
@@ -1939,7 +1942,7 @@ export const mockFieldPlacements = [
   roCol(1320, 'updateTime', 7, '更新时间', 160, 'center', 'text', CLUE_SEA_LIST),
   // —— 爬虫线索审核 8 列：customerName链接/regionPath派生走插槽，auditStatus走tagMaps；
   // customerName列头=客户名称、source列头=线索来源、createTime列头=创建时间（与详情/其余线索列表同名，消除客户单位/来源平台/抓取时间异名），updateTime空值走引擎'-' ——
-  roCol(1321, 'id', 1, 'ID', 80, 'center', 'text', CLUE_AUDIT_LIST),
+  roCol(1321, 'code', 1, '线索编号', 180, 'center', 'text', CLUE_AUDIT_LIST),
   roCol(1322, 'customerName', 2, '客户名称', null, 'center', 'text', CLUE_AUDIT_LIST, 180),
   roCol(1323, 'regionPath', 3, '地区', null, 'center', 'text', CLUE_AUDIT_LIST, 140),
   roCol(1324, 'detail', 4, '线索详情', null, 'center', 'text', CLUE_AUDIT_LIST, 240),
@@ -1948,16 +1951,15 @@ export const mockFieldPlacements = [
   roCol(1327, 'updateTime', 7, '更新时间', 160, 'center', 'text', CLUE_AUDIT_LIST),
   roCol(1328, 'auditStatus', 8, '审核状态', 100, 'center', 'tag', CLUE_AUDIT_LIST),
   // —— 合同归档记录 8 列：status条件表达式tag走插槽，archiveNo空值走引擎'-' ——
-  roCol(1337, 'id', 1, '档案ID', 90, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1338, 'contractCode', 2, '合同编号', 140, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1338, 'contractCode', 1, '合同编号', 180, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   roCol(1339, 'contractName', 3, '合同名称', null, 'center', 'text', CONTRACT_ARCHIVE_LIST, 200),
   roCol(1340, 'customerName', 4, '客户名称', null, 'center', 'text', CONTRACT_ARCHIVE_LIST, 160),
   roCol(1341, 'archivist', 5, '档案管理员', 120, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   roCol(1342, 'paperCount', 6, '纸质份数', 90, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1343, 'archiveNo', 7, '档案编号', 120, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1343, 'archiveNo', 7, '档案编号', 180, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   roCol(1344, 'status', 8, '归档状态', 100, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   // —— 无合同报备审批 21 列：images/attachments计数派生列走插槽，status条件tag走插槽；报备单 10 字段列在预计签约后展示 ——
-  roCol(1345, 'code', 1, '申请编号', 140, 'center', 'text', CONTRACT_BLANK_LIST),
+  roCol(1345, 'code', 1, '申请编号', 180, 'center', 'text', CONTRACT_BLANK_LIST),
   roCol(1346, 'applyContent', 2, '申请内容', null, 'center', 'text', CONTRACT_BLANK_LIST, 240),
   roCol(1347, 'applyItem', 3, '申请事项', 130, 'center', 'text', CONTRACT_BLANK_LIST),
   roCol(1349, 'expectedSignDate', 4, '合同预计签订时间', 130, 'center', 'text', CONTRACT_BLANK_LIST),
@@ -1989,7 +1991,8 @@ export const mockFieldPlacements = [
   roCol(1737, 'biddingName', 8, '立项名称', null, 'center', 'text', BIDDING_ASSIGN_LIST, 200),
   roCol(1363, 'updateTime', 9, '转化时间', 160, 'center', 'text', BIDDING_ASSIGN_LIST),
   // —— 合同全景「关联合同清单」子表(related_contract_column,size=small)：amount两位小数无千分位/status字符串tag走插槽 ——
-  roCol(1385, 'code', 1, '合同编号', 130, 'center', 'text', PANORAMA_RELATED_LIST),
+  // 列宽 170 而非主列表的 180：本子表 size=small 字号更小，与客户详情各 Tab 的编号列同档
+  roCol(1385, 'code', 1, '合同编号', 170, 'center', 'text', PANORAMA_RELATED_LIST),
   roCol(1386, 'name', 2, '合同名称', null, 'center', 'text', PANORAMA_RELATED_LIST, 220),
   roCol(1387, 'contractRelation', 3, '关联关系', 100, 'center', 'text', PANORAMA_RELATED_LIST),
   roCol(1388, 'amount', 4, '合同金额(万元)', 140, 'center', 'text', PANORAMA_RELATED_LIST),
@@ -2068,7 +2071,7 @@ export const mockFieldPlacements = [
   roCol(1446, 'status', 5, '状态', 80, 'center', 'text', CUSTOMER_VISIT_TODO_LIST),
   roCol(1447, 'feedback', 6, '反馈结果', null, 'center', 'text', CUSTOMER_VISIT_TODO_LIST, 200),
   // —— 标书材料库/材料管理主表(material_list_column)：默认尺寸有stripe；categoryName/description兜底,操作走#actions ——
-  roCol(1448, 'id', 1, '材料ID', 90, 'center', 'text', MATERIAL_LIST),
+  roCol(1448, 'code', 1, '材料编号', 180, 'center', 'text', MATERIAL_LIST),
   roCol(1449, 'name', 2, '材料名称', null, 'center', 'text', MATERIAL_LIST, 200),
   roCol(1450, 'categoryName', 3, '所属分类', 120, 'center', 'text', MATERIAL_LIST),
   roCol(1451, 'fileFormat', 4, '文件格式', 100, 'center', 'text', MATERIAL_LIST),
@@ -2099,7 +2102,7 @@ export const mockFieldPlacements = [
   roCol(1473, 'uploader', 4, '上传人', 100, 'center', 'text', RECYCLE_BIN_LIST),
   roCol(1474, 'deleteTime', 5, '删除时间', 160, 'center', 'text', RECYCLE_BIN_LIST),
   // —— 企业资信库/投标主体列表(basic_list_column)：默认尺寸有stripe含多选;createTime兜底走插槽,操作走#actions ——
-  roCol(1475, 'id', 1, '信用ID', 90, 'center', 'text', CREDIT_BASIC_LIST),
+  roCol(1475, 'code', 1, '信用档案编号', 180, 'center', 'text', CREDIT_BASIC_LIST),
   roCol(1476, 'companyName', 2, '公司名称', null, 'center', 'text', CREDIT_BASIC_LIST, 220),
   roCol(1477, 'creditCode', 3, '统一社会信用代码', 190, 'center', 'text', CREDIT_BASIC_LIST),
   roCol(1478, 'legalPerson', 4, '法定代表人', 110, 'center', 'text', CREDIT_BASIC_LIST),
@@ -2153,7 +2156,9 @@ export const mockFieldPlacements = [
   csField(1370, 'extAttr', 7, 0, 12),
   csField(1371, 'remark', 8, 0, 24),
   // —— 系统配置/合同主体列表(subject_list)：真实列表列(零偏差)，status 走 tagMaps ——
-  roCol(1372, 'id', 1, '数据项ID', 110, 'center', 'text', SUBJECT_LIST),
+  // 列宽 215 而非其余实体的 180：主体主键来自外部系统（7 位 501xxxx），编号展开到 19 字符，
+  // 按 180/16 字符的密度折算需 ~213px，取 215 留余量，避免贴边截断
+  roCol(1372, 'code', 1, '主体编号', 215, 'center', 'text', SUBJECT_LIST),
   roCol(1373, 'subjectName', 2, '合同主体', null, 'center', 'text', SUBJECT_LIST, 160),
   roCol(1374, 'registerPlace', 3, '注册地', null, 'center', 'text', SUBJECT_LIST, 160),
   roCol(1375, 'dataCode', 4, '数据项代码', null, 'center', 'text', SUBJECT_LIST, 160),
@@ -2178,8 +2183,8 @@ export const mockFieldPlacements = [
   cbdField(1530, 'registerAddress', 9, '注册地址', 24),
   cbdField(1531, 'officeAddress', 10, '办公地址', 24),
   cbdField(1532, 'businessScope', 11, '经营范围', 24),
-  // 系统字段成组置尾：信用ID/创建时间/更新时间，与列表列(basic_list_column)保持字段一致
-  cbdField(1743, 'id', 12, '信用ID', 12),
+  // 系统字段成组置尾：信用档案编号/创建时间/更新时间，与列表列(basic_list_column)保持字段一致
+  cbdField(1743, 'code', 12, '信用档案编号', 12),
   cbdField(1744, 'createTime', 13, '创建时间', 12),
   cbdField(1533, 'updateTime', 14, '更新时间', 12),
   // —— 企业资信库/投标主体详情·分支机构子表列（原 ElTableColumn 无宽度/无对齐=自适应均分+左对齐，零偏差照抄）——
@@ -2254,8 +2259,8 @@ export const mockFieldPlacements = [
   mdField(1561, 'uploader', 5, '上传人', 12),
   mdField(1562, 'uploadTime', 6, '上传时间', 24),
   mdField(1563, 'description', 7, '材料说明', 24),
-  // 系统字段：材料ID,与列表列(material_list_column)保持字段一致
-  mdField(1745, 'id', 8, '材料ID', 12),
+  // 系统字段：材料编号,与列表列(material_list_column)保持字段一致
+  mdField(1745, 'code', 8, '材料编号', 12),
 
   // 客户详情/客户需求信息（单列 colSpan24，顺序照 CustomerDetailDrawer 原样）
   // attachments 为 ElTag 列表派生，页面 #detail:attachments 插槽渲染

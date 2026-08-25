@@ -38,7 +38,7 @@ export const clueExportFormatters: ExportFormatterMap = {
   regionPath: (_v, row) => formatClueRegion(row.regionPath as string[])
 }
 // 固定前置列：系统字段(不参与编排)
-const clueLeadColumns: ExportColumn[] = [{ prop: 'id', label: 'ID' }]
+const clueLeadColumns: ExportColumn[] = [{ prop: 'code', label: '线索编号' }]
 // 固定尾部列：来源/分配/审核/转化/创建等(均不属于 clue_basic 编排)
 const clueTailColumns: ExportColumn[] = [
   // 线索来源按 sourceType 枚举导出（爬虫统一显示"爬虫线索"，不导出具体平台名）
@@ -62,17 +62,17 @@ const clueTailColumns: ExportColumn[] = [
   { prop: 'invalidReasonDesc', label: '无效原因说明' },
   { prop: 'converted', label: '转化状态', formatter: (v) => (v ? '已转商机' : '-') },
   {
-    prop: 'convertedOpportunityId',
-    label: '转化商机ID',
+    prop: 'convertedOpportunityCode',
+    label: '转化商机编号',
     formatter: (v) => (v == null ? '' : String(v))
   },
   { prop: 'creatorName', label: '创建人', formatter: (v) => (v as string) || '-' },
   { prop: 'createTime', label: '创建时间' },
   { prop: 'updateTime', label: '更新时间' }
 ]
-// 明细表关联主记录的前置列：线索ID + 客户名称
+// 明细表关联主记录的前置列：线索编号 + 客户名称
 const clueParentColumns = [
-  { prop: 'id', label: '线索ID' },
+  { prop: 'code', label: '线索编号' },
   { prop: 'customerName', label: '客户名称' }
 ]
 

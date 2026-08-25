@@ -94,7 +94,7 @@
                   link
                   type="primary"
                   @click="viewSourceRef(3, detail.sourceRefId)"
-                  >{{ detail.sourceRefName || `合同#${detail.sourceRefId}` }}</ElButton
+                  >{{ formatSourceRefLabel('合同') }}</ElButton
                 >
                 <span v-else>-</span>
               </ElDescriptionsItem>
@@ -105,11 +105,11 @@
                   link
                   type="primary"
                   @click="viewSourceRef(4, detail.sourceRefId)"
-                  >{{ detail.sourceRefName || `项目#${detail.sourceRefId}` }}</ElButton
+                  >{{ formatSourceRefLabel('项目') }}</ElButton
                 >
                 <span v-else>-</span>
               </ElDescriptionsItem>
-              <ElDescriptionsItem label="商机ID">{{ detail?.id }}</ElDescriptionsItem>
+              <ElDescriptionsItem label="商机编号">{{ detail?.code }}</ElDescriptionsItem>
               <ElDescriptionsItem label="负责人">{{
                 detail?.ownerName || (detail?.assignStatus === 1 ? '待分配' : '公海池')
               }}</ElDescriptionsItem>
@@ -305,6 +305,7 @@
     type Opportunity,
     type FollowRecord
   } from '@/api/opportunity'
+  import { formatRefLabel } from '@/utils/businessCode'
   import FollowForm from './FollowForm.vue'
   import CostEstimationForm from './CostEstimationForm.vue'
   import OpportunityInfoEdit from './OpportunityInfoEdit.vue'
@@ -342,6 +343,18 @@
   function viewSourceClue(id: number) {
     sourceClueId.value = id
     clueDetailVisible.value = true
+  }
+
+  /** 溯源实体展示文本：与线索列表/详情同源，统一输出「名称（编号）」，编号快照缺失时回落主键 */
+  function formatSourceRefLabel(typeLabel: string) {
+    return formatRefLabel(
+      {
+        id: detail.value?.sourceRefId,
+        code: detail.value?.sourceRefCode,
+        name: detail.value?.sourceRefName
+      },
+      typeLabel
+    )
   }
 
   /** 查看溯源实体：合同到期(3)→合同列表、投标未中标(4)→招投标列表，带 detailId 自动打开详情 */

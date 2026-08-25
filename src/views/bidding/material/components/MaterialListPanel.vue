@@ -206,7 +206,7 @@
   const materialFormatters: ExportFormatterMap = {
     categoryId: (_v, row) => (row.categoryName as string) ?? ''
   }
-  const materialLeadColumns: ExportColumn[] = [{ prop: 'id', label: '材料ID' }]
+  const materialLeadColumns: ExportColumn[] = [{ prop: 'code', label: '材料编号' }]
   const materialTailColumns: ExportColumn[] = [
     { prop: 'fileFormat', label: '文件格式' },
     { prop: 'fileSize', label: '文件大小(KB)' },

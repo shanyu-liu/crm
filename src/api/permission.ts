@@ -4,6 +4,8 @@ import request from '@/utils/http'
  * 获取角色列表（分页）
  */
 export function getRoleList(params?: {
+  /** 角色编号（JS-年月-流水-校验位，模糊匹配） */
+  code?: string
   keyword?: string
   status?: number | string
   /** 创建时间范围起（YYYY-MM-DD，含当日） */

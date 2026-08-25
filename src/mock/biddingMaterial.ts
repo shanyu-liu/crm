@@ -8,6 +8,7 @@
 
 import { recordAudit } from './auditLog'
 import type { AuditFieldChange } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 
 // 当前登录用户（纯前端演示：默认超级管理员，isAdmin 控制回收站等管理员专属能力）
@@ -223,6 +224,9 @@ let mockMaterials = [
     deleteTime: '2026-07-11 14:00:00'
   }
 ]
+// 业务编号补齐（CL-年月-流水-校验位）：材料无 createTime，年月取自 uploadTime
+stampBizCode(mockMaterials, 'material', { timeField: 'uploadTime' })
+
 let nextMaterialId = 20
 // 借阅记录（materialId 关联材料，status 借阅状态）
 let mockBorrows = [
@@ -383,14 +387,17 @@ export function uploadMaterialMock(data) {
   const attachments = Array.isArray(data.attachments) ? data.attachments : []
   // 服务端兜底：与客户端必填规则对齐，空附件直接拒绝，避免落库后派生出空格式/零大小脏数据
   if (!attachments.length) throw new Error('请至少上传一个文件')
+  const materialId = nextMaterialId++
+  const uploadedAt = new Date().toLocaleString('zh-CN')
   const newMaterial = {
-    id: nextMaterialId++,
+    id: materialId,
+    code: nextBizCode('material', materialId, uploadedAt),
     categoryId: data.categoryId ?? null,
     name: data.name || '',
     attachments,
     description: data.description || '',
     uploader: currentUser.name,
-    uploadTime: new Date().toLocaleString('zh-CN'),
+    uploadTime: uploadedAt,
     auditStatus: AUDIT_PENDING,
     auditor: '',
     auditTime: '',

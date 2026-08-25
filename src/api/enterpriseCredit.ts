@@ -23,6 +23,8 @@ export interface CompanyBranch {
 /** 企业基础信息 */
 export interface CreditBasic {
   id: number
+  /** 信用档案业务编号（XY-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   companyName: string
   creditCode: string
   legalPerson: string

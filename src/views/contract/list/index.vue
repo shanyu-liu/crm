@@ -303,7 +303,7 @@
   }
 
   // 导出：主体列跟随「合同详情/基本信息」编排增删，前后固定系统列，配置见 exportConfig.ts；
-  // 一对多明细（收款计划/发票/审批历史）各成一个 Sheet，通过合同ID+名称关联主表
+  // 一对多明细（收款计划/发票/审批历史）各成一个 Sheet，通过合同编号+名称关联主表
   const { exporting, progressText, handleExport, loadExportColumns } = useContractExport(
     filterForm,
     () => activeTab.value === 'void'

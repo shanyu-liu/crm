@@ -8,6 +8,7 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 
 // 注册合同主体审计字段中文名（含启用/停用状态枚举）
@@ -75,6 +76,9 @@ mockContractSubjects.push(
   }))
 )
 
+// 业务编号补齐（ZT-年月-流水-校验位）
+stampBizCode(mockContractSubjects, 'subject')
+
 // 新增主体 ID 自增起点（避开演示数据 ID 段，取当前最大值 +1）
 let nextSubjectId = 5013406
 
@@ -82,10 +86,10 @@ const now = () => new Date().toLocaleString('zh-CN')
 
 // ==================== Mock 函数 ====================
 
-/** 获取合同主体列表（分页，支持数据项ID/名称/状态筛选） */
+/** 获取合同主体列表（分页，支持主体编号/名称/状态筛选） */
 export function getContractSubjectListMock(params = {}) {
   const {
-    id,
+    code,
     subjectName,
     status,
     registerPlace,
@@ -98,9 +102,9 @@ export function getContractSubjectListMock(params = {}) {
     pageSize = 10
   } = params || {}
   let filtered = [...mockContractSubjects]
-  if (id !== undefined && id !== null && id !== '') {
-    const idValue = typeof id === 'string' ? parseInt(id) : id
-    filtered = filtered.filter((s) => s.id === idValue)
+  // 主体编号模糊匹配（列表展示编号，数字 id 不再对外暴露）
+  if (code) {
+    filtered = filtered.filter((s) => matchBizCode(s.code, code))
   }
   if (subjectName) {
     filtered = filtered.filter((s) => s.subjectName.includes(subjectName))
@@ -139,8 +143,10 @@ export function getContractSubjectListMock(params = {}) {
 /** 新增合同主体 */
 export function addContractSubjectMock(data) {
   const time = now()
+  const subjectId = nextSubjectId++
   const newSubject = {
-    id: nextSubjectId++,
+    id: subjectId,
+    code: nextBizCode('subject', subjectId, time),
     subjectName: data.subjectName || '',
     registerPlace: data.registerPlace || '',
     dataCode: data.dataCode || '',

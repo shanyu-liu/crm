@@ -4,10 +4,10 @@
     <!-- 筛选栏 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filter" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="数据项ID">
+        <ElFormItem label="主体编号">
           <ElInput
-            v-model="filter.id"
-            placeholder="按数据项ID搜索"
+            v-model="filter.code"
+            placeholder="按主体编号搜索"
             clearable
             @keyup.enter="handleSearch"
           />
@@ -162,7 +162,7 @@
   const loading = ref(false)
   const list = ref<ContractSubject[]>([])
   const filter = reactive<{
-    id: string
+    code: string
     subjectName: string
     status: number | ''
     registerPlace: string
@@ -171,7 +171,7 @@
     creatorName: string
     dateRange: [string, string] | undefined
   }>({
-    id: '',
+    code: '',
     subjectName: '',
     status: '',
     registerPlace: '',
@@ -194,7 +194,8 @@
   /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
   function buildQuery() {
     return {
-      id: filter.id ? Number(filter.id) : undefined,
+      // 按主体编号模糊匹配：列表展示的是业务编号，数字 id 已不对外暴露
+      code: filter.code || undefined,
       subjectName: filter.subjectName || undefined,
       status: filter.status === '' ? undefined : filter.status,
       registerPlace: filter.registerPlace || undefined,
@@ -236,7 +237,7 @@
   }
 
   function handleReset() {
-    filter.id = ''
+    filter.code = ''
     filter.subjectName = ''
     filter.status = ''
     filter.registerPlace = ''

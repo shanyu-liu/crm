@@ -85,7 +85,7 @@
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
           <!-- 线索来源：按 sourceType 枚举展示（爬虫统一显示"爬虫线索"，不细分平台） -->
           <template #col:source="{ row }">{{ sourceTypeMap[row.sourceType] || '-' }}</template>
-          <!-- 关联来源：合同到期→合同ID/名称，投标未中标→项目ID/名称，可点击跳转对应详情 -->
+          <!-- 关联来源：合同到期→合同编号/名称，投标未中标→项目编号/名称，可点击跳转对应详情 -->
           <template #col:sourceRef="{ row }">
             <ElButton
               v-if="(row.sourceType === 3 || row.sourceType === 4) && row.sourceRefId"
@@ -190,6 +190,7 @@
     type Clue
   } from '@/api/clue'
   import { getUserList } from '@/api/organization'
+  import { formatRefLabel } from '@/utils/businessCode'
   import { useClueExport } from './exportConfig'
   import { useClueConvert } from './components/useClueConvert'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
@@ -297,14 +298,13 @@
     }
   }
 
-  /** 关联来源列展示文本：合同到期→合同名，投标未中标→项目名，统一带 ID（名称 #ID），无名称时仅显示 ID */
+  /** 关联来源列展示文本：仅合同到期(3)/投标未中标(4)有溯源，其余来源类型无关联可展示 */
   function formatSourceRef(row: Clue) {
-    const prefix = row.sourceType === 3 ? '合同' : '项目'
     if (row.sourceType !== 3 && row.sourceType !== 4) return '-'
-    if (!row.sourceRefId) return '-'
-    return row.sourceRefName
-      ? `${row.sourceRefName}（#${row.sourceRefId}）`
-      : `${prefix}#${row.sourceRefId}`
+    return formatRefLabel(
+      { id: row.sourceRefId, code: row.sourceRefCode, name: row.sourceRefName },
+      row.sourceType === 3 ? '合同' : '项目'
+    )
   }
 
   /** 点击关联来源跳转：合同到期→合同列表、投标未中标→招投标列表，带 detailId 自动打开对应详情 */
@@ -340,7 +340,7 @@
   }
 
   // 导出：主体列跟随「线索列表/线索录入」编排增删，前后固定系统列，配置见 exportConfig.ts；
-  // 跟进记录成一个 Sheet，通过线索ID+客户名称关联主表
+  // 跟进记录成一个 Sheet，通过线索编号+客户名称关联主表
   const { exporting, progressText, handleExport, loadExportColumns } = useClueExport(
     filterForm,
     () => (activeTab.value === 'void' ? 2 : 1)

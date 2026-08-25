@@ -4,6 +4,9 @@
     <!-- 筛选栏 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filter" @search="handleSearch" @reset="handleReset">
+        <ElFormItem label="平台编号">
+          <ElInput v-model="filter.code" placeholder="按平台编号搜索" clearable />
+        </ElFormItem>
         <ElFormItem label="平台名称">
           <ElInput
             v-model="filter.name"
@@ -167,13 +170,22 @@
   const loading = ref(false)
   const list = ref<CrawlerPlatform[]>([])
   const filter = reactive<{
+    code: string
     name: string
     status: number | ''
     account: string
     keywords: string
     frequency: 'daily' | 'weekly' | ''
     dateRange: [string, string] | undefined
-  }>({ name: '', status: '', account: '', keywords: '', frequency: '', dateRange: undefined })
+  }>({
+    code: '',
+    name: '',
+    status: '',
+    account: '',
+    keywords: '',
+    frequency: '',
+    dateRange: undefined
+  })
   const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 
   // 新增弹窗状态
@@ -192,6 +204,8 @@
   /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
   function buildQuery() {
     return {
+      // 按平台编号模糊匹配：列表展示的是业务编号，数字 id 已不对外暴露
+      code: filter.code || undefined,
       name: filter.name || undefined,
       status: filter.status === '' ? undefined : filter.status,
       account: filter.account || undefined,
@@ -235,6 +249,7 @@
   const handleFilterInput = useDebounceFn(handleSearch, 300)
 
   function handleReset() {
+    filter.code = ''
     filter.name = ''
     filter.status = ''
     filter.account = ''

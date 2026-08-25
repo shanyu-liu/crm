@@ -42,7 +42,7 @@
           <template #detail:parentId="{ entity }">{{ entity.parentName || '无' }}</template>
           <!-- 系统字段(不参与编排)固定尾插 -->
           <template #append>
-            <ElDescriptionsItem label="客户ID">{{ customer.id }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="客户编号">{{ customer.code }}</ElDescriptionsItem>
             <ElDescriptionsItem label="创建时间">{{ customer.createTime || '-' }}</ElDescriptionsItem>
             <ElDescriptionsItem label="更新时间">{{ customer.updateTime || '-' }}</ElDescriptionsItem>
           </template>

@@ -1,7 +1,7 @@
 /**
  * 客户档案导出配置：格式化器 + 固定前后列 + 配置驱动主体列 + Excel 导出编排
  * 主体列跟随「页面字段编排 / 客户详情 / 基本信息」增删（loadExportColumns 拉取）；
- * 系统字段(客户ID/时间)与需求信息不参与编排，作为固定前置/尾部列
+ * 系统字段(客户编号/时间)与需求信息不参与编排，作为固定前置/尾部列
  */
 import { ref } from 'vue'
 import { getCustomerList, gradeTagMap, type Customer } from '@/api/customer'
@@ -45,7 +45,7 @@ export function useCustomerExport(filterForm: CustomerFilterForm) {
     parentId: (_v, row) => (row.parentName as string) ?? ''
   }
   // 固定前置列：系统字段(不参与编排)
-  const exportLeadColumns: ExportColumn[] = [{ prop: 'id', label: '客户ID' }]
+  const exportLeadColumns: ExportColumn[] = [{ prop: 'code', label: '客户编号' }]
   // 固定尾部列：客户需求信息 + 合同标记 + 时间(均不属于 basic_info 编排)
   const exportTailColumns: ExportColumn[] = [
     { prop: 'hrServiceDemand', label: '人力资源服务业务需求' },
@@ -64,15 +64,15 @@ export function useCustomerExport(filterForm: CustomerFilterForm) {
     ...exportMainColumns.value,
     ...exportTailColumns
   ]
-  // 明细表统一的主记录关联列：客户ID + 客户名称
+  // 明细表统一的主记录关联列：客户编号 + 客户名称
   const customerParentColumns = [
-    { prop: 'id', label: '客户ID' },
+    { prop: 'code', label: '客户编号' },
     { prop: 'name', label: '客户名称' }
   ]
   // 关键人状态文案映射
   const keyPersonStatusMap: Record<number, string> = { 1: '启用', 0: '停用' }
 
-  // 导出：按当前筛选拉全量后导出客户全部字段；关键人(联系人)成一个 Sheet，通过客户ID+客户名称关联主表
+  // 导出：按当前筛选拉全量后导出客户全部字段；关键人(联系人)成一个 Sheet，通过客户编号+客户名称关联主表
   const { exporting, progressText, handleExport } = useExcelExport<Customer>({
     fetchAll: async () => {
       const { data } = await getCustomerList({

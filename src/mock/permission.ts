@@ -9,6 +9,7 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 
 // 注册角色审计字段中文名与状态枚举
 registerEntityFields(
@@ -163,6 +164,9 @@ mockRoles.push(
     updateTime: '2026-07-10 09:00:00'
   }))
 )
+
+// 业务编号补齐（JS-年月-流水-校验位）：须在补种 push 之后执行，否则新 push 的记录拿不到编号
+stampBizCode(mockRoles, 'role')
 
 let nextRoleId = 24
 
@@ -519,8 +523,12 @@ const mockMenus = [
 
 /** 获取角色列表（分页） */
 export function getRoleListMock(params = {}) {
-  const { keyword, status, startTime, endTime, page = 1, pageSize = 10 } = params || {}
+  const { code, keyword, status, startTime, endTime, page = 1, pageSize = 10 } = params || {}
   let filtered = [...mockRoles]
+  // 角色编号模糊匹配（列表展示编号，数字 id 不再对外暴露）
+  if (code) {
+    filtered = filtered.filter((role) => matchBizCode(role.code, code))
+  }
   if (keyword) {
     const kw = keyword.toLowerCase()
     filtered = filtered.filter(
@@ -556,15 +564,18 @@ export function getRoleDetailMock(id) {
 
 /** 新增角色 */
 export function addRoleMock(data) {
+  const id = nextRoleId++
+  const createTime = new Date().toLocaleString('zh-CN')
   const newRole = {
-    id: nextRoleId++,
+    id,
+    code: nextBizCode('role', id, createTime),
     name: data.name || '',
     label: data.label || '',
     remark: data.remark || '',
     menuIds: data.menuIds || [],
     status: data.status ?? 1,
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime,
+    updateTime: createTime
   }
   mockRoles.unshift(newRole)
   // 记录新增操作日志

@@ -34,9 +34,9 @@ export const CONTRACT_TYPE_MAP: Record<number, string> = {
   7: '终止合同'
 }
 
-// 明细表统一的主记录关联列：合同ID + 合同名称
+// 明细表统一的主记录关联列：合同编号 + 合同名称
 const contractParentColumns = [
-  { prop: 'id', label: '合同ID' },
+  { prop: 'code', label: '合同编号' },
   { prop: 'name', label: '合同名称' }
 ]
 
@@ -64,10 +64,7 @@ const exportFormatters: ExportFormatterMap = {
   }
 }
 // 固定前置列：系统字段(不参与编排)
-const contractLeadColumns: ExportColumn[] = [
-  { prop: 'id', label: '合同ID' },
-  { prop: 'code', label: '合同编号' }
-]
+const contractLeadColumns: ExportColumn[] = [{ prop: 'code', label: '合同编号' }]
 // 固定尾部列：起拟/状态/归档/负责人/账户/主体/时间等(均不属于 basic_info 编排)
 const contractTailColumns: ExportColumn[] = [
   { prop: 'draftMode', label: '起拟方式', formatter: (v) => DRAFT_MODE_MAP[v as string] || '-' },

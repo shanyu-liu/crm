@@ -10,6 +10,7 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 
 // 注册爬虫平台审计字段中文名（password 属敏感信息，不纳入审计差异）
 registerEntityFields(
@@ -286,6 +287,9 @@ mockCrawlerPlatforms.push(
   }))
 )
 
+// 业务编号补齐（PT-年月-流水-校验位）：须在补种 push 之后执行，否则新 push 的记录拿不到编号
+stampBizCode(mockCrawlerPlatforms, 'crawlerPlatform')
+
 let nextPlatformId = 106
 
 // ==================== 工具函数 ====================
@@ -312,6 +316,7 @@ function normalizeCrawlTimes(value) {
 /** 获取爬虫平台配置列表（分页，密码脱敏） */
 export function getCrawlerPlatformListMock(params = {}) {
   const {
+    code,
     name,
     status,
     account,
@@ -323,6 +328,10 @@ export function getCrawlerPlatformListMock(params = {}) {
     pageSize = 10
   } = params || {}
   let filtered = [...mockCrawlerPlatforms]
+  // 平台编号模糊匹配（列表展示编号，数字 id 不再对外暴露）
+  if (code) {
+    filtered = filtered.filter((p) => matchBizCode(p.code, code))
+  }
   if (name) {
     filtered = filtered.filter((p) => p.name.includes(name))
   }
@@ -372,8 +381,10 @@ export function getCrawlerPlatformPasswordMock(id) {
 /** 新增爬虫平台配置 */
 export function addCrawlerPlatformMock(data) {
   const now = new Date().toLocaleString('zh-CN')
+  const id = nextPlatformId++
   const newPlatform = {
-    id: nextPlatformId++,
+    id,
+    code: nextBizCode('crawlerPlatform', id, now),
     name: data.name || '',
     url: data.url || '',
     account: data.account || '',

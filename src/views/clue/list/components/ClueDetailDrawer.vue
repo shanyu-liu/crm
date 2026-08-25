@@ -80,9 +80,7 @@
               <template v-if="entity.sourceType === 3">
                 <span class="source-ref-label">关联合同：</span>
                 <ElButton v-if="entity.sourceRefId" link type="primary" @click="handleViewSourceRef">{{
-                  entity.sourceRefName
-                    ? `${entity.sourceRefName}（#${entity.sourceRefId}）`
-                    : `合同#${entity.sourceRefId}`
+                  formatSourceRefLabel(entity, '合同')
                 }}</ElButton>
                 <span v-else>-</span>
               </template>
@@ -90,9 +88,7 @@
               <template v-else-if="entity.sourceType === 4">
                 <span class="source-ref-label">关联招投标项目：</span>
                 <ElButton v-if="entity.sourceRefId" link type="primary" @click="handleViewSourceRef">{{
-                  entity.sourceRefName
-                    ? `${entity.sourceRefName}（#${entity.sourceRefId}）`
-                    : `项目#${entity.sourceRefId}`
+                  formatSourceRefLabel(entity, '项目')
                 }}</ElButton>
                 <span v-else>-</span>
               </template>
@@ -155,6 +151,7 @@
     type Clue,
     type ClueFollowRecord
   } from '@/api/clue'
+  import { formatRefLabel } from '@/utils/businessCode'
   import ClueFollowForm from './ClueFollowForm.vue'
   import ClueInfoEdit from './ClueInfoEdit.vue'
   import ConvertToOppDialog from './ConvertToOppDialog.vue'
@@ -195,6 +192,14 @@
   }
 
   const router = useRouter()
+
+  /** 溯源实体展示文本：与列表页「关联来源」列同源，编号快照缺失时回落主键 */
+  function formatSourceRefLabel(entity: Record<string, any>, typeLabel: string) {
+    return formatRefLabel(
+      { id: entity.sourceRefId, code: entity.sourceRefCode, name: entity.sourceRefName },
+      typeLabel
+    )
+  }
 
   /** 跳转查看溯源实体：合同到期→合同列表、投标未中标→招投标列表，带 detailId 自动打开详情 */
   function handleViewSourceRef() {

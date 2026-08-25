@@ -31,6 +31,8 @@ export interface MaterialAttachment {
 /** 标书材料 */
 export interface BiddingMaterial {
   id: number
+  /** 材料业务编号（CL-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   categoryId: number | null
   /** 所属分类名（列表接口返回时附带） */
   categoryName?: string

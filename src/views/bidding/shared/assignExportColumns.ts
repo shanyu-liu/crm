@@ -16,7 +16,7 @@ import {
 
 /** 导出主表列：补全 Opportunity 全部字段（枚举/多选转中文） */
 export const assignExportColumns = [
-  { prop: 'id', label: '商机ID' },
+  { prop: 'code', label: '商机编号' },
   { prop: 'name', label: '商机名称' },
   { prop: 'customerName', label: '客户单位' },
   { prop: 'contactName', label: '联系人姓名' },
@@ -86,8 +86,8 @@ export const assignExportColumns = [
   { prop: 'updateTime', label: '更新时间' }
 ]
 
-/** 立项分配历史明细的主记录关联列：商机ID + 商机名称 */
+/** 立项分配历史明细的主记录关联列：商机编号 + 商机名称 */
 export const assignParentColumns = [
-  { prop: 'id', label: '商机ID' },
+  { prop: 'code', label: '商机编号' },
   { prop: 'name', label: '商机名称' }
 ]

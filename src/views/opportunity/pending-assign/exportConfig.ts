@@ -1,5 +1,5 @@
 // 商机分配导出配置：与商机主模块同实体，复用同一套 basic_info 编排取值口径
-// 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删；前置商机ID、尾部地域/创建人/时间为固定系统列
+// 主体列跟随「页面字段编排 / 商机详情 / 基本信息」增删；前置商机编号、尾部地域/创建人/时间为固定系统列
 import { ref } from 'vue'
 import { getPendingAssignList, formatRegionsText, type Opportunity } from '@/api/opportunity'
 import { opportunityExportFormatters } from '../list/exportConfig'
@@ -28,8 +28,8 @@ export interface PendingAssignFilterForm {
   createTimeRange: [string, string] | undefined
 }
 
-// 固定前置列：商机ID(不参与编排)
-const leadColumns: ExportColumn[] = [{ prop: 'id', label: '商机ID' }]
+// 固定前置列：商机编号(不参与编排)
+const leadColumns: ExportColumn[] = [{ prop: 'code', label: '商机编号' }]
 // 固定尾部列：地域/创建人/时间(均不属于 basic_info 编排)
 const tailColumns: ExportColumn[] = [
   {

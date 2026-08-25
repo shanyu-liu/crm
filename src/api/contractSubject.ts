@@ -2,8 +2,10 @@ import request from '@/utils/http'
 
 /** 合同主体（收入合同签订时选择的我方签订主体） */
 export interface ContractSubject {
-  /** 数据项ID（系统生成，前置固定列，不参与编排） */
+  /** 数据项ID（系统生成，内部主键，不参与编排） */
   id: number
+  /** 主体业务编号（ZT-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   /** 合同主体名称 */
   subjectName: string
   /** 注册地 */
@@ -30,8 +32,8 @@ export interface ContractSubject {
 
 /** 合同主体列表查询参数 */
 export interface ContractSubjectListParams {
-  /** 数据项ID */
-  id?: number
+  /** 主体编号（ZT-年月-流水-校验位，模糊匹配） */
+  code?: string
   /** 数据项名称（合同主体名称，模糊匹配） */
   subjectName?: string
   /** 启用状态 */

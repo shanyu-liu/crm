@@ -67,7 +67,6 @@
             </template>
             <!-- 尾部固定：系统/流程字段(合同编号/起拟方式/签订状态/标的/负责人/时间)，不参与编排 -->
             <template #append>
-              <ElDescriptionsItem label="合同ID">{{ detail?.id }}</ElDescriptionsItem>
               <ElDescriptionsItem label="合同编号">{{ detail?.code }}</ElDescriptionsItem>
               <ElDescriptionsItem label="起拟方式">
                 <ElTag

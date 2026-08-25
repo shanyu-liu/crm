@@ -11,9 +11,15 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import { getUserNameByIdMock } from './organization'
-import { getAssignConfigMock, addOpportunityMock, addFollowMock } from './opportunity'
+import {
+  getAssignConfigMock,
+  addOpportunityMock,
+  addFollowMock,
+  getOpportunityCode
+} from './opportunity'
 // 爬虫线索专属分配规则匹配器（独立于商机/手工线索共用规则，仅用于审核标记有效路径）
 import { matchCrawlerClueOwner } from './crawlerAssign'
 
@@ -201,13 +207,15 @@ export const mockClues = [
   {
     // 投标未中标衍生线索后标记无效：项目已结束无跟进价值，作废保留可恢复
     id: 9,
-    customerName: '杭州市城建档案馆',
-    regionPath: ['浙江省', '杭州市'],
-    detail: '客户「杭州市城建档案馆」的招投标项目《城建档案数字化管理平台》未中标，系统自动生成跟进线索',
+    customerName: '中国华电集团湖北公司',
+    regionPath: ['湖北省', '武汉市'],
+    detail:
+      '客户「中国华电集团湖北公司」的招投标项目《华电湖北水电站群集中监控系统》未中标，系统自动生成跟进线索',
     source: '投标未中标',
+    // 溯源指向真实存在的未中标项目 bidding#16，名称须与该项目一致（编号快照由 bidding.ts 回填）
     sourceType: 4,
-    sourceRefId: 6,
-    sourceRefName: '城建档案数字化管理平台',
+    sourceRefId: 16,
+    sourceRefName: '华电湖北水电站群集中监控系统',
     // 已分配负责人（列表恒为已分配），后被标记无效保留在列表可恢复
     ownerId: 5,
     ownerName: '',
@@ -380,9 +388,13 @@ mockClues.forEach((c) => {
   c.customerUnitName = c.customerId != null ? c.customerName : ''
   c.converted = false
   c.convertedOpportunityId = null
+  // 转化商机编号快照：与 id 成对维护，导出/展示取编号，id 仅内部跳转用
+  c.convertedOpportunityCode = null
   // 溯源实体字段：合同到期/未中标线索种子已写死，其余来源（爬虫/手工）补 null 保持字段一致
   c.sourceRefId = c.sourceRefId ?? null
   c.sourceRefName = c.sourceRefName ?? ''
+  // 溯源实体编号快照：由上游模块(合同/招投标)在自身编号补齐后回填，见 backfillClueSourceRefCodes
+  c.sourceRefCode = c.sourceRefCode ?? ''
   // 爬虫线索(sourceType=1)走审核流程，按种子状态覆盖；手工线索无需审核
   if (c.sourceType === 1) {
     const state = SEED_CLUE_CRAWLER_STATE[c.id] || { auditStatus: 1, ownerId: null, ownerName: '', assignStatus: 1 }
@@ -407,6 +419,25 @@ const convertedSeed = mockClues.find((c) => c.id === 4)
 if (convertedSeed) {
   convertedSeed.converted = true
   convertedSeed.convertedOpportunityId = 68
+  // 编号快照从商机主表实时取：opportunity.ts 的模块体先于本文件执行完，此时 code 已 stamp 完毕
+  convertedSeed.convertedOpportunityCode = getOpportunityCode(68)
+}
+
+// 业务编号补齐（XS-年月-流水-校验位）
+stampBizCode(mockClues, 'clue')
+
+/**
+ * 回填种子线索的溯源实体编号快照
+ * 由上游模块（合同/招投标）在自身编号补齐后调用：本模块被上游 import，模块体先于上游执行，
+ * 此时上游编号尚未生成，故不能在此反查；反向 import 上游还会形成循环依赖。
+ * @param sourceType 线索来源类型（3=合同到期 4=投标未中标）
+ * @param resolveCode 按溯源实体主键取其业务编号，取不到返回空串
+ */
+export function backfillClueSourceRefCodes(sourceType, resolveCode) {
+  mockClues.forEach((c) => {
+    if (c.sourceType !== sourceType || c.sourceRefId == null) return
+    c.sourceRefCode = resolveCode(c.sourceRefId) || ''
+  })
 }
 
 // 线索自增 ID
@@ -553,8 +584,10 @@ export function addClueMock(data) {
   // 按地域自动分配判定
   const matched = matchClueOwner(regionPath)
   const now = new Date().toLocaleString('zh-CN')
+  const clueId = nextClueId++
   const newClue = {
-    id: nextClueId++,
+    id: clueId,
+    code: nextBizCode('clue', clueId, now),
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
     // 客户单位档案名：选了客户单位则带出，未选留空（客户单位录入选填）
@@ -574,6 +607,7 @@ export function addClueMock(data) {
     validStatus: 1,
     converted: false,
     convertedOpportunityId: null,
+    convertedOpportunityCode: null,
     creatorId,
     creatorName,
     createTime: now,
@@ -641,8 +675,10 @@ export function addSystemClueMock(data, meta = {}) {
   const regionPath = Array.isArray(data.regionPath) ? data.regionPath : []
   const matched = matchClueOwner(regionPath)
   const now = new Date().toLocaleString('zh-CN')
+  const clueId = nextClueId++
   const newClue = {
-    id: nextClueId++,
+    id: clueId,
+    code: nextBizCode('clue', clueId, now),
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
     // 客户单位档案名：合同到期衍生线索传了 customerId(customerName 即档案名)则带出，
@@ -655,6 +691,8 @@ export function addSystemClueMock(data, meta = {}) {
     // 溯源实体：合同到期=合同ID/名称，投标未中标=招投标项目ID/名称
     sourceRefId: meta.sourceRefId ?? null,
     sourceRefName: meta.sourceRefName || '',
+    // 编号快照由上游创建时一并传入（上游此刻已有自身 code，无需反查）
+    sourceRefCode: meta.sourceRefCode || '',
     ownerId: matched ? matched.ownerId : null,
     ownerName: matched ? matched.ownerName : '',
     assignStatus: matched ? 2 : 1,
@@ -665,6 +703,7 @@ export function addSystemClueMock(data, meta = {}) {
     validStatus: 1,
     converted: false,
     convertedOpportunityId: null,
+    convertedOpportunityCode: null,
     creatorId: 1,
     creatorName: '系统',
     createTime: now,
@@ -841,6 +880,8 @@ export function convertClueToOpportunityMock(id, data = {}) {
     sourceRefType: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceType : null,
     sourceRefId: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceRefId : null,
     sourceRefName: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceRefName : '',
+    // 溯源编号快照随线索一并带入商机，商机详情展示编号而非裸主键
+    sourceRefCode: clue.sourceType === 3 || clue.sourceType === 4 ? clue.sourceRefCode : '',
     ownerId: clue.ownerId,
     ownerName: clue.ownerName
   })
@@ -857,6 +898,7 @@ export function convertClueToOpportunityMock(id, data = {}) {
   // 线索标记为已转化
   clue.converted = true
   clue.convertedOpportunityId = opp.id
+  clue.convertedOpportunityCode = opp.code
   clue.updateTime = new Date().toLocaleString('zh-CN')
   // 记录转化操作日志
   recordAudit({

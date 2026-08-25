@@ -6,6 +6,7 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 
 const now = () => new Date().toLocaleString('zh-CN')
@@ -1249,6 +1250,9 @@ mockCreditLicenses.push(
   }))
 )
 
+// 业务编号补齐（XY-年月-流水-校验位）
+stampBizCode(mockCreditBasics, 'credit')
+
 let nextBasicId = 105
 let nextLicenseId = 116
 
@@ -1276,7 +1280,15 @@ export function getBasicListMock(params = {}) {
 export function addBasicMock(data) {
   if (mockCreditBasics.some((b) => b.creditCode === data.creditCode))
     throw new Error('该统一社会信用代码已存在')
-  const item = { ...data, id: nextBasicId++, createTime: now(), updateTime: now() }
+  const basicId = nextBasicId++
+  const createdAt = now()
+  const item = {
+    ...data,
+    id: basicId,
+    code: nextBizCode('credit', basicId, createdAt),
+    createTime: createdAt,
+    updateTime: createdAt
+  }
   mockCreditBasics.push(item)
   recordAudit({
     entityType: CREDIT_ENTITY.basic,

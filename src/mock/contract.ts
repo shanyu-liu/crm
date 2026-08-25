@@ -10,10 +10,11 @@
 
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
+import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { runConversion } from './conversion/engine'
 import { getEntityFields } from './conversion/entityCatalog'
 import { getEnabledConversionMock } from './entityConversion'
-import { addSystemClueMock } from './clue'
+import { addSystemClueMock, backfillClueSourceRefCodes } from './clue'
 import { getCustomerDetailMock } from './customer'
 import { getExpiryClueRuleMock } from './contractExpiryClue'
 import { getBiddingNameByIdMock } from './bidding'
@@ -1284,7 +1285,8 @@ mockContracts.push(
   ...contractScenarioTypes.map((contractType, index) => ({
     ...mockContracts[index % 15],
     id: index + 31,
-    code: `CT2026${String(index + 31).padStart(3, '0')}`,
+    // code 不在此处赋值：统一由文件末尾的 stampBizCode 按 id + createTime 派生，避免两套编号规则
+
     name: `${['区域实施子合同', '项目合作备忘录', '终止项目留档合同'][index % 3]}${index + 1}`,
     contractType,
     contractRelation: contractType === 5 ? '子合同' : contractType === 6 ? '备忘录' : '主合同',
@@ -1866,6 +1868,13 @@ export const mockInvoices = [
 ]
 let nextInvoiceId = 16
 
+// 业务编号统一：把种子里的历史短编号（CT2026001）整体升级为标准格式（HT-202608-0001-x）
+// 必须在所有 push 之后执行，保证 scenario / 补种记录一并覆盖
+stampBizCode(mockContracts, 'contract')
+
+// 回填到期衍生线索(sourceType=3)的溯源编号快照：本模块编号已就绪，线索模块先于此执行故无法自取
+backfillClueSourceRefCodes(3, (id) => mockContracts.find((c) => c.id === id)?.code || '')
+
 // 关联招投标项目名称回填：与 biddingId 成对，从招投标 mock 反查真实名（数据同源，单点维护）
 // 详情/导出读 biddingName 展示真实项目名，未关联（biddingId=null）保持为 null
 mockContracts.forEach((c) => {
@@ -1878,7 +1887,8 @@ mockContracts.forEach((c) => {
 // 且保证草稿/审批中/已生效/已到期/已终止五种作废前状态在默认列表中均有剩余样本
 const VOID_CONTRACT_SEEDS = {
   8: { voidReason: 1, voidReasonDesc: '合同金额与签约主体录入错误，作废后重新起拟' },
-  18: { voidReason: 2, voidReasonDesc: '与合同 CT2026016 内容重复，保留前者' },
+  // 原因说明引用的重复合同编号从主表实时取，避免编号规则变更后文案里残留旧格式
+  18: { voidReason: 2, voidReasonDesc: `与合同 ${mockContracts.find((c) => c.id === 16)?.code} 内容重复，保留前者` },
   6: { voidReason: 3, voidReasonDesc: '客户内部预算取消，项目不再执行' },
   11: { voidReason: 4, voidReasonDesc: '付款条款调整，双方协商换签新合同' },
   26: { voidReason: 5, voidReasonDesc: '集团统一调整签约主体，原合同作废' },
@@ -1935,7 +1945,7 @@ export function getContractListMock(params = {}) {
   let list = [...mockContracts]
   // 默认排除已作废合同（由列表页「已作废」Tab 单独承载）；显式传 status=已作废 时才展示
   if (status !== '已作废') list = list.filter((c) => c.status !== '已作废')
-  if (code) list = list.filter((c) => c.code.includes(code))
+  if (code) list = list.filter((c) => matchBizCode(c.code, code))
   if (name) list = list.filter((c) => c.name.includes(name))
   if (customerName) list = list.filter((c) => c.customerName.includes(customerName))
   if (contractType) list = list.filter((c) => c.contractType === Number(contractType))
@@ -1962,9 +1972,12 @@ export function getContractsByCustomerMock(customerId) {
 }
 
 export function addContractMock(data) {
+  const contractId = nextContractId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newContract = {
-    id: nextContractId++,
-    code: data.code || `CT${Date.now()}`,
+    id: contractId,
+    // 编号由统一生成器派生，保证与列表既有数据同格式
+    code: data.code || nextBizCode('contract', contractId, createdAt),
     name: data.name || '',
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
@@ -1997,8 +2010,8 @@ export function addContractMock(data) {
     // 起拟方式：默认有合同起拟；无合同报备(blank)起拟初始未签订，其余视为已签订
     draftMode: data.draftMode || 'existing',
     signStatus: data.signStatus || (data.draftMode === 'blank' ? '未签订' : '已签订'),
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockContracts.unshift(newContract)
   // 记录新增操作日志
@@ -2228,7 +2241,8 @@ export function generateClueFromContractMock(id) {
       sourceType: 3,
       sourceTypeText: '合同到期',
       sourceRefId: contract.id,
-      sourceRefName: contract.name
+      sourceRefName: contract.name,
+      sourceRefCode: contract.code
     }
   )
   // 幂等标记回写

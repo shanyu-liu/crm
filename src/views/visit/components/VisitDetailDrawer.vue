@@ -42,9 +42,9 @@
           <template #detail:customerId="{ entity }">{{ entity.customerName || '-' }}</template>
           <template #detail:parentCustomer="{ entity }">{{ entity.parentCustomer || '无' }}</template>
           <template #detail:subCustomers="{ entity }">{{ entity.subCustomers || '无' }}</template>
-          <!-- 尾部固定：系统字段(拜访ID/时间/附件)，不参与编排 -->
+          <!-- 尾部固定：系统字段(拜访编号/时间/附件)，不参与编排 -->
           <template #append>
-            <ElDescriptionsItem label="拜访ID">{{ current?.id }}</ElDescriptionsItem>
+            <ElDescriptionsItem label="拜访编号">{{ current?.code }}</ElDescriptionsItem>
             <ElDescriptionsItem label="创建时间">{{ current?.createTime || '-' }}</ElDescriptionsItem>
             <ElDescriptionsItem label="更新时间">{{ current?.updateTime || '-' }}</ElDescriptionsItem>
             <ElDescriptionsItem label="附件" :span="2">

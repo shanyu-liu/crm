@@ -7,6 +7,8 @@ import request from '@/utils/http'
  */
 export interface Clue {
   id: number
+  /** 线索业务编号（XS-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   /** 关联客户档案 ID（客户单位，录入选填、转商机时必填；衍生线索可能为空由转商机补选） */
   customerId: number | null
   /** 客户名称（用户自由填写，线索主标识，必填；与客户单位彻底解耦） */
@@ -21,10 +23,16 @@ export interface Clue {
   source: string
   /** 来源类型：1爬虫抓取 2手工录入 3合同到期 4投标未中标 */
   sourceType: number
-  /** 溯源实体 ID：合同到期线索=合同ID，投标未中标线索=招投标项目ID（手工/爬虫为 null） */
+  /** 溯源实体主键：合同到期线索=合同主键，投标未中标线索=招投标项目主键（手工/爬虫为 null），仅内部跳转用 */
   sourceRefId: number | null
-  /** 溯源实体名称：合同名称 / 招投标项目名称，供详情可点击跳转展示 */
+  /** 溯源实体名称：合同名称 / 招投标项目名称，无溯源时为空串，供详情可点击跳转展示 */
   sourceRefName: string
+  /**
+   * 溯源实体业务编号快照（合同 HT- / 招投标 ZB-），展示取此字段替代裸主键
+   * 空值口径与同组 sourceRefName 一致用空串（数字主键 sourceRefId 才用 null）；
+   * 下方 convertedOpportunityId/Code 那组则统一用 null，两组各自内部自洽，不要混用
+   */
+  sourceRefCode: string
   ownerId: number | null
   ownerName: string
   /** 分配状态：1待分配 2已分配 */
@@ -44,8 +52,10 @@ export interface Clue {
   validStatus: number
   /** 是否已转化为商机 */
   converted: boolean
-  /** 转化生成的商机 ID（converted 为 true 时有值） */
+  /** 转化生成的商机 ID（converted 为 true 时有值），内部跳转用，不对外展示 */
   convertedOpportunityId: number | null
+  /** 转化生成的商机业务编号快照（SJ-年月-流水-校验位），导出/展示取此字段 */
+  convertedOpportunityCode: string | null
   creatorId: number | null
   creatorName: string
   createTime: string

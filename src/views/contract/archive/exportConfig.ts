@@ -1,5 +1,5 @@
 // 合同归档记录导出配置：配置驱动主表列(跟随「合同管理/归档记录信息」编排增删)。
-// 审批历史一对多明细单独成 Sheet，通过档案ID+合同名称关联主表。
+// 审批历史一对多明细单独成 Sheet，通过合同编号+合同名称关联主表。
 import { ref } from 'vue'
 import { getApprovalHistory, type ArchiveRecord } from '@/api/contractFlow'
 import { useExcelExport } from '@/composables/useExcelExport'
@@ -14,15 +14,15 @@ const exportFormatters: ExportFormatterMap = {
   archiveNo: (v) => (v ? String(v) : '-'),
   location: (v) => (v ? String(v) : '-')
 }
-// 固定前置列：档案ID(不参与编排)
-const archiveLeadColumns: ExportColumn[] = [{ prop: 'id', label: '档案ID' }]
-// 明细表统一的主记录关联列：档案ID + 合同名称
+// 固定前置列：合同编号(不参与编排)
+const archiveLeadColumns: ExportColumn[] = [{ prop: 'contractCode', label: '合同编号' }]
+// 明细表统一的主记录关联列：合同编号 + 合同名称
 const archiveParentColumns: ExportColumn[] = [
-  { prop: 'id', label: '档案ID' },
+  { prop: 'contractCode', label: '合同编号' },
   { prop: 'contractName', label: '合同名称' }
 ]
 
-// 审批历史明细 Sheet：按档案ID+合同名称关联，拉该合同的审批历史
+// 审批历史明细 Sheet：按合同编号+合同名称关联，拉该合同的审批历史
 function buildArchiveDetailSheets() {
   return [
     {

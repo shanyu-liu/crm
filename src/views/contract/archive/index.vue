@@ -108,7 +108,7 @@
                 v-model="batchText"
                 type="textarea"
                 :rows="6"
-                placeholder="例如：&#10;CT2026001扫描件.pdf&#10;CT2026003扫描件.pdf"
+                placeholder="例如：&#10;HT-202606-0001-2扫描件.pdf&#10;HT-202605-0003-1扫描件.pdf"
               />
               <ElButton
                 type="primary"

@@ -11,7 +11,7 @@ const exportFormatters: ExportFormatterMap = {
   status: (v) => (v === 1 ? '启用' : '停用')
 }
 // 固定前置列：数据项ID(不参与编排)
-const subjectLeadColumns: ExportColumn[] = [{ prop: 'id', label: '数据项ID' }]
+const subjectLeadColumns: ExportColumn[] = [{ prop: 'code', label: '主体编号' }]
 // 固定尾部列：创建人/创建时间/修改人/修改时间(系统字段，不参与编排)
 const subjectTailColumns: ExportColumn[] = [
   { prop: 'creatorName', label: '创建人' },

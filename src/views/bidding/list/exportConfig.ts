@@ -25,7 +25,7 @@ const exportFormatters: ExportFormatterMap = {
     row.contractId ? (row.contractName as string) || `合同#${row.contractId}` : '-'
 }
 // 固定前置列：系统字段(不参与编排)
-const biddingLeadColumns: ExportColumn[] = [{ prop: 'id', label: '招投标ID' }]
+const biddingLeadColumns: ExportColumn[] = [{ prop: 'code', label: '项目编号' }]
 // 固定尾部列：立项方式/状态/结果字段/时间等(均不属于 basic_info 编排)
 const biddingTailColumns: ExportColumn[] = [
   { prop: 'createType', label: '立项方式' },
@@ -44,9 +44,9 @@ const biddingTailColumns: ExportColumn[] = [
   { prop: 'updateTime', label: '更新时间' }
 ]
 
-// 明细表统一的主记录关联列：项目ID + 项目名称
+// 明细表统一的主记录关联列：项目编号 + 项目名称
 export const biddingParentColumns: ExportColumn[] = [
-  { prop: 'id', label: '项目ID' },
+  { prop: 'code', label: '项目编号' },
   { prop: 'name', label: '项目名称' }
 ]
 /** 一对多子明细 Sheet 定义（fetch 按项目 ID 拉取，分页接口取 data.list） */

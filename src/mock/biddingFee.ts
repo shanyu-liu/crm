@@ -5,6 +5,7 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 
 // 注册投标费用审计字段中文名
@@ -1101,6 +1102,9 @@ mockExtensions.forEach((e) => {
   e.status = EXT_STATUS_MIGRATE[e.status] || e.status
 })
 
+// 业务编号补齐（FY-年月-流水-校验位）
+stampBizCode(mockFees, 'fee')
+
 let nextFeeId = 46
 let nextExtId = 16
 let nextSealId = 25
@@ -1125,8 +1129,11 @@ export function getFeeListMock(params = {}) {
 
 /** 新增费用申请 */
 export function addFeeMock(data) {
+  const feeId = nextFeeId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newFee = {
-    id: nextFeeId++,
+    id: feeId,
+    code: nextBizCode('fee', feeId, createdAt),
     biddingId: data.biddingId ?? null,
     biddingName: data.biddingName || '',
     contractId: data.contractId ?? null,
@@ -1143,8 +1150,8 @@ export function addFeeMock(data) {
     refundVoucher: data.refundVoucher || '',
     overdueNote: '',
     applicant: '超级管理员',
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockFees.unshift(newFee)
   // 记录新增费用操作日志

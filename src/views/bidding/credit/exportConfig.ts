@@ -23,7 +23,7 @@ const basicFormatters: ExportFormatterMap = {
   introFile: fileText
 }
 // 固定前置列：系统字段(不参与编排)
-const basicLeadColumns: ExportColumn[] = [{ prop: 'id', label: '信用ID' }]
+const basicLeadColumns: ExportColumn[] = [{ prop: 'code', label: '信用档案编号' }]
 // 固定尾部列：时间(不属于 credit_basic 编排)
 const basicTailColumns: ExportColumn[] = [
   { prop: 'createTime', label: '创建时间' },

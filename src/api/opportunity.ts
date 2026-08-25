@@ -58,6 +58,8 @@ export interface CompactFields {
 /** 商机数据结构 */
 export interface Opportunity {
   id: number
+  /** 商机业务编号（SJ-年月-流水-校验位，系统生成，列表/导出展示用） */
+  code: string
   name: string
   customerId: number | null
   customerName: string
@@ -120,10 +122,12 @@ export interface Opportunity {
   sourceClueName?: string
   // 溯源实体类型：随线索转化带出，3合同到期(关联合同) 4投标未中标(关联招投标项目)，其余来源为 null
   sourceRefType?: number | null
-  // 溯源实体 ID：合同到期=合同ID，投标未中标=招投标项目ID，供追溯原始招投标项目/合同跳转
+  /** 溯源实体主键：合同到期=合同主键，投标未中标=招投标项目主键，仅内部跳转用 */
   sourceRefId?: number | null
-  // 溯源实体名称：合同名称 / 招投标项目名称，转化时冗余留存供详情可点击展示
+  /** 溯源实体名称：合同名称 / 招投标项目名称，转化时冗余留存供详情可点击展示 */
   sourceRefName?: string
+  /** 溯源实体业务编号快照（合同 HT- / 招投标 ZB-），展示取此字段替代裸主键 */
+  sourceRefCode?: string
   crawlerPlatform: string
   crawlerKeywords: string
   // 爬取来源公告的原始 URL（溯源用，原网站删除后仍留存记录）
@@ -689,6 +693,8 @@ export interface ConflictOpportunity {
  */
 export interface AssignConflict {
   id: number
+  /** 冲突业务编号（RC-年月-流水-校验位），列表与导出展示取此字段替代裸主键 */
+  code: string
   // 主商机（裁决后保留的商机）ID 与名称
   primaryOpportunityId: number
   primaryOpportunityName: string

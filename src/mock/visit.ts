@@ -9,6 +9,7 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { stampBizCode, nextBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import {
   addReminderMock,
@@ -228,6 +229,9 @@ function normalizeTodo(todo) {
   }
 }
 
+// 业务编号补齐（BF-年月-流水-校验位）
+stampBizCode(mockVisits, 'visit')
+
 // 初始化存量拜访的 TODO：补齐 id/status/时间戳（继承拜访创建时间），并为待处理项生成工作台待办
 mockVisits.forEach((visit) => {
   visit.todoList = (visit.todoList || []).map((todo) =>
@@ -274,8 +278,11 @@ export function getVisitListMock(params = {}) {
 
 /** 新增客户拜访 */
 export function addVisitMock(data) {
+  const visitId = nextVisitId++
+  const createdAt = new Date().toLocaleString('zh-CN')
   const newVisit = {
-    id: nextVisitId++,
+    id: visitId,
+    code: nextBizCode('visit', visitId, createdAt),
     visitDate: data.visitDate || '',
     applicant: data.applicant || '',
     applicantDept: data.applicantDept || '',
@@ -292,8 +299,8 @@ export function addVisitMock(data) {
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     // 规整待办：补齐 id/status，反馈字段初始化
     todoList: (Array.isArray(data.todoList) ? data.todoList : []).map(normalizeTodo),
-    createTime: new Date().toLocaleString('zh-CN'),
-    updateTime: new Date().toLocaleString('zh-CN')
+    createTime: createdAt,
+    updateTime: createdAt
   }
   mockVisits.unshift(newVisit)
   // 为待处理待办生成工作台待办提醒
