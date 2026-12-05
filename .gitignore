@@ -42,10 +42,21 @@ diff*.txt
 review_*.txt
 review_*.diff
 
-# 工具运行时目录
+# AI 工具配置（仅本地使用，不入库）
 .workbuddy
-**/.claude/agent-memory
-.claude/agentpm-tmp
+.claude/
+.agents/
+.codex/
+.cursor/
+.gemini/
+.kiro/
+.trae/
+.windsurfrules
+.cursorrules
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+**/.claude/
 
 # 本地部署脚本（含明文凭据，严禁入库）
 protomart-deploy.cjs
