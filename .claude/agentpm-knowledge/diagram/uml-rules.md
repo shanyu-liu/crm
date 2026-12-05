@@ -193,24 +193,10 @@ swimlane;fontStyle=1;align=center;startSize=26;html=1;fillColor=#dae8fc;strokeCo
 
 生成 XML 后、输出前，逐项检查：
 
-**用例图：**
-
 - [ ] Actor 使用 umlActor 形状，不是普通矩形
 - [ ] 系统边界使用虚线框，包裹所有用例
 - [ ] 同一 Actor 的多条出线使用不同 exitY 值
 - [ ] include/extend 使用虚线箭头 + 斜体标签
 - [ ] 用例椭圆大小一致（同类用例 width/height 相同）
 - [ ] 连线不穿过其他用例节点
-
-**时序图（防止箭头断裂/堆积的强制项）：**
-
-- [ ] 未使用 `shape=umlLifeline`（否则消息全堆积在底部）
-- [ ] 每条生命线 edge 都含 `sourcePoint` + `targetPoint`，且 X 相等（竖直）
-- [ ] **每条消息 edge 都含 `sourcePoint` + `targetPoint` 绝对坐标**——严禁只靠 `<Array as="points">` 而无 source/target point，否则箭头不渲染导致"裂图"
-- [ ] 消息 sourcePoint/targetPoint 的 X 精确落在对应生命线 X 上
-- [ ] 生命线 targetPoint.y 覆盖到最后一条消息之下（消息不溢出生命线）
-- [ ] pageHeight 大于所有元素最大 Y（否则底部被裁切）
-
-**通用：**
-
 - [ ] 无 emoji 字符

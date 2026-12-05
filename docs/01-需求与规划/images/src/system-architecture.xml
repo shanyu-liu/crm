@@ -1,75 +1,81 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="draw.io">
-  <diagram name="CRM平台系统架构图" id="system-arch">
-    <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1240" pageHeight="920">
+  <diagram name="系统功能架构图" id="crm-arch">
+    <mxGraphModel dx="1200" dy="780" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="680" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="title" value="CRM平台系统架构图" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#1f497d;" vertex="1" parent="1">
-          <mxGeometry x="470" y="20" width="320" height="40" as="geometry"/>
-        </mxCell>
-        <!-- 用户层 -->
-        <mxCell id="user" value="PC端用户（管理后台）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="480" y="80" width="280" height="50" as="geometry"/>
-        </mxCell>
-        <!-- 业务层 -->
-        <mxCell id="bl" value="业务层" style="swimlane;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;startSize=34;fontSize=15;fontStyle=1;verticalAlign=top;" vertex="1" parent="1">
-          <mxGeometry x="60" y="170" width="1120" height="170" as="geometry"/>
-        </mxCell>
-        <mxCell id="m1" value="商机管理&#10;&#10;商机收集 / 商机分配&#10;商机跟进 / 成本测算" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;verticalAlign=top;spacingTop=8;" vertex="1" parent="bl">
-          <mxGeometry x="30" y="44" width="250" height="110" as="geometry"/>
-        </mxCell>
-        <mxCell id="m2" value="招投标管理&#10;&#10;立项管理 / 招标文件&#10;标书制作 / 投标结果" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;verticalAlign=top;spacingTop=8;" vertex="1" parent="bl">
-          <mxGeometry x="300" y="44" width="250" height="110" as="geometry"/>
-        </mxCell>
-        <mxCell id="m3" value="合同管理&#10;&#10;合同起拟 / 合同审批&#10;履约监控 / 档案归档" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;verticalAlign=top;spacingTop=8;" vertex="1" parent="bl">
-          <mxGeometry x="570" y="44" width="250" height="110" as="geometry"/>
-        </mxCell>
-        <mxCell id="m4" value="客户管理&#10;&#10;客户档案 / 多层级关系&#10;拜访管理 / 全景看板" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;verticalAlign=top;spacingTop=8;" vertex="1" parent="bl">
-          <mxGeometry x="840" y="44" width="250" height="110" as="geometry"/>
-        </mxCell>
-        <!-- 支撑层 -->
-        <mxCell id="sl" value="支撑层" style="swimlane;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;startSize=34;fontSize=15;fontStyle=1;verticalAlign=top;" vertex="1" parent="1">
-          <mxGeometry x="60" y="370" width="1120" height="150" as="geometry"/>
-        </mxCell>
-        <mxCell id="s1" value="权限管理&#10;用户/角色/权限/数据权限" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="sl">
-          <mxGeometry x="20" y="50" width="200" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="s2" value="爬虫服务&#10;平台配置/定时抓取/清洗" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="sl">
-          <mxGeometry x="234" y="50" width="200" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="s3" value="任务调度&#10;定时任务/到期提醒/通知" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="sl">
-          <mxGeometry x="448" y="50" width="200" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="s4" value="文件服务&#10;上传/OCR识别/存储下载" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="sl">
-          <mxGeometry x="662" y="50" width="200" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="s5" value="审批流程&#10;流程引擎/审批节点/流转" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;" vertex="1" parent="sl">
-          <mxGeometry x="876" y="50" width="200" height="80" as="geometry"/>
-        </mxCell>
-        <!-- 基础层 -->
-        <mxCell id="fl" value="基础层" style="swimlane;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;startSize=34;fontSize=15;fontStyle=1;verticalAlign=top;" vertex="1" parent="1">
-          <mxGeometry x="60" y="550" width="1120" height="150" as="geometry"/>
-        </mxCell>
-        <mxCell id="b1" value="MySQL&#10;关系型数据存储" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;size=12;" vertex="1" parent="fl">
-          <mxGeometry x="40" y="50" width="170" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="b2" value="Redis&#10;缓存 / 会话" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;size=12;" vertex="1" parent="fl">
-          <mxGeometry x="245" y="50" width="170" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="b3" value="RabbitMQ&#10;消息队列" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;size=12;" vertex="1" parent="fl">
-          <mxGeometry x="450" y="50" width="170" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="b4" value="本地 / 阿里云OSS&#10;文件存储" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;size=12;" vertex="1" parent="fl">
-          <mxGeometry x="655" y="50" width="170" height="80" as="geometry"/>
-        </mxCell>
-        <mxCell id="b5" value="日志系统&#10;操作日志 / 审计" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=11;size=12;" vertex="1" parent="fl">
-          <mxGeometry x="860" y="50" width="170" height="80" as="geometry"/>
-        </mxCell>
-        <!-- 层间连线 -->
-        <mxCell id="a1" edge="1" parent="1" source="user" target="bl" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="a2" edge="1" parent="1" source="bl" target="sl" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="a3" edge="1" parent="1" source="sl" target="fl" style="edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=classic;html=1;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1260" height="660" as="geometry"/></mxCell>
+        <mxCell id="title" value="CRM 平台 — 系统功能架构" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;fontColor=#1a237e;" vertex="1" parent="1"><mxGeometry x="10" y="20" width="1240" height="36" as="geometry"/></mxCell>
+        <!-- 用户终端 -->
+        <mxCell id="L1_label" value="用户终端" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1565c0;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=50;" vertex="1" parent="1"><mxGeometry x="30" y="72" width="80" height="28" as="geometry"/></mxCell>
+        <mxCell id="L1_pc" value="PC 端（管理后台）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e3f2fd;strokeColor=#90caf9;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="125" y="68" width="1105" height="36" as="geometry"/></mxCell>
+        <!-- 工作台 -->
+        <mxCell id="L2_label" value="工作台" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#00838f;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=50;" vertex="1" parent="1"><mxGeometry x="30" y="131" width="80" height="28" as="geometry"/></mxCell>
+        <mxCell id="L2_bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f7fa;strokeColor=#80deea;arcSize=3;" vertex="1" parent="1"><mxGeometry x="125" y="118" width="1105" height="54" as="geometry"/></mxCell>
+        <mxCell id="L2_a" value="审批视图（各类审批集中处理与撤回）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80deea;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="130" width="530" height="30" as="geometry"/></mxCell>
+        <mxCell id="L2_b" value="待办视图（跟进、开标、证照到期等待办集中处理）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#80deea;fontSize=11;" vertex="1" parent="1"><mxGeometry x="685" y="130" width="530" height="30" as="geometry"/></mxCell>
+        <!-- 核心业务 -->
+        <mxCell id="L3_label" value="核心业务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e65100;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=50;" vertex="1" parent="1"><mxGeometry x="30" y="198" width="80" height="28" as="geometry"/></mxCell>
+        <mxCell id="L3_bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff8e1;strokeColor=#ffe082;arcSize=3;" vertex="1" parent="1"><mxGeometry x="125" y="186" width="1105" height="204" as="geometry"/></mxCell>
+        <mxCell id="m1" value="线索管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fb8c00;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="140" y="198" width="203" height="24" as="geometry"/></mxCell>
+        <mxCell id="m1a" value="线索列表" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m1b" value="爬虫线索审核" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="248" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m1c" value="线索分配" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m1d" value="公海池" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="248" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m2" value="商机管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fb8c00;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="355" y="198" width="203" height="24" as="geometry"/></mxCell>
+        <mxCell id="m2a" value="商机列表" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="355" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m2b" value="商机分配" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="463" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m2c" value="公海池" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="355" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3" value="招投标管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fb8c00;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="570" y="198" width="203" height="24" as="geometry"/></mxCell>
+        <mxCell id="m3a" value="招投标列表" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="570" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3b" value="招投标立项分配" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="678" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3c" value="招投标待立项" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="570" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3d" value="企业资信库" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="678" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3e" value="标书材料库" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="570" y="306" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m3f" value="投标费用管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="678" y="306" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m4" value="合同管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fb8c00;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="785" y="198" width="203" height="24" as="geometry"/></mxCell>
+        <mxCell id="m4a" value="收入合同管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="785" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m4b" value="无合同报备审批" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="893" y="230" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m4c" value="档案归档" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="785" y="268" width="95" height="30" as="geometry"/></mxCell>
+        <mxCell id="m5" value="客户管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fb8c00;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="1000" y="198" width="215" height="24" as="geometry"/></mxCell>
+        <mxCell id="m5a" value="客户档案" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1000" y="230" width="101" height="30" as="geometry"/></mxCell>
+        <mxCell id="m5b" value="拜访记录" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ffe082;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1114" y="230" width="101" height="30" as="geometry"/></mxCell>
+        <!-- 系统配置 -->
+        <mxCell id="L4_label" value="系统配置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#4527a0;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=50;" vertex="1" parent="1"><mxGeometry x="30" y="416" width="80" height="28" as="geometry"/></mxCell>
+        <mxCell id="L4_bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede7f6;strokeColor=#b39ddb;arcSize=3;" vertex="1" parent="1"><mxGeometry x="125" y="404" width="1105" height="150" as="geometry"/></mxCell>
+        <mxCell id="g1" value="基础配置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7e57c2;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="140" y="416" width="345" height="24" as="geometry"/></mxCell>
+        <mxCell id="g1a" value="爬虫配置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="448" width="110" height="30" as="geometry"/></mxCell>
+        <mxCell id="g1b" value="线索分配规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="257" y="448" width="110" height="30" as="geometry"/></mxCell>
+        <mxCell id="g1c" value="区域与市场人员映射关系" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="374" y="448" width="111" height="30" as="geometry"/></mxCell>
+        <mxCell id="g1d" value="合同主体" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="486" width="110" height="30" as="geometry"/></mxCell>
+        <mxCell id="g1e" value="投标单位主体" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="257" y="486" width="110" height="30" as="geometry"/></mxCell>
+        <mxCell id="g1f" value="系统操作日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="374" y="486" width="111" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2" value="自动规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7e57c2;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="500" y="416" width="465" height="24" as="geometry"/></mxCell>
+        <mxCell id="g2a" value="合同到期线索规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="500" y="448" width="150" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2b" value="招投标未中标线索规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="657" y="448" width="150" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2c" value="超时释放规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="814" y="448" width="151" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2d" value="证照到期提醒规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="500" y="486" width="150" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2e" value="开标提醒规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="657" y="486" width="150" height="30" as="geometry"/></mxCell>
+        <mxCell id="g2f" value="续标认定规则" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="814" y="486" width="151" height="30" as="geometry"/></mxCell>
+        <mxCell id="g3" value="字典与编排" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#7e57c2;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=10;" vertex="1" parent="1"><mxGeometry x="980" y="416" width="235" height="24" as="geometry"/></mxCell>
+        <mxCell id="g3a" value="数据字典" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="980" y="448" width="235" height="30" as="geometry"/></mxCell>
+        <mxCell id="g3b" value="页面字段编排（数据字典内进入）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b39ddb;fontSize=11;" vertex="1" parent="1"><mxGeometry x="980" y="486" width="235" height="30" as="geometry"/></mxCell>
+        <!-- 通用功能 -->
+        <mxCell id="L5_label" value="通用功能" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2e7d32;strokeColor=none;fontSize=11;fontStyle=1;fontColor=#ffffff;arcSize=50;" vertex="1" parent="1"><mxGeometry x="30" y="580" width="80" height="28" as="geometry"/></mxCell>
+        <mxCell id="L5_bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f5e9;strokeColor=#a5d6a7;arcSize=3;" vertex="1" parent="1"><mxGeometry x="125" y="568" width="1105" height="54" as="geometry"/></mxCell>
+        <mxCell id="c1" value="列表筛选" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="140" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c2" value="列表分页" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="229" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c3" value="字段配置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="318" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c4" value="导入" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="407" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c5" value="导出" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="496" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c6" value="操作日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="585" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c7" value="附件" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="674" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c8" value="详情查看" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="763" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c9" value="业务编号" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="852" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c10" value="数据范围" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="941" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c11" value="审批" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1030" y="580" width="84" height="30" as="geometry"/></mxCell>
+        <mxCell id="c12" value="作废审批" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a5d6a7;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1119" y="580" width="96" height="30" as="geometry"/></mxCell>
       </root>
     </mxGraphModel>
   </diagram>

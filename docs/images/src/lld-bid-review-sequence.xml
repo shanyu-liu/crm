@@ -1,0 +1,128 @@
+<mxGraphModel dx="1300" dy="1100" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="1100" math="0" shadow="0">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="2" value="标书审核审批时序图" style="text;html=1;align=center;verticalAlign=middle;fontSize=18;fontStyle=1;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+      <mxGeometry x="40" y="20" width="1200" height="40" as="geometry"/>
+    </mxCell>
+    <mxCell id="10" value="制作负责人" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="60" y="80" width="130" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="11" value="前端界面" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="230" y="80" width="130" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="12" value="BidReviewService" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="400" y="80" width="150" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="13" value="bid_reviews 表" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="590" y="80" width="140" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="14" value="bid_review_configs 表" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="770" y="80" width="160" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="15" value="待办服务&#xa;Reminder" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="970" y="80" width="130" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="16" value="节点审核人" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;size=40;" vertex="1" parent="1">
+      <mxGeometry x="1140" y="80" width="130" height="640" as="geometry"/>
+    </mxCell>
+    <mxCell id="20" value="1. 点击「提交审核」" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="125" y="160" as="sourcePoint"/>
+        <mxPoint x="295" y="160" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="21" value="2. POST /doc-review/submit&#xa;(bidDocumentId, reviewType, planEndTime, nodes)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="295" y="200" as="sourcePoint"/>
+        <mxPoint x="475" y="200" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="22" value="3. 校验制作状态=已完成（否则 41005）&#xa;校验无其他在途审核记录（否则 41006）&#xa;校验 frozen=0（否则 41016）&#xa;格式/必填校验不作为前置条件——&#xa;该两项由审核人在步骤 8 填写" style="html=1;align=left;verticalAlign=middle;endArrow=block;endFill=1;fontSize=11;edgeStyle=orthogonalEdgeStyle;rounded=0;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="240" as="sourcePoint"/>
+        <mxPoint x="475" y="290" as="targetPoint"/>
+        <Array as="points">
+          <mxPoint x="545" y="240"/>
+          <mxPoint x="545" y="290"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="23" value="4. INSERT 审核记录&#xa;applicant_id / submit_time&#xa;review_version_no 服务端写入" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="330" as="sourcePoint"/>
+        <mxPoint x="660" y="330" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="24" value="5. 按审核类型模板 INSERT 节点配置&#xa;全部置「未开始（0）」&#xa;再将 node_order 最小者置「待审核（1）」&#xa;（与派发待办同事务）" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="380" as="sourcePoint"/>
+        <mxPoint x="850" y="380" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="25" value="6. 按 time_limit_hours 为首节点审核人派发待办" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="430" as="sourcePoint"/>
+        <mxPoint x="1035" y="430" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="26" value="7. 待办通知" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="1035" y="470" as="sourcePoint"/>
+        <mxPoint x="1205" y="470" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="30" value="8. 在标书审核页面填写审核意见 / 问题清单&#xa;及格式校验状态、必填项校验状态与两份问题清单&#xa;执行通过或驳回" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="1205" y="530" as="sourcePoint"/>
+        <mxPoint x="295" y="530" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="31" value="9. POST /doc-review/handle/:nodeId&#xa;(result, nodeComment, issues,&#xa;formatCheckStatus/formatCheckIssues,&#xa;requiredCheckStatus/requiredCheckIssues)" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="295" y="580" as="sourcePoint"/>
+        <mxPoint x="475" y="580" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="32" value="10. 校验操作人=当前节点审核人（否则 403/41007）&#xa;校验前序节点已通过（否则 41008）&#xa;乐观锁 WHERE node_status=1（冲突则 409/41011）" style="html=1;align=left;verticalAlign=middle;endArrow=block;endFill=1;fontSize=11;edgeStyle=orthogonalEdgeStyle;rounded=0;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="620" as="sourcePoint"/>
+        <mxPoint x="475" y="675" as="targetPoint"/>
+        <Array as="points">
+          <mxPoint x="545" y="620"/>
+          <mxPoint x="545" y="675"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="33" value="11. 更新节点 node_status&#xa;写入 node_comment / handled_at" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <mxPoint x="475" y="715" as="sourcePoint"/>
+        <mxPoint x="850" y="715" as="targetPoint"/>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="40" value="分支 A — 非末节点通过" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;verticalAlign=top;align=left;spacingLeft=8;" vertex="1" parent="1">
+      <mxGeometry x="80" y="760" width="1180" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="41" value="激活下一节点 → 按其 time_limit_hours 派发待办 → 回到步骤 8 由下一节点审核人处理（循环）" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+      <mxGeometry x="90" y="784" width="1160" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="42" value="分支 B — 末节点通过" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;verticalAlign=top;align=left;spacingLeft=8;" vertex="1" parent="1">
+      <mxGeometry x="80" y="828" width="1180" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="43" value="bid_reviews 置「通过」，写入 actual_end_time / final_reviewer_id；项目状态置「标书定稿」，允许进入定稿环节" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+      <mxGeometry x="90" y="852" width="1160" height="24" as="geometry"/>
+    </mxCell>
+    <mxCell id="44" value="分支 C — 驳回" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontStyle=1;verticalAlign=top;align=left;spacingLeft=8;" vertex="1" parent="1">
+      <mxGeometry x="80" y="896" width="1180" height="86" as="geometry"/>
+    </mxCell>
+    <mxCell id="45" value="bid_reviews 置「驳回」并写入 reject_reason（必填，缺失则 41009）；关闭在途待办；问题清单按 handler_id 派发整改责任人；&#xa;标书恢复可编辑，整改后重新提交将新增一条审核记录（review_count+1，review_version_no 自增，从首节点重新审起）；&#xa;重新提交须定稿标书锁定状态为「不锁定」，否则 41017" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+      <mxGeometry x="90" y="918" width="1160" height="56" as="geometry"/>
+    </mxCell>
+    <mxCell id="46" value="分支 D — 申请人撤回（未经任何节点审批时）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;verticalAlign=top;align=left;spacingLeft=8;" vertex="1" parent="1">
+      <mxGeometry x="80" y="994" width="1180" height="70" as="geometry"/>
+    </mxCell>
+    <mxCell id="47" value="POST /doc-review/withdraw/:id — 校验操作人=applicant_id（否则 403/41014）；校验无任何节点已完成审批（否则 41013）；校验当前为「审核中」（否则 41018）；&#xa;bid_reviews 置「待审核」并清空 submit_time / applicant_id；全部节点重置为「未开始（0）」；关闭在途审批待办；&lt;b&gt;不递增&lt;/b&gt; review_count / review_version_no；&#xa;整单状态更新与节点重置同一事务，待办关闭在事务提交后执行" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+      <mxGeometry x="90" y="1016" width="1160" height="42" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>

@@ -187,7 +187,7 @@ cat docs/images/TODO-diagrams.md
 
 | 文档 | 路径 | 用途 |
 |------|------|------|
-| SRS需求规格说明书 | `docs/01-需求与规划/20260701-CRM平台-SRS需求规格说明书-V1.1.md` | 需求来源 |
+| SRS需求规格说明书 | `docs/01-需求与规划/20261110-CRM平台-SRS需求规格说明书-V1.0.md` | 需求来源 |
 | 概要设计说明书 | `docs/02-架构与设计/20260703-CRM平台-概要设计说明书-V1.0.md` | 架构来源 |
 | 数据库规范 | `.claude/agentpm-knowledge/phase3-development/database.md` | 数据库设计规范 |
 | 后端规范 | `.claude/agentpm-knowledge/phase3-development/backend.md` | 后端开发规范 |

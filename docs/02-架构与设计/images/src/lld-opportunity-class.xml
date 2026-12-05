@@ -32,7 +32,7 @@
         <mxCell id="svc_crawler" value="&lt;b&gt;OpportunityCrawlerService&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ markValid()&lt;br&gt;+ markInvalid()&lt;br&gt;+ batchAudit()&lt;br&gt;+ remarkValid()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="510" y="390" width="260" height="150" as="geometry"/>
         </mxCell>
-        <mxCell id="svc_assign" value="&lt;b&gt;OpportunityAssignService&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ autoAssign()&lt;br&gt;+ manualAssign()&lt;br&gt;+ resolveConflict()&lt;br&gt;+ roundRobinAssign()&lt;br&gt;+ regionBasedAssign()&lt;br&gt;+ loadBalanceAssign()&lt;br&gt;+ customerAffinityAssign()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="svc_assign" value="&lt;b&gt;OpportunityAssignService&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;+ autoAssign()&lt;br&gt;+ manualAssign()&lt;br&gt;+ roundRobinAssign()&lt;br&gt;+ regionBasedAssign()&lt;br&gt;+ loadBalanceAssign()&lt;br&gt;+ customerAffinityAssign()" style="text;strokeColor=#82b366;fillColor=#d5e8d4;align=left;verticalAlign=top;spacingLeft=6;overflow=hidden;rotatable=0;fontFamily=Courier New;fontSize=11;html=1;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="1000" y="390" width="260" height="210" as="geometry"/>
         </mxCell>
         <mxCell id="layer_repo" value="Repository 层" style="text;html=1;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontColor=#616161;" vertex="1" parent="1">
