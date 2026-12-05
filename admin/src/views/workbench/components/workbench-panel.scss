@@ -1,0 +1,85 @@
+// 工作台审批/待办页签共用骨架：左类型导航 + 右主区
+// 卡片外观由工作台外壳 .wb-shell 提供，这里只管内部分栏
+.wb-panel {
+  display: grid;
+  // minmax(0, 1fr)：不加 0 下限时表格最小宽度会撑开 1fr 列，导致整页横向溢出
+  grid-template-columns: 216px minmax(0, 1fr);
+  // 撑满首屏：减去顶部标签栏、页面内边距与页签头的高度，避免内容少时下方大片空白
+  min-height: calc(100vh - 220px);
+}
+
+// 导航区浅底，与白色主区分出层次
+.wb-panel__nav {
+  padding: 16px 10px;
+  background: var(--el-fill-color-lighter);
+  border-right: 1px solid var(--el-border-color-lighter);
+}
+
+.wb-panel__main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 24px;
+}
+
+.wb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+
+  &__right {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+}
+
+// 计数紧跟选项文字，弱化显示
+.wb-count {
+  margin-left: 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.wb-relation {
+  width: 120px;
+}
+
+.wb-search {
+  width: 220px;
+}
+
+.wb-batch {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  background: var(--el-color-primary-light-9);
+  border-radius: 6px;
+
+  .el-button {
+    margin: 0;
+  }
+}
+
+.wb-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+// 窄屏：导航收窄
+@media (width <= 1200px) {
+  .wb-panel {
+    grid-template-columns: 168px minmax(0, 1fr);
+  }
+
+  .wb-search {
+    width: 160px;
+  }
+}

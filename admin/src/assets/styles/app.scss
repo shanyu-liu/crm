@@ -1,0 +1,427 @@
+@use './detail-surface';
+
+// 全局样式
+// 顶部进度条颜色
+#nprogress .bar {
+  z-index: 2400;
+  background-color: color-mix(in srgb, var(--main-color) 65%, white);
+}
+
+#nprogress .peg {
+  box-shadow:
+    0 0 10px var(--main-color),
+    0 0 5px var(--main-color) !important;
+}
+
+#nprogress .spinner-icon {
+  border-top-color: var(--main-color) !important;
+  border-left-color: var(--main-color) !important;
+}
+
+// 处理移动端组件兼容性
+@media screen and (max-width: $device-phone) {
+  * {
+    cursor: default !important;
+  }
+}
+
+// 背景滤镜
+*,
+::before,
+::after {
+  --tw-backdrop-blur: ;
+  --tw-backdrop-brightness: ;
+  --tw-backdrop-contrast: ;
+  --tw-backdrop-grayscale: ;
+  --tw-backdrop-hue-rotate: ;
+  --tw-backdrop-invert: ;
+  --tw-backdrop-opacity: ;
+  --tw-backdrop-saturate: ;
+  --tw-backdrop-sepia: ;
+}
+
+// 色弱模式
+.color-weak {
+  filter: invert(80%);
+  -webkit-filter: invert(80%);
+}
+
+#noop {
+  display: none;
+}
+
+// 语言切换选中样式
+.langDropDownStyle {
+  // 选中项背景颜色
+  .is-selected {
+    background-color: rgba(var(--art-gray-200-rgb), 0.8) !important;
+  }
+
+  // 语言切换按钮菜单样式优化
+  .lang-btn-item {
+    .el-dropdown-menu__item {
+      padding-left: 13px !important;
+      padding-right: 6px !important;
+      margin-bottom: 3px !important;
+    }
+
+    &:last-child {
+      .el-dropdown-menu__item {
+        margin-bottom: 0 !important;
+      }
+    }
+
+    .menu-txt {
+      min-width: 60px;
+      display: block;
+    }
+
+    i {
+      font-size: 10px;
+      margin-left: 10px;
+    }
+  }
+}
+
+// 盒子默认边框
+.page-content,
+.art-custom-card {
+  border: 1px solid var(--art-card-border) !important;
+}
+
+// 盒子边框
+[data-box-mode='border-mode'] {
+  .page-content,
+  .art-custom-card,
+  .art-table-card {
+    border: 1px solid var(--art-card-border) !important;
+  }
+}
+
+// 盒子阴影
+[data-box-mode='shadow-mode'] {
+  .page-content,
+  .art-custom-card,
+  .art-table-card {
+    box-shadow: 0px 0px 4px 0px rgba(0, 0, 0, 0.04) !important;
+    border: 1px solid rgba(var(--art-gray-300-rgb), 0.3) !important;
+  }
+
+  .layout-sidebar {
+    border-right: 1px solid rgba(var(--art-gray-300-rgb), 0.4) !important;
+  }
+}
+
+// 元素全屏
+.el-full-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100vw !important;
+  height: 100% !important;
+  z-index: 2300;
+  margin-top: 0;
+  padding: 15px;
+  box-sizing: border-box;
+  background-color: var(--art-main-bg-color);
+  display: flex;
+  flex-direction: column;
+}
+
+// 表格卡片
+.art-table-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
+
+  .el-card__body {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+// 容器全高
+.art-full-height {
+  height: var(--art-full-height);
+  display: flex;
+  flex-direction: column;
+
+  @media (max-width: $device-phone) {
+    height: auto;
+  }
+}
+
+// 徽章样式
+.art-badge {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  bottom: 0;
+  width: 6px;
+  height: 6px;
+  margin: auto;
+  background: #ff3860;
+  border-radius: 50%;
+  animation: breathe 1.5s ease-in-out infinite;
+
+  &.art-badge-horizontal {
+    right: 0;
+  }
+
+  &.art-badge-mixed {
+    right: 0;
+  }
+
+  &.art-badge-dual {
+    right: 5px;
+    top: 5px;
+    bottom: auto;
+  }
+}
+
+// 文字徽章样式
+.art-text-badge {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  bottom: 0;
+  min-width: 20px;
+  height: 18px;
+  line-height: 17px;
+  padding: 0 5px;
+  margin: auto;
+  font-size: 10px;
+  color: #fff;
+  text-align: center;
+  background: #fd4e4e;
+  border-radius: 4px;
+}
+
+@keyframes breathe {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+
+  100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+}
+
+// 修复老机型 loading 定位问题
+.art-loading-fix {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.art-loading-fix .el-loading-spinner {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+}
+
+// 原生表格操作列按钮容器：流式左对齐 + 固定间距，条件按钮缺失时后续按钮向前补位、每行统一左起点
+// （DynamicTable 页面用组件内建 .dt-actions，此类供未走 DynamicTable 的原生 ElTable 复用）
+// 表单标签后附释义问号：标签文字 + 悬浮提示图标
+.form-tip-label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+
+  &__icon {
+    color: var(--el-text-color-secondary);
+    cursor: help;
+  }
+}
+
+.op-actions {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+
+  // 按钮去掉默认左边距，改由 gap 统一控制间距
+  .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+// 全站表单分区标题：取代 ElDivider content-position="left"——
+// 发丝线上浮一行同字号文字读不出层级，分区标题与字段标签一样重。
+// 基线与详情抽屉的 DetailSection 标题一致（15px / 600 / 主文本色），
+// 于是同一抽屉的编辑态与只读态分区标题长得一样。
+// 放全局而非各页 scoped：scoped 样式无法跨组件共用，六处分区标题抄六份必然漂移。
+.form-section-title {
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--el-text-color-primary);
+
+  // 非首个分区与上一区块之间留出呼吸感
+  &:not(:first-child) {
+    margin-top: 12px;
+  }
+
+  // 嵌套在已有分区标题之下的子级标题（如合同详情「基本信息」内的「交付信息」）：
+  // 用同字号会与父标题一样重，压平层级，故降一档字号、保持字重
+  &.is-sub {
+    font-size: 14px;
+  }
+}
+
+// 全站表格表头文字强制单行不换行：ElTable 表头 .cell 默认 white-space:normal，
+// 列宽不足时表头会折成两行（如「客户等级」被拆行）。此处统一覆盖为 nowrap，
+// 表头始终单行；宽度不够时由列自身的 show-overflow-tooltip / 省略号收敛，而非折行。
+.el-table th.el-table__cell > .cell {
+  white-space: nowrap;
+}
+
+// 「信息区 + 关联业务 Tab」型详情抽屉的分区滚动基线：
+// 信息区字段多时（如客户详情 20+ 字段跨三个信息块）会把下方 Tab 整体顶出可视区，
+// 用户得先滚过整屏字段才能点到 Tab。此处把抽屉内容切成两段——
+// 信息区限高内部滚动、Tab 区占据剩余高度且 Tab 栏常驻可见。
+// 放全局而非各页 scoped：scoped 无法跨组件共用，三个抽屉抄三份必然漂移出三套高度。
+.detail-split {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  // 依赖 .el-drawer__body 的 flex:1 提供确定高度，height:100% 才有参照
+  height: 100%;
+
+  // 信息区：最大 42% 高度 + 内部滚动，信息再长也不挤占 Tab 区
+  &__info {
+    flex-shrink: 0;
+    max-height: 42%;
+    overflow-y: auto;
+    padding-right: 4px; // 预留滚动条空间，避免内容被遮挡
+  }
+
+  // Tab 区：吃掉剩余高度，面板内容超出时在面板内滚动，Tab 栏本身不随之滚走
+  &__tabs {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    .el-tabs__content {
+      flex: 1;
+      overflow-y: auto;
+    }
+  }
+}
+
+// 详情描述表列宽统一：ElDescriptions 是原生 table 自动布局，列宽随内容分配——
+// 含长文本字段的表（如线索详情）会把该列撑宽、挤扁另一列，导致各详情抽屉表格列宽不一致。
+// 此类给标签列与内容格（含跨列格）全部显式定宽，各列宽度之和恰为表格宽度，
+// auto 布局便无余量可再分配，全站详情表列宽一致。
+// 变量可由宿主用内联 style 覆盖（DynamicDetail 按 column prop 传入实际列数）。
+.detail-desc-uniform {
+  --dd-label-w: 150px;
+  --dd-cols: 2;
+
+  // 单个内容列宽 = 总宽扣掉 N 个标签列后均分
+  --dd-content-w: calc((100% - var(--dd-label-w) * var(--dd-cols)) / var(--dd-cols));
+
+  // 单列布局详情表（column=1）用此修饰类，内容格独占标签列之外的全部宽度
+  &.is-single-col {
+    --dd-cols: 1;
+  }
+
+  // 锁死列宽：auto 布局下 width 只是偏好值，某格 max-content 更大时仍会顶开
+  // （实测商机名称 24 字把内容列撑到 425px，另一列被压到 194px），必须靠 fixed 才生效。
+  // fixed 只按首行定列宽，故仅在首行是完整「标签+内容」×column 时挂此类（由宿主判定）。
+  &.is-fixed-layout .el-descriptions__table {
+    table-layout: fixed;
+  }
+
+  // 标签列：定宽 + 超长折行。
+  // 不能用 nowrap：标签字数由字段编排配置决定、无上限（如 12 字「合同内容技术标准服务要求」），
+  // 而 fixed 布局下列宽锁死，nowrap 的文字会溢出单元格压到右侧内容格上。
+  .el-descriptions__label.is-bordered-label {
+    width: var(--dd-label-w);
+    word-break: break-word;
+
+    // 同行内容多行时标签上下居中，与内容格（默认 middle）对齐方式一致
+    vertical-align: middle;
+  }
+
+  .el-descriptions__content.is-bordered-content {
+    // 长内容（超长 URL、无空格文本）可折行，否则其最小内容宽度会顶开下面的定宽
+    word-break: break-word;
+
+    // 内容格里的链接按钮（如「关联商机」「关联合同」跳转）解掉 .el-button 基类的
+    // white-space:nowrap：nowrap 会压制上面的 word-break，使按钮整串不可断行，定宽格
+    // 装不下就压出边框（实测 588px 的商机名称按钮横向溢出）。
+    // 只收窄到 .is-link：Element 已给 is-link 设 height:auto，无需再动高度；
+    // 若放开到全部 .el-button 并加 height:auto，会把普通描边按钮从 32px 顶到 38px。
+    // ElLink 无 nowrap，word-break 可继承生效，无需处理。
+    .el-button.is-link {
+      text-align: left;
+      white-space: normal;
+    }
+
+    // 半宽字段：占 1 个内容列
+    &[colspan='1'] {
+      width: var(--dd-content-w);
+    }
+
+    // 整行字段（colSpan=24，如线索详情/合同标的）：Element 渲成 colspan=3，
+    // 横跨「内容列 + 标签列 + 内容列」。必须显式定宽，否则 auto 布局会把它的
+    // max-content 摊到这 3 列上，顶超容器宽度后各列被按比例压缩——半宽字段那列
+    // 就被挤窄（标签逐字折行），长文本那列独大，即各详情表列宽不一的直接原因。
+    &[colspan='3'] {
+      width: calc(var(--dd-content-w) * 2 + var(--dd-label-w));
+    }
+  }
+}
+
+// 列表页顶部工具栏容器全局兜底：导出/字段配置/新增等按钮间统一 12px 间距。
+// 各页 .table-header / .table-toolbar 多为 flex 布局，若漏写 gap 按钮会贴在一起。
+// gap 仅对 flex/grid 生效，非 flex 容器为空操作；scoped 样式若显式声明 gap 优先级更高会覆盖此兜底。
+.table-header,
+.table-toolbar {
+  gap: 12px;
+}
+
+// 全站数字输入框（ElInputNumber）去掉上下步进箭头：产品要求所有页面数字框
+// 表现得像普通文本框，直接输入即可，不显示步进按钮。隐藏增减按钮后回收其占位内边距，
+// 并将文字恢复为左对齐（Element 默认 controls 在两侧时文字居中，去掉后左对齐更贴近文本框）。
+.el-input-number {
+  .el-input-number__decrease,
+  .el-input-number__increase {
+    display: none;
+  }
+
+  .el-input__wrapper {
+    // 去掉为步进按钮预留的左右内边距，与普通 ElInput 对齐
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  // 多加一层 .el-input__wrapper 提升特异度（0,3,0），压过 Element 自带的
+  // `.el-input-number .el-input__inner{text-align:center}`（0,2,0）。
+  // Element 组件样式按需注入、晚于本全局样式加载，同特异度下会覆盖我们，故靠特异度取胜。
+  .el-input__wrapper .el-input__inner {
+    text-align: left;
+  }
+}

@@ -1,6 +1,6 @@
 {
     "i18n-ally.localesPaths": [
-        "src/locales",
-        "src/locales/langs"
+        "admin/src/locales",
+        "admin/src/locales/langs"
     ]
 }

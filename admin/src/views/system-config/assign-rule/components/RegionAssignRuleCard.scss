@@ -1,0 +1,108 @@
+// 卡片占满页签内容区，地域组表格再占满卡片剩余高度，页面本身不出现滚动条
+.rule-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--el-bg-color);
+  border-radius: 12px;
+}
+
+// 视口过矮时由卡片内容区兜底滚动，避免表格区被压到不可用
+.rule-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  overflow: auto;
+}
+
+.rule-form {
+  flex: 1;
+  min-height: 0;
+}
+
+// 定高链穿过动态表单：运行时根节点 → ElForm → 栅格，栅格改为纵向排列
+.rule-form :deep(.dynamic-form) {
+  height: 100%;
+}
+
+.rule-form :deep(.dynamic-grid) {
+  flex-flow: column nowrap;
+  height: 100%;
+}
+
+// 区块内已经显示字段标题，隐藏默认表单标签。
+:deep(.el-form-item__label:has(.slot-label)) {
+  display: none;
+}
+
+// 字段编排顺序为 开关 → 说明 → 地域组，地域组占满剩余高度
+:deep(.dynamic-node:has(.assignment-table)) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:deep(.dynamic-node:has(.assignment-table) .el-form-item) {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+:deep(.dynamic-node:has(.assignment-table) .el-form-item__content) {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  min-height: 0;
+}
+
+// 概览区：开关行与规则说明行紧挨，说明行下方用分隔线与表格区隔开
+:deep(.dynamic-node:has(.rule-overview) .el-form-item) {
+  margin-bottom: 4px;
+}
+
+:deep(.dynamic-node:has(.rule-remark)) {
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.rule-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.rule-switch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+
+.rule-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+// 适用范围说明的提示入口，键盘可聚焦
+.rule-tip {
+  color: var(--el-text-color-secondary);
+  cursor: help;
+}
+
+.rule-actions {
+  flex-wrap: wrap;
+}
+
+.fallback-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}

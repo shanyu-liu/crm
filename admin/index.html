@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+  <head>
+    <title>CRM客户关系管理系统</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="CRM客户关系管理系统" />
+    <link rel="shortcut icon" type="image/x-icon" href="src/assets/img/favicon.ico" />
+
+    <style>
+      /* 防止页面刷新时白屏的初始样式 */
+      html {
+        background-color: #fafbfc;
+      }
+
+      html.dark {
+        background-color: #070707;
+      }
+    </style>
+
+    <script>
+      // 初始化 html class 主题属性
+      ;(function () {
+        try {
+          if (typeof Storage === 'undefined' || !window.localStorage) {
+            return
+          }
+
+          const themeType = localStorage.getItem('sys-theme')
+          if (themeType === 'dark') {
+            document.documentElement.classList.add('dark')
+          }
+        } catch (e) {
+          console.warn('Failed to apply initial theme:', e)
+        }
+      })()
+    </script>
+  </head>
+
+  <body>
+    <div id="app"></div>
+
+    <script>
+      // 启动兜底：应用在超时窗口内仍未挂载（如依赖缓存损坏导致 chunk 加载失败，
+      // main.ts 后续代码不会执行），或挂载阶段同步抛错时，渲染可操作的错误提示，
+      // 避免纯白屏无从下手。此脚本内联、不走模块系统，依赖加载失败时仍可运行。
+      ;(function () {
+        // Mock 模式需要先加载完整业务数据模块，冷启动可能超过普通页面的等待时间。
+        var BOOT_TIMEOUT = 90000
+        var RETRY_KEY = '__boot_auto_retry__'
+        var shown = false
+
+        function appIsEmpty() {
+          var app = document.getElementById('app')
+          return !!app && app.childElementCount === 0
+        }
+
+        /** 渲染兜底屏。hintLines / detail 均用 textContent 承载，避免 HTML 注入 */
+        function render(hintLines, detail) {
+          var app = document.getElementById('app')
+          if (!app) return
+          app.innerHTML =
+            '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,\'Microsoft YaHei\',sans-serif;">' +
+            '<div style="max-width:460px;padding:32px 36px;text-align:center;">' +
+            '<div style="font-size:44px;line-height:1;margin-bottom:16px;">😵</div>' +
+            '<div style="font-size:18px;font-weight:600;color:#1f2329;margin-bottom:10px;">页面加载失败</div>' +
+            '<div id="__boot_hint__" style="font-size:13px;color:#8a9099;line-height:1.8;margin-bottom:22px;"></div>' +
+            '<button id="__boot_reload__" style="cursor:pointer;border:none;border-radius:8px;padding:9px 22px;font-size:14px;color:#fff;background:#4f7cff;">重新加载</button>' +
+            '<div id="__boot_detail__" style="margin-top:18px;font-size:11px;color:#c0c4cc;word-break:break-all;"></div>' +
+            '</div></div>'
+          var hintEl = document.getElementById('__boot_hint__')
+          if (hintEl) {
+            for (var i = 0; i < hintLines.length; i++) {
+              var line = document.createElement('div')
+              line.textContent = hintLines[i]
+              hintEl.appendChild(line)
+            }
+          }
+          if (detail) {
+            var detailEl = document.getElementById('__boot_detail__')
+            if (detailEl) detailEl.textContent = detail
+          }
+          var btn = document.getElementById('__boot_reload__')
+          if (btn) btn.onclick = function () { location.reload() }
+        }
+        function retried() {
+          try { return !!sessionStorage.getItem(RETRY_KEY) } catch (e) { return true }
+        }
+        function markRetried() {
+          try { sessionStorage.setItem(RETRY_KEY, '1') } catch (e) {}
+        }
+
+        /**
+         * 先判定归因再渲染：dev server 已退出与本地缓存损坏的自救方式完全不同，
+         * 用一次 no-store 探测当前地址区分——请求被拒 = 服务不在，能响应 = 资源/缓存问题。
+         */
+        function showBootError(detail) {
+          if (window.__APP_MOUNTED__ || shown || !appIsEmpty()) return
+          shown = true
+
+          var settled = false
+          function settle(serverAlive) {
+            if (settled) return
+            settled = true
+            if (!serverAlive) {
+              render([
+                '无法连接开发服务器，进程可能已退出或端口被占用。',
+                '请在项目目录重新执行 npm run dev，启动完成后点击下方按钮。'
+              ], detail)
+              return
+            }
+            // 服务在线却拿不到模块，多为依赖预构建缓存过期；自动硬刷一次，每会话仅一次
+            if (detail && !retried()) {
+              markRetried()
+              location.reload()
+              return
+            }
+            render([
+              '开发服务器在线，但应用启动未完成。',
+              '请查看浏览器控制台和开发服务器终端，确认具体失败的模块。'
+            ], detail)
+          }
+
+          try {
+            fetch(location.href, { method: 'HEAD', cache: 'no-store' })
+              .then(function () { settle(true) })
+              .catch(function () { settle(false) })
+            // 探测自身卡住时按最坏情况处理
+            setTimeout(function () { settle(false) }, 3000)
+          } catch (e) {
+            settle(false)
+          }
+        }
+
+        // 超时哨兵
+        window.__bootTimer__ = setTimeout(function () { showBootError('') }, BOOT_TIMEOUT)
+        // 捕获模块脚本加载失败。注意：依赖图中任意模块失败，error 都报在入口 script 上，
+        // 故 t.src 只代表入口地址，真正断掉的模块要看控制台网络面板或服务端日志。
+        window.addEventListener('error', function (e) {
+          var t = e && e.target
+          if (t && t.tagName === 'SCRIPT') {
+            showBootError('入口脚本或其依赖加载失败: ' + (t.src || ''))
+          }
+        }, true)
+        // 暴露给 main.ts
+        window.__showBootError__ = showBootError
+        window.__markAppMounted__ = function () {
+          window.__APP_MOUNTED__ = true
+          if (window.__bootTimer__) { clearTimeout(window.__bootTimer__); window.__bootTimer__ = null }
+          // 挂载成功即解锁自动重试，本会话内后续再失败仍可自动补救一次
+          try { sessionStorage.removeItem(RETRY_KEY) } catch (e) {}
+        }
+      })()
+    </script>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

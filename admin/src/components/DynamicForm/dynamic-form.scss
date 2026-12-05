@@ -1,0 +1,88 @@
+// 动态表单渲染器样式：栅格容器 + 节点（字段列/分组分节），design 态叠加悬浮操作层
+.dynamic-form {
+  width: 100%;
+
+  // 栅格容器：负边距抵消列内边距实现列间距（对齐 ElRow gutter）
+  .dynamic-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-height: 80px;
+  }
+
+  // 节点：承载 ElFormItem 或分节标题
+  .dynamic-node {
+    position: relative;
+    box-sizing: border-box;
+
+    // design 态节点可点选，hover 显现操作层
+    .drag-handle,
+    .remove-icon {
+      position: absolute;
+      top: 4px;
+      z-index: 2;
+      color: var(--el-text-color-secondary);
+      background-color: var(--el-fill-color-blank);
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.2s, color 0.2s;
+    }
+
+    .drag-handle {
+      left: 8px;
+      cursor: grab;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+
+    .remove-icon {
+      right: 8px;
+
+      &:hover {
+        color: var(--el-color-danger);
+      }
+    }
+
+    .disabled-tag {
+      margin-left: 8px;
+    }
+
+    // 容器节点的分节标题与上一行字段之间留出间距：标题样式走全局
+    // .form-section-title，但它的上间距靠 :not(:first-child) 生效，而这里每个节点
+    // 各有一层 wrapper——runtime 态标题是 wrapper 的首个子元素、拿不到那条规则；
+    // design 态前面还有拖拽手柄与移除图标，反而会拿到 12px。两态都压到 4px 统一。
+    &--group > .form-section-title {
+      margin-top: 4px;
+    }
+
+  }
+
+  // design 态：节点可点选、hover 高亮、显现操作层、选中描边
+  &--design {
+    .dynamic-node {
+      cursor: pointer;
+      border-radius: 6px;
+      transition: background-color 0.2s;
+
+      &:hover {
+        background-color: var(--el-fill-color-light);
+
+        .drag-handle,
+        .remove-icon {
+          opacity: 1;
+        }
+      }
+
+      &--active {
+        background-color: var(--el-color-primary-light-9);
+        box-shadow: inset 0 0 0 1px var(--el-color-primary-light-5);
+      }
+
+      &--disabled {
+        opacity: 0.6;
+      }
+    }
+  }
+}

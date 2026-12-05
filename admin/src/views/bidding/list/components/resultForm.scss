@@ -1,0 +1,99 @@
+:global(.bidding-result-drawer .el-drawer__body) {
+  background: var(--el-fill-color-light);
+}
+
+:global(.bidding-result-drawer .el-drawer__footer) {
+  padding: 16px 24px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.result-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+
+  :deep(.el-form-item__label) {
+    height: auto;
+    margin-bottom: 8px;
+    line-height: 20px;
+    color: var(--el-text-color-regular);
+  }
+
+  :deep(.el-form-item__content) {
+    min-width: 0;
+  }
+
+  :deep(.el-input-number .el-input__inner) {
+    text-align: left;
+  }
+
+  :deep(.el-textarea__inner) {
+    padding: 10px 12px 24px;
+    line-height: 1.6;
+  }
+}
+
+.result-section {
+  padding: 20px 20px 0;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+
+  :deep(.section-heading) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: baseline;
+    margin-bottom: 20px;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 22px;
+      color: var(--el-text-color-primary);
+    }
+
+    span {
+      font-size: 12px;
+      line-height: 20px;
+      color: var(--el-text-color-secondary);
+    }
+  }
+}
+
+.result-footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+
+  &__hint {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+
+    span {
+      color: var(--el-color-danger);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 12px;
+
+    .el-button + .el-button {
+      margin-left: 0;
+    }
+  }
+}
+
+@media (width <= 767px) {
+  .result-section {
+    padding: 16px 12px 0;
+  }
+}

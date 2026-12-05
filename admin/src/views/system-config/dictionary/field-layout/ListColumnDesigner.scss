@@ -1,0 +1,80 @@
+// 列表列编排器样式：从 ListColumnDesigner.vue 抽离，遵循单文件 ≤500 行硬性规则
+.list-column-designer {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cols-panel {
+  @include designer-panel;
+
+  flex: 1;
+
+  .panel-head {
+    @include designer-panel-head;
+  }
+
+  .preview-wrap {
+    padding: 16px 16px 0;
+
+    :deep(.el-table .cell) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .col-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    overflow-y: auto;
+  }
+
+  // 单列行：拖拽手柄 + 名称 + 格式标签 + 显隐开关 + 删除
+  .col-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    transition: border-color 0.2s;
+
+    &:hover {
+      border-color: var(--el-color-primary);
+    }
+
+    &.is-active {
+      background-color: var(--el-color-primary-light-9);
+      border-color: var(--el-color-primary);
+    }
+
+    // 隐藏列：弱化展示
+    &.is-hidden {
+      opacity: 0.5;
+    }
+
+    .col-drag {
+      color: var(--el-text-color-secondary);
+      cursor: grab;
+    }
+
+    .col-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .col-del {
+      color: var(--el-color-danger);
+      cursor: pointer;
+    }
+  }
+}

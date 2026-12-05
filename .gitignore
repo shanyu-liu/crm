@@ -45,9 +45,16 @@ review_*.diff
 # 工具运行时目录
 .workbuddy
 .claude/agent-memory
+.claude/agentpm-tmp
 
 # 本地部署脚本（含明文凭据，严禁入库）
 protomart-deploy.cjs
 
 # 流水线生成产物
 output/
+
+# 探针打包产物与临时文件（每次运行重新生成）
+admin/probe/dc-out/
+admin/probe/dist/
+admin/probe/dist-*/
+admin/probe/.tmp-*

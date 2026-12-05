@@ -1,0 +1,263 @@
+// 仅详情容器接入，避免影响列表和新增、编辑表单。
+@mixin detail-card {
+  padding: 24px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-extra-light);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.el-drawer.crm-detail-drawer,
+.el-dialog.crm-detail-dialog {
+  --detail-section-gap: 16px;
+  --detail-heading-size: 16px;
+  --detail-heading-weight: 600;
+  --detail-heading-spacing: 24px;
+  --detail-heading-gap: 12px;
+
+  .el-drawer__body,
+  .el-dialog__body {
+    background: var(--el-fill-color-light);
+  }
+
+  .el-drawer__header,
+  .el-dialog__header {
+    background: var(--el-bg-color);
+  }
+
+  .el-drawer__footer,
+  .el-dialog__footer {
+    padding: 16px 24px;
+    background: var(--el-bg-color);
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  .detail-section,
+  .detail-table-block,
+  .attachment-block,
+  .detail-dialog-card,
+  .ad-head,
+  .ad-section,
+  .detail-split__info > .form-section {
+    @include detail-card;
+
+    margin-bottom: var(--detail-section-gap);
+  }
+
+  .detail-section > .section-head,
+  .detail-table-head,
+  .attachment-head {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .section-head > .section-title,
+  .detail-table-title,
+  .attachment-title,
+  .ad-section > h3,
+  .detail-split__info > .form-section > .section-title {
+    margin-top: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+    color: var(--el-text-color-primary);
+  }
+
+  .ad-section > h3,
+  .detail-split__info > .form-section > .section-title {
+    margin-bottom: 24px;
+  }
+
+  .detail-split {
+    gap: var(--detail-section-gap);
+  }
+
+  .detail-split__info {
+    min-width: 0;
+    padding-right: 4px;
+  }
+
+  .unit-detail,
+  .detail-wrap:not(.detail-split),
+  .receipt-detail__info,
+  .claim-detail__info {
+    gap: var(--detail-section-gap);
+
+    > .detail-section {
+      margin-bottom: 0;
+    }
+  }
+
+  .receipt-overview,
+  .claim-overview {
+    @include detail-card;
+  }
+
+  .receipt-overview__head,
+  .claim-overview__head {
+    flex-wrap: wrap;
+  }
+
+  .detail-split__info > :last-child {
+    margin-bottom: 0;
+  }
+
+  // 线索详情的信息卡自身也是滚动区，保留卡片内边距。
+  .detail-section.detail-split__info {
+    padding: 24px;
+    margin-bottom: 0;
+  }
+
+  .detail-split__tabs {
+    @include detail-card;
+
+    overflow: hidden;
+
+    > .el-tabs__header {
+      flex-shrink: 0;
+      margin-bottom: 20px;
+    }
+
+    > .el-tabs__content {
+      min-width: 0;
+    }
+  }
+
+  .ad-body {
+    gap: var(--detail-section-gap);
+  }
+
+  .approval-detail-tabs > .el-tabs__header {
+    @include detail-card;
+
+    padding: 4px 24px 0;
+    margin-bottom: var(--detail-section-gap);
+  }
+
+  .ad-body > .ad-section:last-child {
+    margin-bottom: 0;
+  }
+
+  .ad-section .form-section {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .reimburse-apply-view,
+  .transfer-apply-view {
+    .el-form-item {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      margin-bottom: 24px;
+    }
+
+    .el-form-item__label {
+      justify-content: flex-start;
+      width: auto !important;
+      height: auto;
+      padding: 0;
+      margin-bottom: 8px;
+      line-height: 20px;
+      color: var(--el-text-color-secondary);
+    }
+
+    .el-form-item__content {
+      min-width: 0;
+      margin-left: 0 !important;
+      line-height: 24px;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .review-item,
+  .doc-item,
+  .result-item {
+    padding: 20px;
+    margin-bottom: 16px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+  }
+
+  .history-wrap {
+    @include detail-card;
+  }
+
+  .attachment-item {
+    padding: 16px;
+    background: var(--el-fill-color-lighter);
+    border: 1px dashed var(--el-border-color);
+    border-radius: 8px;
+  }
+}
+
+.crm-detail-dialog {
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+
+  .el-dialog__body {
+    padding: 20px !important;
+  }
+}
+
+.crm-detail-page {
+  padding: 20px;
+  background: var(--el-fill-color-light);
+
+  .el-card {
+    border: 1px solid var(--el-border-color-extra-light);
+    border-radius: 10px;
+    box-shadow: none;
+  }
+
+  .el-card__header,
+  .el-card__body {
+    padding: 24px;
+  }
+}
+
+@media (width <= 768px) {
+  .el-drawer.crm-detail-drawer,
+  .el-dialog.crm-detail-dialog {
+    .detail-section,
+    .detail-table-block,
+    .attachment-block,
+    .detail-dialog-card,
+    .ad-head,
+    .ad-section,
+    .detail-split__tabs,
+    .detail-split__info > .form-section,
+    .detail-section.detail-split__info,
+    .history-wrap {
+      padding: 16px;
+    }
+
+    .detail-split__info {
+      max-height: 55%;
+    }
+
+    .receipt-overview__stats,
+    .claim-overview__stats,
+    .snapshot-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .reimburse-apply-view .el-col-8,
+    .transfer-apply-view .el-col-8 {
+      flex-basis: 100%;
+      max-width: 100%;
+    }
+  }
+
+  .crm-detail-page {
+    padding: 12px;
+
+    .el-card__header,
+    .el-card__body {
+      padding: 16px;
+    }
+  }
+}

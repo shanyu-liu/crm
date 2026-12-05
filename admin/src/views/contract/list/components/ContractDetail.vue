@@ -1,0 +1,326 @@
+<!-- 合同详情抽屉：基本信息 + 续签顺延 + 审批流程（分标签页展示） -->
+<template>
+  <ElDrawer class="crm-detail-drawer" v-model="visible" title="合同详情" size="1600px">
+    <div
+      v-loading="loading"
+      class="detail-wrap detail-split"
+      :class="{ 'detail-split--expanded': basicInfoExpanded || editMode }"
+    >
+      <!-- 信息区：限高内部滚动，避免把底部 Tab 顶下去导致难以操作（基线见 app.scss 的 .detail-split） -->
+      <div class="detail-split__info">
+        <!-- 基本信息：顶部独立信息块 -->
+        <DetailSection title="基本信息">
+          <template #tag>
+            <ElTag
+              v-if="detail && !editMode"
+              :type="statusTagMap[detail.status]"
+              :style="{ color: statusColorMap[detail.status], borderColor: `color-mix(in srgb, ${statusColorMap[detail.status]} 28%, white)`, backgroundColor: `color-mix(in srgb, ${statusColorMap[detail.status]} 10%, white)` }"
+              size="small"
+              disable-transitions
+              >{{ detail.status }}</ElTag
+            >
+            <ElTag
+              v-if="detail?.pendingAction && !editMode"
+              type="warning"
+              size="small"
+              effect="plain"
+              disable-transitions
+              >{{ detail.pendingAction }}</ElTag
+            >
+          </template>
+          <!-- 只读态显示编辑/操作日志（日志入口统一排在最后），编辑态显示保存/取消 -->
+          <template #actions>
+            <ElButton v-if="!editMode" link type="primary" @click="basicInfoExpanded = !basicInfoExpanded">
+              {{ basicInfoExpanded ? '收起' : '展开' }}
+            </ElButton>
+            <template v-if="!editMode">
+              <!-- 未提交/已驳回直接改；已生效改走变更审批；审批在途与失效终态不可改 -->
+              <ElButton
+                v-if="editKind && !props.workbenchReadonly"
+                link
+                type="primary"
+                @click="editMode = true"
+                >编辑</ElButton
+              >
+              <AuditLogButton entity-type="contract" :entity-id="props.contractId" />
+            </template>
+            <template v-else>
+              <ElButton link @click="editMode = false">取消</ElButton>
+              <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave">{{
+                editKind === 'change' ? '提交变更审批' : '保存'
+              }}</ElButton>
+            </template>
+          </template>
+          <!-- 提交审批入口：未提交、已驳回合同（只读态显示） -->
+          <ContractApprovalPanel
+            v-if="detail && !editMode && !props.workbenchReadonly"
+            :contract-id="detail.id"
+            :status="detail.status"
+            @changed="onApprovalChanged"
+          />
+          <!-- 编辑态：复用统一编辑表单 -->
+          <ContractInfoEdit
+            v-if="editMode"
+            ref="editRef"
+            :edit-data="detail"
+            :mode="editKind || 'direct'"
+            @success="handleBasicSaved"
+          />
+          <!-- 只读态：基本信息视图（配置驱动详情 + 系统字段 + 交付信息） -->
+          <ContractBasicView
+            v-else-if="detail"
+            :detail="detail"
+            bidding-clickable
+            @view-bidding="openBiddingDetail"
+          />
+        </DetailSection>
+      </div>
+
+      <!-- 关联业务选项卡：续签顺延 / 审批流程，固定常驻在信息区下方 -->
+      <!-- 编辑态表单很长，信息区需占满抽屉高度，故与「展开」一样隐藏 Tab 区 -->
+      <ElTabs v-if="!basicInfoExpanded && !editMode" v-model="activeTab" class="detail-split__tabs">
+        <!-- 续签/顺延：本合同的延期记录与发起入口 -->
+        <ElTabPane :label="`续签/顺延 (${renewals.length})`" name="renewal">
+          <div class="tab-header">
+            <ElButton v-if="canRenew && !props.workbenchReadonly" link type="primary" @click="renewVisible = true"
+              >发起续签</ElButton
+            >
+            <ElButton v-if="canExtend && !props.workbenchReadonly" link type="primary" @click="extendVisible = true"
+              >发起顺延</ElButton
+            >
+          </div>
+          <!-- 配置驱动：列由「合同详情/续签顺延列」编排；延期方式/状态条件色标签走插槽，续签名空值引擎'-' -->
+          <DynamicTable
+            menu="contract"
+            sub-page="contract_detail"
+            sub-module="renewal_column"
+            :data="renewals as unknown as Record<string, unknown>[]"
+            size="small"
+            :stripe="false"
+            empty-text="暂无续签/顺延记录"
+          >
+            <!-- 延期方式：续签 primary / 顺延 warning -->
+            <template #col:renewType="{ row }">
+              <ElTag
+                :type="row.renewType === '续签' ? 'primary' : 'warning'"
+                size="small"
+                disable-transitions
+              >
+                {{ row.renewType }}
+              </ElTag>
+            </template>
+            <!-- 状态：按 renewalStatusTag 映射色 -->
+            <template #col:status="{ row }">
+              <ElTag
+                :type="renewalStatusTag(row as unknown as RenewalRecord)"
+                size="small"
+                disable-transitions
+              >
+                {{ row.status }}
+              </ElTag>
+            </template>
+          </DynamicTable>
+        </ElTabPane>
+
+        <!-- 审批流程：独立展示本合同的审批流，为后续接入审批流系统预留 -->
+        <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <ApprovalFlow
+            ref="approvalFlowRef"
+            entity-type="contract"
+            :entity-id="detail?.id ?? null"
+            :hide-handle="props.workbenchReadonly"
+            @count-change="approvalCount = $event"
+            @handled="onApprovalChanged"
+          />
+        </ElTabPane>
+      </ElTabs>
+    </div>
+
+    <!-- 续签/顺延弹窗（预置当前合同信息） -->
+    <RenewDialog
+      v-if="detail && !props.workbenchReadonly"
+      v-model:open="renewVisible"
+      :source="detail"
+      @success="onRenewalSuccess"
+    />
+    <ExtendDialog
+      v-if="detail && !props.workbenchReadonly"
+      v-model:open="extendVisible"
+      :contract-id="detail.id"
+      :contract-code="detail.code"
+      :contract-name="detail.name"
+      @success="onRenewalSuccess"
+    />
+    <!-- 关联招投标项目详情：在当前合同详情上叠加打开，关闭后回到合同详情 -->
+    <BiddingDetail
+      v-model:open="biddingDetailVisible"
+      :bidding-id="biddingDetailId"
+      :workbench-readonly="props.workbenchReadonly"
+      @refresh="loadDetail"
+    />
+  </ElDrawer>
+</template>
+
+<script setup lang="ts">
+  import { computed, defineAsyncComponent, ref, watch } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import { getContractDetail, type Contract } from '@/api/contract'
+  import { getRenewalList, type RenewalRecord } from '@/api/contractFlow'
+  import { fetchAllPages } from '@/utils/http/pagination'
+  import RenewDialog from './RenewDialog.vue'
+  import ExtendDialog from './ExtendDialog.vue'
+  import ContractInfoEdit from './ContractInfoEdit.vue'
+  import { statusTagMap, statusColorMap } from '../constants'
+  import DetailSection from '@/components/business/DetailSection/index.vue'
+  import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
+  import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+
+  import ContractApprovalPanel from './ContractApprovalPanel.vue'
+  import ContractBasicView from './ContractBasicView.vue'
+  import { contractEditMode, EFFECTIVE_STATUSES, DEAD_STATUSES } from '@/config/contractRules'
+
+  // 招投标详情内部又引用了合同详情（中标合同），异步加载以断开循环导入
+  const BiddingDetail = defineAsyncComponent(
+    () => import('@/views/bidding/list/components/BiddingDetail.vue')
+  )
+
+  defineOptions({ name: 'ContractDetail' })
+
+  const props = withDefaults(
+    defineProps<{
+      open: boolean
+      contractId: number | null
+      initialTab?: string
+      workbenchReadonly?: boolean
+    }>(),
+    { initialTab: 'renewal' }
+  )
+  const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
+
+  const visible = ref(false)
+  const loading = ref(false)
+  const basicInfoExpanded = ref(false)
+  // 基本信息已抽为顶部独立块，Tab 池为续签/审批，默认选中第一项
+  const activeTab = ref('renewal')
+  const detail = ref<Contract | null>(null)
+  const editMode = ref(false)
+  const editRef = ref<InstanceType<typeof ContractInfoEdit>>()
+  // 编辑方式：direct 直接保存 / change 提交变更审批 / null 不可编辑（与 mock 服务端同一口径）
+  const editKind = computed(() => (detail.value ? contractEditMode(detail.value) : null))
+  const renewals = ref<RenewalRecord[]>([])
+  // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
+  const approvalCount = ref(0)
+  const approvalFlowRef = ref<InstanceType<typeof ApprovalFlow>>()
+
+  // 关联招投标项目详情（叠加抽屉）
+  const biddingDetailVisible = ref(false)
+  const biddingDetailId = ref<number | null>(null)
+  function openBiddingDetail(biddingId: number) {
+    biddingDetailId.value = biddingId
+    biddingDetailVisible.value = true
+  }
+
+  // 续签/顺延弹窗
+  const renewVisible = ref(false)
+  const extendVisible = ref(false)
+  // 发起入口与 mock 服务端同口径（assertCanRenewFromMock / assertCanExtendMock）
+  const isEffective = computed(
+    () => !!detail.value && EFFECTIVE_STATUSES.includes(detail.value.status || '')
+  )
+  // 续签：同一原合同同时只能有一份未失效（流程作废/合同作废/合同终止之外）的续签合同
+  const canRenew = computed(
+    () =>
+      isEffective.value &&
+      !renewals.value.some((r) => r.renewType === '续签' && !DEAD_STATUSES.includes(r.status))
+  )
+  // 顺延：生效合同的在途审批（作废/终止/变更/顺延）都挂 pendingAction，无标记即可发起，
+  // 审批结束后可再次顺延
+  const canExtend = computed(() => isEffective.value && !detail.value?.pendingAction)
+  /** 续签行状态取续签合同的合同状态（9 值），顺延行取审批结果（3 值） */
+  function renewalStatusTag(row: RenewalRecord) {
+    if (row.renewType === '续签') return statusTagMap[row.status] || 'info'
+    if (row.status === '审批通过') return 'success'
+    if (row.status === '已驳回') return 'danger'
+    return 'warning'
+  }
+  // 续签建档/顺延发起都会改合同（在审标记、审批单），连同详情、审批流一起重取
+  function onRenewalSuccess() {
+    loadDetail()
+    approvalFlowRef.value?.reload()
+    emit('refresh')
+  }
+
+  watch(
+    () => props.open,
+    (val) => {
+      visible.value = val
+      if (val && props.contractId) {
+        activeTab.value = props.initialTab
+        editMode.value = false
+        basicInfoExpanded.value = false
+        loadDetail()
+      }
+    }
+  )
+  watch(visible, (val) => emit('update:open', val))
+
+  /** 点击保存：触发基本信息子表单提交 */
+  async function handleSave() {
+    await editRef.value?.submit()
+  }
+
+  /** 基本信息编辑保存成功：回到只读态、重新加载详情、通知父级刷新 */
+  function handleBasicSaved() {
+    editMode.value = false
+    loadDetail()
+    // 变更审批会新增一张审批单：审批流按 entityId 监听，id 不变不会自动重取
+    approvalFlowRef.value?.reload()
+    emit('refresh')
+  }
+
+  /** 提交审批后：状态已变，重载详情并通知列表 */
+  function onApprovalChanged() {
+    loadDetail()
+    emit('refresh')
+  }
+
+  async function loadDetail() {
+    if (!props.contractId) return
+    loading.value = true
+    try {
+      // 闭包内 TS 收窄不住 props，先取出已判空的 id
+      const contractId = props.contractId
+      const [detailRes, renewalList] = await Promise.all([
+        getContractDetail(contractId),
+        fetchAllPages((p) => getRenewalList({ contractId, ...p }))
+      ])
+      detail.value = detailRes.data
+      renewals.value = renewalList
+    } catch (error: any) {
+      ElMessage.error(error.message || '获取合同详情失败')
+    } finally {
+      loading.value = false
+    }
+  }
+</script>
+
+<style lang="scss" scoped>
+  // 布局（信息区限高滚动 + Tab 区占满）由全局 .detail-split 提供，此处只留业务样式
+  .detail-wrap {
+    .tab-header {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-bottom: 12px;
+    }
+  }
+
+  .detail-split--expanded {
+    .detail-split__info {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+  }
+</style>

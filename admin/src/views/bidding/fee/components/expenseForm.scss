@@ -1,0 +1,129 @@
+// 报销 / 转项目成本抽屉共用样式（ReimburseFormDrawer / TransferExpenseDrawer 及其明细卡片子表）
+// 各组件在 <style scoped> 内 @use 引入，选择器仍带 scoped 属性
+
+.drawer-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.drawer-body {
+  min-height: 200px;
+  padding-right: 4px;
+}
+
+// 区块间细分隔线，替代纯留白，长表单滚动时更易定位
+.form-section {
+  margin-bottom: 12px;
+
+  & + & {
+    padding-top: 20px;
+    margin-top: 8px;
+    border-top: 1px solid var(--el-border-color-extra-light);
+  }
+}
+
+// 区块标题：左侧色条区分层级，操作按钮靠右
+.section-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+  padding-left: 10px;
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--el-text-color-primary);
+  border-left: 3px solid var(--el-color-primary);
+}
+
+.section-sub {
+  font-size: 13px;
+  font-weight: normal;
+  color: var(--el-text-color-secondary);
+}
+
+// flex 容器：按钮与下拉按钮间距统一、垂直居中（ElDropdown 是 inline-flex，块级包裹会基线错位）
+.section-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+  font-weight: normal;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+// 只读字段：与输入框文字同色同字号，和可编辑项区分靠「无边框」
+.readonly-value {
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+
+.amount-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+}
+
+// 汇总条：金额加粗，平衡状态贴右
+.summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
+
+  b {
+    margin-left: 4px;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-primary);
+  }
+
+  &__status {
+    margin-left: auto;
+    font-size: 12px;
+
+    &--ok {
+      color: var(--el-color-success);
+    }
+
+    &--warn {
+      color: var(--el-color-warning);
+    }
+  }
+}
+
+// 明细表格：表头浅底，单元格内输入框不撑高行
+.detail-table {
+  :deep(.el-table__cell) {
+    padding: 6px 0;
+  }
+
+  :deep(.el-input-number) {
+    width: 100%;
+  }
+}
+
+.full-width {
+  width: 100%;
+}
+
+// ElDatePicker 自带固定宽度，须提高优先级才能撑满列宽
+:deep(.el-date-editor.full-width) {
+  width: 100%;
+}
+
+// 附件提示语按设计稿标红
+.attach-tip :deep(.upload-tip) {
+  color: var(--el-color-danger);
+}
