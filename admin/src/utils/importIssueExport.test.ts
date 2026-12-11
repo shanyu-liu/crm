@@ -21,14 +21,10 @@ test('failed import export repeats row context and exports one row per issue', (
     ]
   )
 
-  assert.deepEqual(result.columns.map((column) => column.label), [
-    'Excel行号',
-    '问题字段',
-    '单元格内容',
-    '问题说明',
-    '项目名称',
-    '项目金额'
-  ])
+  assert.deepEqual(
+    result.columns.map((column) => column.label),
+    ['Excel行号', '问题字段', '单元格内容', '问题说明', '项目名称', '项目金额']
+  )
   assert.equal(result.rows.length, 2)
   assert.equal(result.rows[0].__row, 7)
   assert.equal(result.rows[0].__value, 'abc')

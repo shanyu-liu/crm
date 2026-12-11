@@ -14,7 +14,11 @@
               v-if="currentContract"
               size="small"
               :type="statusTagMap[currentContract.status] || 'info'"
-              :style="{ color: statusColorMap[currentContract.status], borderColor: `color-mix(in srgb, ${statusColorMap[currentContract.status]} 28%, white)`, backgroundColor: `color-mix(in srgb, ${statusColorMap[currentContract.status]} 10%, white)` }"
+              :style="{
+                color: statusColorMap[currentContract.status],
+                borderColor: `color-mix(in srgb, ${statusColorMap[currentContract.status]} 28%, white)`,
+                backgroundColor: `color-mix(in srgb, ${statusColorMap[currentContract.status]} 10%, white)`
+              }"
               disable-transitions
             >
               {{ currentContract.status }}
@@ -155,7 +159,11 @@
                     <ElTag
                       size="small"
                       :type="statusTagMap[row.status] || 'info'"
-                      :style="{ color: statusColorMap[row.status], borderColor: `color-mix(in srgb, ${statusColorMap[row.status]} 28%, white)`, backgroundColor: `color-mix(in srgb, ${statusColorMap[row.status]} 10%, white)` }"
+                      :style="{
+                        color: statusColorMap[row.status],
+                        borderColor: `color-mix(in srgb, ${statusColorMap[row.status]} 28%, white)`,
+                        backgroundColor: `color-mix(in srgb, ${statusColorMap[row.status]} 10%, white)`
+                      }"
                       disable-transitions
                     >
                       {{ row.status }}

@@ -2,15 +2,51 @@
 import { originalLabelOf } from '@/composables/dictLabelOriginal'
 
 const businessStatusLabels = [
-  '待跟进', '跟进中', '谈判中', '转招投标', '已赢单', '已输单', '已作废', '待审批',
-  '审批中', '已驳回', '未发起', '已转招投标', '待分配', '已分配', '待审核', '有效',
-  '无效', '潜在客户', '合作客户', '启用', '停用', '已提交', '已通过', '待处理',
-  '处理中', '已完成', '已取消', '已撤回', '待立项', '已立项', '待确认', '已确认',
-  '已终止', '已关闭', '未转化', '已转商机', '转商机审批中', '转商机已驳回'
+  '待跟进',
+  '跟进中',
+  '谈判中',
+  '转招投标',
+  '已赢单',
+  '已输单',
+  '已作废',
+  '待审批',
+  '审批中',
+  '已驳回',
+  '未发起',
+  '已转招投标',
+  '待分配',
+  '已分配',
+  '待审核',
+  '有效',
+  '无效',
+  '潜在客户',
+  '合作客户',
+  '启用',
+  '停用',
+  '已提交',
+  '已通过',
+  '待处理',
+  '处理中',
+  '已完成',
+  '已取消',
+  '已撤回',
+  '待立项',
+  '已立项',
+  '待确认',
+  '已确认',
+  '已终止',
+  '已关闭',
+  '未转化',
+  '已转商机',
+  '转商机审批中',
+  '转商机已驳回'
 ] as const
 
 const businessStatusColors = new Map<string, string>(
-  businessStatusLabels.map((status, index) => [status, 'hsl(' + ((index * 137.508) % 360) + ' 68% 46%)'])
+  businessStatusLabels.map((status, index) => [
+    status,
+    'hsl(' + ((index * 137.508) % 360) + ' 68% 46%)'
+  ])
 )
 
 export function businessStatusTagColor(label?: string | null): string | undefined {
@@ -43,7 +79,6 @@ export function getBusinessStatusTagStyle(color?: string) {
     backgroundColor: `color-mix(in srgb, ${color} 10%, white)`
   }
 }
-
 
 export const businessStageTagColors = {
   A: businessStatusTagColor('待跟进')!,

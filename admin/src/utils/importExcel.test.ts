@@ -20,11 +20,13 @@ test('import parser reads field names from the second row of grouped headers', a
 
   const rows = await parseImportFile(file)
 
-  assert.deepEqual(rows, [{
-    合同名称: '示例合同',
-    交付业务类别: '紧密型',
-    '业务类型（紧密）': '业务分包（划小模式）'
-  }])
+  assert.deepEqual(rows, [
+    {
+      合同名称: '示例合同',
+      交付业务类别: '紧密型',
+      '业务类型（紧密）': '业务分包（划小模式）'
+    }
+  ])
 })
 
 test('import parser keeps grouped headers after rows are inserted above the template', async () => {
@@ -45,11 +47,13 @@ test('import parser keeps grouped headers after rows are inserted above the temp
 
   const rows = await parseImportFile(file)
 
-  assert.deepEqual(rows, [{
-    合同名称: '示例合同',
-    交付业务类别: '紧密型',
-    '业务类型（紧密）': '业务分包（划小模式）'
-  }])
+  assert.deepEqual(rows, [
+    {
+      合同名称: '示例合同',
+      交付业务类别: '紧密型',
+      '业务类型（紧密）': '业务分包（划小模式）'
+    }
+  ])
 })
 
 test('import parser rejects missing and unexpected columns instead of silently dropping values', async () => {

@@ -116,14 +116,7 @@
         />
         <!-- 操作行：查看业务详情在前，驳回/通过在后 -->
         <div v-if="hasBizLink || canHandle || canReview" class="ad-actions">
-          <ElButton
-            v-if="hasBizLink"
-            @click="
-              openBizDetail()
-            "
-          >
-            查看业务详情
-          </ElButton>
+          <ElButton v-if="hasBizLink" @click="openBizDetail()"> 查看业务详情 </ElButton>
           <!-- 标书审核：须录入校验结论，不走通过/驳回快捷处理，改开审核处理表单 -->
           <ElButton v-if="canReview" type="primary" @click="task && emit('review', task)">
             审核
@@ -184,9 +177,7 @@
   const canHandle = computed(() => props.pendingView && !!props.task?.handleable)
   // 待我审批视角下的标书审核单：激活节点审核人是本人，可打开审核处理表单
   const canReview = computed(() => props.pendingView && props.task?.sourceType === 'bidDocReview')
-  const approvalBizLink = computed(() =>
-    props.task ? resolveApprovalBizLink(props.task) : null
-  )
+  const approvalBizLink = computed(() => (props.task ? resolveApprovalBizLink(props.task) : null))
   const hasBizLink = computed(() => !!approvalBizLink.value)
   // 保留宽屏详情，给申请明细和审批记录留出完整展示空间。
   const drawerSize = '1600px'

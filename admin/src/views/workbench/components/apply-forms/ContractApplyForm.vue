@@ -19,7 +19,9 @@
     />
     <div v-if="entity.archiveType === '扫描件'" class="archive-attachments">
       <strong>扫描件附件</strong>
-      <AttachmentListView :model-value="(entity.attachments || []).map((name: string) => ({ name }))" />
+      <AttachmentListView
+        :model-value="(entity.attachments || []).map((name: string) => ({ name }))"
+      />
     </div>
     <h4 class="apply-sub-title">合同信息</h4>
     <ContractBasicView :detail="contract" />

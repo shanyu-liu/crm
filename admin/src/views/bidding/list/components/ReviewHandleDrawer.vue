@@ -279,7 +279,7 @@
         formatCheckStatus,
         formatIssues,
         requiredCheckStatus,
-        missingList,
+        missingList
       })
       ElMessage.success(result.value === '通过' ? '已通过' : '已驳回')
       emit('update:open', false)

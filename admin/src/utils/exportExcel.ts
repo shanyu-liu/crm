@@ -23,7 +23,10 @@ export interface ExportSheet {
 }
 
 /** 将列 + 行按列定义转为二维数组（表头行 + 数据行），缺失字段以空串占位 */
-function toAoa(columns: ExportColumn[], rows: Record<string, unknown>[]): (string | number | boolean)[][] {
+function toAoa(
+  columns: ExportColumn[],
+  rows: Record<string, unknown>[]
+): (string | number | boolean)[][] {
   const header = columns.map((c) => c.label)
   const body = rows.map((row) =>
     columns.map((c) => {

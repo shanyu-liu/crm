@@ -11,4 +11,3 @@ export function groupRegionMarketManagers<T extends { province: string }>(rows: 
   }
   return Array.from(groups, ([province, provinceRows]) => ({ province, rows: provinceRows }))
 }
-

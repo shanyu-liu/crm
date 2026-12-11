@@ -201,7 +201,12 @@
   import { CUSTOMER_LABEL_WIDTH, isNonSoeCategory } from '../constants'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import type { TreeOption } from '@/components/DynamicForm/DynamicFieldControl.vue'
-  import { getCustomerPrefillRows, type CustomerRecognition, type DateAvailability, type PrefillKey } from '@/api/customerOcr'
+  import {
+    getCustomerPrefillRows,
+    type CustomerRecognition,
+    type DateAvailability,
+    type PrefillKey
+  } from '@/api/customerOcr'
   import CustomerOcrPrefill from './CustomerOcrPrefill.vue'
   import CustomerAttachmentField from './CustomerAttachmentField.vue'
   import CustomerAssigneesField from './CustomerAssigneesField.vue'
@@ -225,7 +230,11 @@
   function applyRecognition(result: CustomerRecognition) {
     const runtime = runtimeRef.value
     if (!runtime) return
-    for (const row of getCustomerPrefillRows(result, recognitionModel.value, recognitionDate.value)) {
+    for (const row of getCustomerPrefillRows(
+      result,
+      recognitionModel.value,
+      recognitionDate.value
+    )) {
       if (!row.fill) continue
       if (row.key === 'establishDate') {
         if (row.deferred) pendingOcrDate.value = row.value
@@ -376,7 +385,11 @@
   /** 非国企补充信息配置加载完成：用草稿回填（含编辑态回填与切换类别后的恢复） */
   function onNonSoeLoaded() {
     nonSoeRef.value?.setModel({ ...nonSoeDraft })
-    if (pendingOcrDate.value && !nonSoeDraft.establishDate && nonSoeRef.value?.isFieldEditable('establishDate')) {
+    if (
+      pendingOcrDate.value &&
+      !nonSoeDraft.establishDate &&
+      nonSoeRef.value?.isFieldEditable('establishDate')
+    ) {
       onNonSoeOcrDate(pendingOcrDate.value)
     }
     pendingOcrDate.value = ''

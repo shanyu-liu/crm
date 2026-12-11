@@ -10,10 +10,7 @@ test('customer所在地只显示省市，详细地址不混入地区文案', () 
     address: '朝阳区北大街22号'
   }
 
-  assert.equal(
-    formatCustomerRegion(customer),
-    '北京市'
-  )
+  assert.equal(formatCustomerRegion(customer), '北京市')
 })
 
 test('编辑回显去除直辖市重复的省市段', () => {

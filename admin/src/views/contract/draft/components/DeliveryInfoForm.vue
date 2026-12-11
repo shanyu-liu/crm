@@ -214,9 +214,7 @@
   )
 
   // 非国企组只对紧密型、且已选客户的所属类别不是国企时出现；未选客户时不出现（选了再带出）
-  const showNonSoe = computed(
-    () => isTight.value && isNonSoeCategory(props.customer?.category)
-  )
+  const showNonSoe = computed(() => isTight.value && isNonSoeCategory(props.customer?.category))
   const hiddenCodes = computed(() =>
     !isTight.value || showNonSoe.value ? [] : [NON_SOE_GROUP, ...NON_SOE_CODES]
   )

@@ -47,11 +47,7 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
       operatorId: 1,
       size: 1000
     }).typeCounts
-    for (const sourceType of [
-      'contractArchive',
-      'contractArchiveVoid',
-      'contractArchiveRestore'
-    ]) {
+    for (const sourceType of ['contractArchive', 'contractArchiveVoid', 'contractArchiveRestore']) {
       assert.ok(
         seededCategories.find((item: any) => item.sourceType === sourceType)?.count >= 4,
         `${sourceType} 应有多条待审批模拟记录`
@@ -75,12 +71,14 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
       paperCount: 2,
       applyNote: '集成测试归档申请'
     })
-    const archiveTask = approvalCenter.listApprovalCenterMock({
-      view: 'initiated',
-      sourceType: 'contractArchive',
-      operatorId: 1,
-      size: 1000
-    }).records.find((task: any) => task.typeName === '合同归档')
+    const archiveTask = approvalCenter
+      .listApprovalCenterMock({
+        view: 'initiated',
+        sourceType: 'contractArchive',
+        operatorId: 1,
+        size: 1000
+      })
+      .records.find((task: any) => task.typeName === '合同归档')
     assert.ok(archiveTask)
     const approvalCategories = approvalCenter.listApprovalCenterMock({
       view: 'pending',
@@ -114,12 +112,14 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
     const approvalStatus = archive.status
 
     const voidTaskId = contractFlow.voidArchiveMock(archive.id)
-    const voidTask = approvalCenter.listApprovalCenterMock({
-      view: 'initiated',
-      sourceType: 'contractArchiveVoid',
-      operatorId: 1,
-      size: 1000
-    }).records.find((task: any) => task.sourceId === voidTaskId)
+    const voidTask = approvalCenter
+      .listApprovalCenterMock({
+        view: 'initiated',
+        sourceType: 'contractArchiveVoid',
+        operatorId: 1,
+        size: 1000
+      })
+      .records.find((task: any) => task.sourceId === voidTaskId)
     assert.ok(voidTask)
     assert.equal(archive.voidStatus, '正常')
     assert.ok(
@@ -128,13 +128,11 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
         .typeCounts.some((item: any) => item.sourceType === 'contractArchiveVoid')
     )
     assert.equal(
-      approvalCenter
-        .getApprovalCenterDetailMock({
-          sourceType: 'contractArchiveVoid',
-          sourceId: voidTaskId,
-          operatorId: 1
-        })
-        .form.entity.archiveType,
+      approvalCenter.getApprovalCenterDetailMock({
+        sourceType: 'contractArchiveVoid',
+        sourceId: voidTaskId,
+        operatorId: 1
+      }).form.entity.archiveType,
       archive.archiveType
     )
 
@@ -146,21 +144,25 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
         operatorId: 1
       })
     }
-    const voided = contractFlow.getArchiveListMock({
-      page: 1,
-      pageSize: 1000,
-      voidStatus: '已作废'
-    }).list.find((record: any) => record.id === archive.id)
+    const voided = contractFlow
+      .getArchiveListMock({
+        page: 1,
+        pageSize: 1000,
+        voidStatus: '已作废'
+      })
+      .list.find((record: any) => record.id === archive.id)
     assert.equal(voided?.voidStatus, '已作废')
     assert.equal(voided?.status, approvalStatus)
 
     const restoreTaskId = contractFlow.restoreArchiveMock(archive.id)
-    const restoreTask = approvalCenter.listApprovalCenterMock({
-      view: 'initiated',
-      sourceType: 'contractArchiveRestore',
-      operatorId: 1,
-      size: 1000
-    }).records.find((task: any) => task.sourceId === restoreTaskId)
+    const restoreTask = approvalCenter
+      .listApprovalCenterMock({
+        view: 'initiated',
+        sourceType: 'contractArchiveRestore',
+        operatorId: 1,
+        size: 1000
+      })
+      .records.find((task: any) => task.sourceId === restoreTaskId)
     assert.ok(restoreTask)
     assert.ok(
       approvalCenter
@@ -183,11 +185,13 @@ test('作废归档后可通过工作台审批恢复有效', async () => {
         operatorId: 1
       })
     }
-    const restored = contractFlow.getArchiveListMock({
-      page: 1,
-      pageSize: 1000,
-      voidStatus: '正常'
-    }).list.find((record: any) => record.id === archive.id)
+    const restored = contractFlow
+      .getArchiveListMock({
+        page: 1,
+        pageSize: 1000,
+        voidStatus: '正常'
+      })
+      .list.find((record: any) => record.id === archive.id)
     assert.equal(restored?.voidStatus, '正常')
     assert.equal(restored?.restoreStatus, '已通过')
   } finally {

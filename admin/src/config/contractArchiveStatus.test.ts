@@ -8,18 +8,16 @@ import {
 } from './contractRules'
 
 test('归档状态独立列分别展示扫描件与原件归档', () => {
-  assert.deepEqual(
-    getContractArchiveLabels({ archiveScan: '是', archiveOriginal: '否' }),
-    ['扫描件已归档']
-  )
-  assert.deepEqual(
-    getContractArchiveLabels({ archiveScan: '否', archiveOriginal: '是' }),
-    ['原件已归档']
-  )
-  assert.deepEqual(
-    getContractArchiveLabels({ archiveScan: '是', archiveOriginal: '是' }),
-    ['扫描件已归档', '原件已归档']
-  )
+  assert.deepEqual(getContractArchiveLabels({ archiveScan: '是', archiveOriginal: '否' }), [
+    '扫描件已归档'
+  ])
+  assert.deepEqual(getContractArchiveLabels({ archiveScan: '否', archiveOriginal: '是' }), [
+    '原件已归档'
+  ])
+  assert.deepEqual(getContractArchiveLabels({ archiveScan: '是', archiveOriginal: '是' }), [
+    '扫描件已归档',
+    '原件已归档'
+  ])
 })
 
 test('扫描件历史状态仍展示扫描件归档，未归档合同显示未归档', () => {

@@ -51,13 +51,33 @@ const SUPPORT_BUSINESS_TYPE = [
   '进销类业务'
 ]
 const TIGHT_BUSINESS_TYPE = ['业务分包（划小模式）', '业务分包（分包模式）', '硬转服（结算）']
-const TIGHT_FEE_BASE = ['回款金额（含税）', '回款金额（不含税）', '开票金额（含税）', '开票金额（不含税）', '其他']
-const INDUSTRY_LINES = ['联通', '电信', '移动', '铁塔', '邮政', '金融保险', '交通运输', '中小聚类', '商贸流通', '能源石化']
+const TIGHT_FEE_BASE = [
+  '回款金额（含税）',
+  '回款金额（不含税）',
+  '开票金额（含税）',
+  '开票金额（不含税）',
+  '其他'
+]
+const INDUSTRY_LINES = [
+  '联通',
+  '电信',
+  '移动',
+  '铁塔',
+  '邮政',
+  '金融保险',
+  '交通运输',
+  '中小聚类',
+  '商贸流通',
+  '能源石化'
+]
 
 export const businessItems = [
   // —— 客户档案 ——
   ...group('customer_category', ['国企', '民营上市', '民营非上市', '非法人'], ['国企']),
-  ...group('customer_status', [[1, '潜在客户'], [2, '合作客户']]),
+  ...group('customer_status', [
+    [1, '潜在客户'],
+    [2, '合作客户']
+  ]),
   ...group('customer_source', [
     [1, '领导推荐'],
     [2, '主动陌拜'],
@@ -68,7 +88,15 @@ export const businessItems = [
     [7, '市场活动获取（展览、展会、论坛等）'],
     [8, '其他']
   ]),
-  ...group('customer_grade', [['A', 'A（重点客户）'], ['B', 'B（成长客户）'], ['C', 'C（普通客户）']], true),
+  ...group(
+    'customer_grade',
+    [
+      ['A', 'A（重点客户）'],
+      ['B', 'B（成长客户）'],
+      ['C', 'C（普通客户）']
+    ],
+    true
+  ),
   ...group('customer_type', ['全国级', '省级', '地市级', '县级', '乡镇级']),
   ...group('industry_line', INDUSTRY_LINES),
   ...group('tax_clearance', ['有', '无'], true),
@@ -77,13 +105,36 @@ export const businessItems = [
   ...group('keyperson_category', ['国企', '民营', '非法人']),
   ...group('keyperson_title', ['高层', '中层', '基层', '其他']),
   ...group('keyperson_attitude', ['支持', '不支持']),
-  ...group('keyperson_status', [[1, '启用'], [0, '停用']]),
+  ...group('keyperson_status', [
+    [1, '启用'],
+    [0, '停用']
+  ]),
   // —— 业务单元 ——
   ...group('unit_type', ['分公司', '事业部', '部门', '科室']),
   // —— 商机 ——
-  ...group('opportunity_source', [[1, '客户转介绍'], [3, '线下展会'], [4, '其他'], [5, '线索转化']], ['5']),
-  ...group('lead_level', [['A', 'A 级（高价值）'], ['B', 'B 级（中价值）'], ['C', 'C 级（低价值）']]),
-  ...group('business_type', [[1, '支撑型/自营型'], [2, '紧密型']], true),
+  ...group(
+    'opportunity_source',
+    [
+      [1, '客户转介绍'],
+      [3, '线下展会'],
+      [4, '其他'],
+      [5, '线索转化']
+    ],
+    ['5']
+  ),
+  ...group('lead_level', [
+    ['A', 'A 级（高价值）'],
+    ['B', 'B 级（中价值）'],
+    ['C', 'C 级（低价值）']
+  ]),
+  ...group(
+    'business_type',
+    [
+      [1, '支撑型/自营型'],
+      [2, '紧密型']
+    ],
+    true
+  ),
   // 商机状态：状态机值，代码按值判断（转招投标 4 为系统态、作废 8 走作废流程），全部预置
   ...group(
     'opportunity_stage',
@@ -99,7 +150,10 @@ export const businessItems = [
     ],
     true
   ),
-  ...group('labor_service_type', SUPPORT_BUSINESS_TYPE.map((name, i) => [i + 1, name])),
+  ...group(
+    'labor_service_type',
+    SUPPORT_BUSINESS_TYPE.map((name, i) => [i + 1, name])
+  ),
   ...group('service_post_type', [
     [1, '客服岗'],
     [2, '技术岗'],
@@ -109,8 +163,14 @@ export const businessItems = [
     [6, '装维人员'],
     [7, '其他支撑岗']
   ]),
-  ...group('subcontract_type', TIGHT_BUSINESS_TYPE.map((name, i) => [i + 1, name])),
-  ...group('economic_resp', [[1, '甲方'], [2, '我方']]),
+  ...group(
+    'subcontract_type',
+    TIGHT_BUSINESS_TYPE.map((name, i) => [i + 1, name])
+  ),
+  ...group('economic_resp', [
+    [1, '甲方'],
+    [2, '我方']
+  ]),
   // —— 招投标 ——
   ...group('bidding_project_type', [...SUPPORT_BUSINESS_TYPE, ...TIGHT_BUSINESS_TYPE]),
   ...group('bid_type', ['新标', '续标'], true),
@@ -119,7 +179,11 @@ export const businessItems = [
   ...group('fee_payee_type', ['个人', '企业']),
   ...group('fee_business_type', ['业务分包（紧密型）', '服务外包（支撑型）']),
   // —— 合同（类型、续签方式被上下级/开票/顺延规则按值判断，全部预置）——
-  ...group('contract_type', ['单项合同', '框架合同', '子合同', '订单', '备忘录', '附件', '增补'], true),
+  ...group(
+    'contract_type',
+    ['单项合同', '框架合同', '子合同', '订单', '备忘录', '附件', '增补'],
+    true
+  ),
   ...group('renew_flag', ['新签', '续签'], true),
   ...group('renew_mode', ['无', '一次性合同', '自动顺延一次'], true),
   ...group('delivery_category', ['支撑型/自营型', '紧密型'], true),
@@ -136,7 +200,11 @@ export const businessItems = [
     '服务外包（岗位外包）',
     '服务外包（业务外包）'
   ]),
-  ...group('delivery_support_tax_standard', ['服务管理费', '代收代付费', '开票金额', '其他'], ['其他']),
+  ...group(
+    'delivery_support_tax_standard',
+    ['服务管理费', '代收代付费', '开票金额', '其他'],
+    ['其他']
+  ),
   ...group('delivery_support_dispute_handling', ['劳动争议由客户介入处理', '劳动争议由我司处理']),
   ...group('delivery_invoice_tax_rate', ['13%', '9%', '6%', '3%', '1%', '免税']),
   ...group('delivery_advance_form', ['协议垫资', '非协议垫资'], ['协议垫资']),
@@ -148,7 +216,13 @@ export const businessItems = [
   ...group('delivery_tight_dispute_handling', ['劳动纠纷由客户介入处理', '劳动纠纷由我司处理']),
   ...group('delivery_invoice_type', ['增值税专用发票', '增值税普通发票']),
   ...group('delivery_mgmt_fee_standard', TIGHT_FEE_BASE),
-  ...group('delivery_settle_mode', ['劳务公司出款', '内部承包模式', '灵活用工出款', '发工资', '小法人结算']),
+  ...group('delivery_settle_mode', [
+    '劳务公司出款',
+    '内部承包模式',
+    '灵活用工出款',
+    '发工资',
+    '小法人结算'
+  ]),
   // —— 交付信息：两类共用（被显隐规则引用的「是 / 否」预置）——
   ...group('delivery_invoice_content', ['技术服务费', '劳务费', '咨询服务费', '软件开发费']),
   ...group('delivery_allow_advance', YES_NO, true),
@@ -166,7 +240,12 @@ export const businessItems = [
   ...group('delivery_risk_fund_mode', ['人数', '收入金额']),
   ...group('delivery_has_reserve', YES_NO, true),
   ...group('delivery_legal_opinion', YES_NO, true),
-  ...group('delivery_legal_exempt_reason', ['我司标准模版', '已报审过版本', '已签订备忘录', '框架协议下的子合同']),
+  ...group('delivery_legal_exempt_reason', [
+    '我司标准模版',
+    '已报审过版本',
+    '已签订备忘录',
+    '框架协议下的子合同'
+  ]),
   // —— 拜访 ——
   ...group('visit_method', ['上门拜访', '电话拜访', '视频会议', '展会活动', '其他']),
   ...group('job_level', ['决策层', '管理层', '执行层'])

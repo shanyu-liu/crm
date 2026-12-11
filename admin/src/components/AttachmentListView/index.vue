@@ -4,11 +4,7 @@
     <span v-for="(f, i) in files" :key="i" class="attachment-list-view__item">
       <ElIcon><Document /></ElIcon>
       <span class="attachment-list-view__name">{{ f.name }}</span>
-      <ElButton
-        v-if="isPreviewable(f.name)"
-        link
-        type="primary"
-        @click="handlePreview(f.name)"
+      <ElButton v-if="isPreviewable(f.name)" link type="primary" @click="handlePreview(f.name)"
         >预览</ElButton
       >
       <!-- 下载受限时置灰并悬停提示原因；包 span 是因禁用态 ElButton 不冒泡鼠标事件，提示会失效 -->
@@ -65,7 +61,6 @@
     previewFile.value = fileName
     previewVisible.value = true
   }
-
 </script>
 
 <style lang="scss" scoped>
@@ -89,6 +84,5 @@
     &__name {
       color: var(--el-text-color-regular);
     }
-
   }
 </style>

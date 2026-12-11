@@ -123,7 +123,10 @@ function toItem(
  * @param deptTree 部门树，用于公摊部门名称反查
  */
 export async function parseShareFile(file: File, deptTree: any[], biddingId: number | null) {
-  const rows = await parseImportFile(file, IMPORT_FIELDS.map((field) => field.label))
+  const rows = await parseImportFile(
+    file,
+    IMPORT_FIELDS.map((field) => field.label)
+  )
   const depts = flattenDepts(deptTree)
   const items: ReimburseItem[] = []
   const errors: string[] = []

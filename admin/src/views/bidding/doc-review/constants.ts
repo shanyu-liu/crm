@@ -9,5 +9,5 @@ export const reviewExportFormatters: ExportFormatterMap = {
   biddingName: (v, row) => (row.biddingId != null ? (v as string) || '查看项目' : '-'),
   // #col:formatCheckStatus / requiredCheckStatus：空值显示「未校验」
   formatCheckStatus: (v) => (v as string) || '未校验',
-  requiredCheckStatus: (v) => (v as string) || '未校验',
+  requiredCheckStatus: (v) => (v as string) || '未校验'
 }

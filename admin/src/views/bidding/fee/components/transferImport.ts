@@ -97,7 +97,10 @@ function toItem(
 
 /** 解析导入文件：合法行转结算明细，非法行带 Excel 行号返回 */
 export async function parseSettleFile(file: File, projects: TransferProjectOption[]) {
-  const rows = await parseImportFile(file, IMPORT_FIELDS.map((field) => field.label))
+  const rows = await parseImportFile(
+    file,
+    IMPORT_FIELDS.map((field) => field.label)
+  )
   const items: TransferSettleItem[] = []
   const errors: string[] = []
   rows.forEach((raw, i) => {

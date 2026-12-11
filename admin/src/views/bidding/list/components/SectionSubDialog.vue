@@ -13,7 +13,12 @@
         <ElInput v-model="form.name" placeholder="请输入章节名称" maxlength="100" />
       </ElFormItem>
       <ElFormItem label="负责人">
-        <ElSelect v-model="form.owner" filterable placeholder="请选择组织架构人员" style="width: 100%">
+        <ElSelect
+          v-model="form.owner"
+          filterable
+          placeholder="请选择组织架构人员"
+          style="width: 100%"
+        >
           <ElOption
             v-for="user in personOptions"
             :key="user.value"

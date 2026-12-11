@@ -7,7 +7,6 @@ import request from '@/utils/http'
  */
 export const BID_DOC_REVIEW_STATUS = ['待审核', '审核中', '已通过', '已驳回', '已撤回']
 
-
 /** 标书附件项（原型阶段仅记录文件名与大小，不存二进制） */
 export interface BidDocAttachment {
   /** 文件名（含扩展名） */
@@ -91,7 +90,6 @@ export const BID_REVIEW_NODE_STATUS = ['未开始', '待审核', '通过', '驳�
 
 /** 校验状态可选值（格式校验 / 必填项校验共用，由审核人在审核时填写） */
 export const BID_CHECK_STATUS = ['未校验', '通过', '不通过']
-
 
 /** 标书审核流程节点子项 */
 export interface BidDocReviewNode {

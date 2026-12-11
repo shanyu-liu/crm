@@ -85,7 +85,10 @@ registerHooks({
     // Vite 专有的 import.meta.glob / import.meta.env 在 Node 里不存在：
     // 在源码层替换成空对象，让路由等模块在加载期不报错（校验脚本只用 mock 数据，不依赖它们）
     if (/\.(ts|tsx|vue|js|mjs)(\?.*)?$/.test(url) && result.source != null) {
-      const text = typeof result.source === 'string' ? result.source : Buffer.from(result.source).toString('utf8')
+      const text =
+        typeof result.source === 'string'
+          ? result.source
+          : Buffer.from(result.source).toString('utf8')
       if (text.includes('import.meta.glob') || text.includes('import.meta.env')) {
         const patched = text
           .replace(/import\.meta\.glob\s*(<[^>]*>)?\s*\([^)]*\)/g, '({})')

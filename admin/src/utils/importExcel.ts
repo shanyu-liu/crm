@@ -203,7 +203,12 @@ export async function generateImportTemplate(options: ImportTemplateOptions): Pr
     groupCell.font = { bold: true, color: { argb: 'FF303133' } }
     groupCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE8F8' } }
     groupCell.alignment = { horizontal: 'center', vertical: 'middle' }
-    groupCell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } }
+    groupCell.border = {
+      top: { style: 'thin' },
+      bottom: { style: 'thin' },
+      left: { style: 'thin' },
+      right: { style: 'thin' }
+    }
 
     const cell = headerRow.getCell(i + 1)
     cell.value = headerText(f)
@@ -405,7 +410,7 @@ export async function parseImportFile(
     (range) => range.s.r === firstUsedRow && range.e.r === firstUsedRow
   )
   const headerIndex = hasGroupedHeader ? 1 : 0
-  const headers = (aoa[headerIndex] as unknown[] || []).map((h) =>
+  const headers = ((aoa[headerIndex] as unknown[]) || []).map((h) =>
     String(h ?? '')
       .replace(/^\*/, '')
       .trim()

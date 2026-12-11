@@ -7,14 +7,7 @@ test('clue import fields match the writable fields on the create form', () => {
 
   assert.deepEqual(
     [...fieldsByProp.keys()],
-    [
-      'customerUnitName',
-      'contactName',
-      'contactPhone',
-      'contactAddress',
-      'regionPath',
-      'detail'
-    ]
+    ['customerUnitName', 'contactName', 'contactPhone', 'contactAddress', 'regionPath', 'detail']
   )
   assert.equal(fieldsByProp.get('customerUnitName')?.required, true)
   assert.equal(fieldsByProp.get('contactName')?.required, false)

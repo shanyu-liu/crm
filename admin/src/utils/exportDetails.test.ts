@@ -13,7 +13,12 @@ test('export detail rows preserve parent links and fail visibly when a fetch fai
 
   await assert.rejects(
     fetchExportDetailRows(
-      { ...detail, fetch: async () => { throw new Error('接口超时') } },
+      {
+        ...detail,
+        fetch: async () => {
+          throw new Error('接口超时')
+        }
+      },
       { code: 'PARENT' }
     ),
     /导出「审批记录」明细失败.*PARENT.*接口超时/

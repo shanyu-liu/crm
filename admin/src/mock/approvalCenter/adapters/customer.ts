@@ -89,7 +89,8 @@ export function customerDetail(sourceId) {
   const isUpdate = r.action === 'update'
   const handled = r.status !== '审批中'
   const what = `${TARGET_LABEL[r.targetType]}${ACTION_LABEL[r.action]}`
-  const entity = record && r.targetType === 'customer' ? withApprovalMeta('customer', record) : record
+  const entity =
+    record && r.targetType === 'customer' ? withApprovalMeta('customer', record) : record
   const changes = (r.changes || []).map(({ label, before, after }) => ({ label, before, after }))
   return {
     serialNo: r.serialNo,

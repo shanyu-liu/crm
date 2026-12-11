@@ -62,7 +62,11 @@ export const BUSINESS_TYPE = [
   '进销类业务'
 ]
 /** 紧密型业务类型（同上，招投标迁移后删除） */
-export const TIGHT_BUSINESS_TYPE = ['业务分包（划小模式）', '业务分包（分包模式）', '硬转服（结算）']
+export const TIGHT_BUSINESS_TYPE = [
+  '业务分包（划小模式）',
+  '业务分包（分包模式）',
+  '硬转服（结算）'
+]
 
 /** 职务侵权释义（字段表要求三个职务侵权字段带注释） */
 export const TORT_TIP =
