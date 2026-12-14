@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="标书审核状态流转图" id="bidding-doc-review-state">
+    <mxGraphModel dx="1640" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1640" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1640" height="1100" as="geometry"/></mxCell>
+        <!-- 初始与终态 -->
+        <mxCell id="i0" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="188" y="150" width="24" height="24" as="geometry"/></mxCell>
+        <mxCell id="end" value="" style="ellipse;shape=endState;fillColor=#000000;strokeColor=#000000;html=1;" vertex="1" parent="1"><mxGeometry x="1445" y="420" width="30" height="30" as="geometry"/></mxCell>
+        <!-- 状态 -->
+        <mxCell id="s_un" value="&lt;b&gt;未提交&lt;/b&gt;&lt;br&gt;已创建，未发起审核" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1"><mxGeometry x="100" y="250" width="200" height="80" as="geometry"/></mxCell>
+        <mxCell id="s_pend" value="&lt;b&gt;待审核&lt;/b&gt;&lt;br&gt;首个节点待处理 · 在途" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="500" y="250" width="220" height="80" as="geometry"/></mxCell>
+        <mxCell id="s_rev" value="&lt;b&gt;审核中&lt;/b&gt;&lt;br&gt;已有节点通过 · 在途" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1"><mxGeometry x="960" y="250" width="220" height="80" as="geometry"/></mxCell>
+        <mxCell id="s_ok" value="&lt;b&gt;已通过&lt;/b&gt;&lt;br&gt;记录最终审核人&lt;br&gt;与实际完成日" style="shape=ext;double=1;rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1"><mxGeometry x="1360" y="250" width="200" height="80" as="geometry"/></mxCell>
+        <mxCell id="s_wd" value="&lt;b&gt;已撤回&lt;/b&gt;&lt;br&gt;可修改标书后再次提交" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1"><mxGeometry x="120" y="620" width="240" height="80" as="geometry"/></mxCell>
+        <mxCell id="s_rej" value="&lt;b&gt;已驳回&lt;/b&gt;&lt;br&gt;可修改标书后重新提交" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1"><mxGeometry x="900" y="620" width="240" height="80" as="geometry"/></mxCell>
+        <!-- 连线 -->
+        <mxCell id="e_init" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="i0" target="s_un"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e_submit" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_un" target="s_pend"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e_p2r" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_pend" target="s_rev"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e_loop" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.3;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_rev" target="s_rev"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1026" y="200"/><mxPoint x="1114" y="200"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_p2ok" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_pend" target="s_ok"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="610" y="120"/><mxPoint x="1460" y="120"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_r2ok" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_rev" target="s_ok"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e_ok_end" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_ok" target="end"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e_wd" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_pend" target="s_wd"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="555" y="640"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_wd_re" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.9;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.8;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_wd" target="s_pend"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="336" y="314"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_rej_re" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_rej" target="s_pend"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="665" y="660"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_p2rej" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.9;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_pend" target="s_rej"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="698" y="560"/><mxPoint x="960" y="560"/></Array></mxGeometry></mxCell>
+        <mxCell id="e_r2rej" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.7083;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="s_rev" target="s_rej"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <!-- 连线文字 -->
+        <mxCell id="l_init" value="新建标书" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="210" y="200" width="90" height="22" as="geometry"/></mxCell>
+        <mxCell id="l_submit" value="提交审核" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="340" y="246" width="120" height="22" as="geometry"/></mxCell>
+        <mxCell id="l_p2r" value="首个节点通过，&lt;br&gt;且还有后续节点" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="740" y="244" width="200" height="40" as="geometry"/></mxCell>
+        <mxCell id="l_loop" value="当前节点通过，且还有后续节点" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="960" y="172" width="220" height="22" as="geometry"/></mxCell>
+        <mxCell id="l_p2ok" value="首个节点即最后一个节点，通过" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="700" y="94" width="240" height="22" as="geometry"/></mxCell>
+        <mxCell id="l_r2ok" value="最后一个&lt;br&gt;节点通过" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="1210" y="244" width="120" height="40" as="geometry"/></mxCell>
+        <mxCell id="l_wd" value="申请人本人或管理员撤回" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="370" y="610" width="175" height="22" as="geometry"/></mxCell>
+        <mxCell id="l_wd_re" value="再次提交审核&lt;br&gt;（不计入重审次数）" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="150" y="430" width="170" height="40" as="geometry"/></mxCell>
+        <mxCell id="l_rej_re" value="重新提交审核&lt;br&gt;（重审次数加 1）" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="680" y="668" width="210" height="40" as="geometry"/></mxCell>
+        <mxCell id="l_p2rej" value="首个节点驳回&lt;br&gt;（填写驳回原因）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="708" y="400" width="140" height="40" as="geometry"/></mxCell>
+        <mxCell id="l_r2rej" value="当前节点驳回&lt;br&gt;（填写驳回原因）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;" vertex="1" parent="1"><mxGeometry x="1080" y="440" width="150" height="40" as="geometry"/></mxCell>
+        <!-- 说明 -->
+        <mxCell id="note" value="说明：&lt;br&gt;1. 待审核、审核中为在途：标书不可编辑、不可重复提交、不可作废。&lt;br&gt;2. 标书已作废或作废审批中时，不可提交审核。&lt;br&gt;3. 撤回后，当前节点及后续节点重置为「未开始」。&lt;br&gt;4. 每次提交审核时自选审核节点，按顺序推进。" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=13;align=left;verticalAlign=middle;spacingLeft=16;" vertex="1" parent="1"><mxGeometry x="100" y="800" width="1460" height="200" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

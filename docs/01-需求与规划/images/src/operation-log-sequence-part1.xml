@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="系统操作日志功能时序图（一）业务写操作、系统动作与登录登出" id="operation-log-sequence-part1">
+    <mxGraphModel dx="1600" dy="1300" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1300" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1600" height="1300" as="geometry"/></mxCell>
+        <!-- 参与者与生命线 -->
+        <mxCell id="p0" value="用户" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="80" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp0" value="用户" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="80" y="1200" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="l0" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="200" y="96" as="sourcePoint"/><mxPoint x="200" y="1200" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="p1" value="业务模块" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp1" value="业务模块" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="1200" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="l1" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="96" as="sourcePoint"/><mxPoint x="600" y="1200" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="p2" value="系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="880" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp2" value="系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="880" y="1200" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1000" y="96" as="sourcePoint"/><mxPoint x="1000" y="1200" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="p3" value="系统操作日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="1280" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp3" value="系统操作日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="1280" y="1200" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1400" y="96" as="sourcePoint"/><mxPoint x="1400" y="1200" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 开始 -->
+        <mxCell id="st1" value="开始" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="1140" y="118" width="120" height="36" as="geometry"/></mxCell>
+        <!-- 分组标题 -->
+        <mxCell id="g1" value="一、业务写操作记录日志" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#cccccc;fontSize=12;fontStyle=1;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="170" width="1520" height="26" as="geometry"/></mxCell>
+        <mxCell id="g2" value="二、系统自动动作记录日志" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#cccccc;fontSize=12;fontStyle=1;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="360" width="1520" height="26" as="geometry"/></mxCell>
+        <mxCell id="g3" value="三、登录登出记录日志" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#cccccc;fontSize=12;fontStyle=1;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="520" width="1520" height="26" as="geometry"/></mxCell>
+        <!-- 激活条 -->
+        <mxCell id="a1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="595" y="220" width="10" height="110" as="geometry"/></mxCell>
+        <mxCell id="ag1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="1395" y="255" width="10" height="30" as="geometry"/></mxCell>
+        <mxCell id="as1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="995" y="410" width="10" height="70" as="geometry"/></mxCell>
+        <mxCell id="ab2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="595" y="425" width="10" height="55" as="geometry"/></mxCell>
+        <mxCell id="ag2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="1395" y="455" width="10" height="30" as="geometry"/></mxCell>
+        <mxCell id="as2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="995" y="570" width="10" height="290" as="geometry"/></mxCell>
+        <mxCell id="as3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="995" y="910" width="10" height="70" as="geometry"/></mxCell>
+        <!-- 片段框：登录结果 -->
+        <mxCell id="fA" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="610" width="1480" height="260" as="geometry"/></mxCell>
+        <mxCell id="gA1" value="[登录成功]" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="116" y="610" width="300" height="22" as="geometry"/></mxCell>
+        <mxCell id="dA" style="endArrow=none;dashed=1;html=1;strokeColor=#333333;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="60" y="720" as="sourcePoint"/><mxPoint x="1540" y="720" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="gA2" value="[登录失败]" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="70" y="724" width="300" height="22" as="geometry"/></mxCell>
+        <!-- 消息：一、业务写操作 -->
+        <mxCell id="m01" value="1. 新增、编辑、删除、状态变更、分配，&lt;br&gt;或提交、审批、认领等其他业务动作" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="200" y="230" as="sourcePoint"/><mxPoint x="600" y="230" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m02" value="2. 记录业务记录日志" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="265" as="sourcePoint"/><mxPoint x="1400" y="265" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m03" value="3. 返回操作结果" style="endArrow=open;endFill=0;dashed=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="315" as="sourcePoint"/><mxPoint x="200" y="315" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 消息：二、系统自动动作 -->
+        <mxCell id="m04" value="4. 自动触发动作（定时扫描、联动关闭等）" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1000" y="430" as="sourcePoint"/><mxPoint x="600" y="430" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m05" value="5. 记录日志，操作人记“系统”，不记当时登录的人" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="470" as="sourcePoint"/><mxPoint x="1400" y="470" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 消息：三、登录登出 -->
+        <mxCell id="m06" value="6. 登录" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="200" y="580" as="sourcePoint"/><mxPoint x="1000" y="580" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m07" value="7. 记录登录成功日志：操作人为登录人，操作记录为账号，&lt;br&gt;摘要“账号「{账号}」登录成功”" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1000" y="690" as="sourcePoint"/><mxPoint x="1400" y="690" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m08" value="8. 记录登录失败日志：操作人记“未登录”，摘要“账号「{账号}」&lt;br&gt;登录失败：用户名或密码错误”；只记账号和原因，不记密码；&lt;br&gt;账号超过 50 字符时截断" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1000" y="830" as="sourcePoint"/><mxPoint x="1400" y="830" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m09" value="9. 退出登录" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="200" y="920" as="sourcePoint"/><mxPoint x="1000" y="920" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="m10" value="10. 记录退出登录日志：操作人为退出前的&lt;br&gt;登录人，摘要“「{姓名}」退出登录”" style="endArrow=block;endFill=1;html=1;fontSize=11;verticalAlign=bottom;labelBackgroundColor=#ffffff;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1000" y="970" as="sourcePoint"/><mxPoint x="1400" y="970" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="n1" value="登录登出日志只由系统在登录、退出时记录，不接受外部上报" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fffde7;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1030" y="1010" width="340" height="40" as="geometry"/></mxCell>
+        <!-- 跨图衔接 -->
+        <mxCell id="nx1" value="接（二）数据导出、批量导入与查看日志" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1060" y="1110" width="280" height="36" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

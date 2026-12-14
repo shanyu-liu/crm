@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="商机分配查看范围时序图（三）匹配生效" id="opportunity-view-scope-sequence-part3">
+    <mxGraphModel dx="1500" dy="1110" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1110" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1500" height="1110" as="geometry"/></mxCell>
+        <!-- 参与者（顶部） -->
+        <mxCell id="p1" value="分配人员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="30" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="p2" value="商机分配页 / 移动端商机「待分配」视图" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="p3" value="CRM 系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="930" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="150" y="96" as="sourcePoint"/><mxPoint x="150" y="1010" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="96" as="sourcePoint"/><mxPoint x="600" y="1010" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="96" as="sourcePoint"/><mxPoint x="1050" y="1010" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 参与者（底部镜像） -->
+        <mxCell id="bp1" value="分配人员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="30" y="1010" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp2" value="商机分配页 / 移动端商机「待分配」视图" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="1010" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp3" value="CRM 系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="930" y="1010" width="240" height="56" as="geometry"/></mxCell>
+        <!-- 说明、开始节点、分组标题 -->
+        <mxCell id="nt" value="承（一）配置维护、（二）批量导入&lt;br&gt;本图：五、匹配生效：商机分配页与移动端「待分配」视图过滤" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=12;align=left;spacingLeft=8;" vertex="1" parent="1"><mxGeometry x="1190" y="30" width="300" height="76" as="geometry"/></mxCell>
+        <mxCell id="n_start" value="开始 · 承（二）批量导入" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="60" y="104" width="180" height="40" as="geometry"/></mxCell>
+        <mxCell id="g5" value="五、匹配生效：商机分配页与移动端「待分配」视图过滤" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#cccccc;fontSize=12;fontStyle=1;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="152" width="1420" height="26" as="geometry"/></mxCell>
+        <!-- 激活条 -->
+        <mxCell id="am5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="595" y="200" width="10" height="650" as="geometry"/></mxCell>
+        <mxCell id="as8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="1045" y="240" width="10" height="560" as="geometry"/></mxCell>
+        <!-- 片段：是否超级管理员（alt），内嵌逐条匹配（loop）与是否归属本人（alt） -->
+        <mxCell id="fa6" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="320" width="1420" height="405" as="geometry"/></mxCell>
+        <mxCell id="fa6g0" value="[当前登录人是超级管理员]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="96" y="320" width="600" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa6d1" style="endArrow=none;dashed=1;html=1;strokeColor=#666666;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="40" y="405" as="sourcePoint"/><mxPoint x="1460" y="405" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="fa6g1" value="[其他人员]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="50" y="409" width="600" height="22" as="geometry"/></mxCell>
+        <mxCell id="fl1" value="loop" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="440" width="1380" height="270" as="geometry"/></mxCell>
+        <mxCell id="fl1g0" value="[每条商机]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="116" y="440" width="400" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa7" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="80" y="570" width="1340" height="125" as="geometry"/></mxCell>
+        <mxCell id="fa7g0" value="[匹配到的查看人是当前登录人]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="136" y="570" width="400" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa7d1" style="endArrow=none;dashed=1;html=1;strokeColor=#666666;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="80" y="632" as="sourcePoint"/><mxPoint x="1420" y="632" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="fa7g1" value="[查看人是其他人员，或未匹配到查看人]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="636" width="400" height="22" as="geometry"/></mxCell>
+        <!-- 消息：五、匹配生效（查询与列表范围） -->
+        <mxCell id="s7_01" value="1. 进入商机分配页、移动端「待分配」视图或执行「查询」" style="endArrow=block;endFill=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="150" y="205" as="sourcePoint"/><mxPoint x="600" y="205" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="s7_02" value="2. 按筛选条件查询商机" style="endArrow=block;endFill=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="245" as="sourcePoint"/><mxPoint x="1050" y="245" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="s7_03" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="260" as="sourcePoint"/><mxPoint x="1050" y="290" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="260"/><mxPoint x="1085" y="290"/></Array></mxGeometry></mxCell>
+        <mxCell id="s7_03t" value="3. 取参与分配的商机：排除已作废、尚未审核的爬虫商机、转招投标审批进行中的商机" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="252" width="365" height="60" as="geometry"/></mxCell>
+        <!-- 消息：超级管理员 -->
+        <mxCell id="s7_04" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="355" as="sourcePoint"/><mxPoint x="1050" y="385" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="355"/><mxPoint x="1085" y="385"/></Array></mxGeometry></mxCell>
+        <mxCell id="s7_04t" value="4a. 不按查看范围过滤，取全部参与分配的商机" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="350" width="365" height="40" as="geometry"/></mxCell>
+        <!-- 消息：其他人员逐条匹配 -->
+        <mxCell id="s7_05" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="485" as="sourcePoint"/><mxPoint x="1050" y="515" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="485"/><mxPoint x="1085" y="515"/></Array></mxGeometry></mxCell>
+        <mxCell id="s7_05t" value="4b. 按业务区域匹配查看人：有市时先找市级配置，未配置或查看人已停用改找省级；只有省时从省级开始；省级也没有或已停用、或商机无业务区域时取默认查看人；默认查看人未设置或已停用视为未匹配" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="462" width="330" height="104" as="geometry"/></mxCell>
+        <mxCell id="s7_06" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="600" as="sourcePoint"/><mxPoint x="1050" y="622" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="600"/><mxPoint x="1085" y="622"/></Array></mxGeometry></mxCell>
+        <mxCell id="s7_06t" value="5a. 该商机列入查询结果" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="598" width="365" height="26" as="geometry"/></mxCell>
+        <mxCell id="s7_07" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="664" as="sourcePoint"/><mxPoint x="1050" y="686" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="664"/><mxPoint x="1085" y="686"/></Array></mxGeometry></mxCell>
+        <mxCell id="s7_07t" value="5b. 该商机不列入，当前登录人看不到" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="662" width="365" height="26" as="geometry"/></mxCell>
+        <!-- 消息：返回与显示 -->
+        <mxCell id="s7_08" value="6. 返回查看范围内的商机" style="endArrow=open;endFill=0;dashed=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="770" as="sourcePoint"/><mxPoint x="600" y="770" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="s7_09" value="7. 显示商机列表；商机分配页无数据时显示「暂无商机」" style="endArrow=open;endFill=0;dashed=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="830" as="sourcePoint"/><mxPoint x="150" y="830" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 说明：生效时机、影响范围与移动端视图显示 -->
+        <mxCell id="n_rule" value="每次查询按当前配置匹配，配置新增、编辑、删除或更换默认查看人后，下次查询即生效；不改变商机数据，不派发待办，不设置负责人，不影响商机列表、商机详情和公海池；对已显示的商机分配、调整负责人时，提交仍按分配查看范围校验（超级管理员不受限），越权提示「商机「{名称}」不在您的分配查看范围内，不可分配」。移动端商机「待分配」视图只对任一地区的查看人、默认查看人和超级管理员显示，其他人员不显示该视图" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=12;align=left;spacingLeft=8;" vertex="1" parent="1"><mxGeometry x="640" y="862" width="820" height="84" as="geometry"/></mxCell>
+        <!-- 结束节点 -->
+        <mxCell id="n_end" value="结束" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="60" y="950" width="180" height="40" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

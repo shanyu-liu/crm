@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="客户审批状态流转图" id="customer-approval-state">
+    <mxGraphModel dx="1300" dy="870" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="870" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1300" height="870" as="geometry"/></mxCell>
+        <!-- 初始节点 -->
+        <mxCell id="i1" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="618" y="30" width="24" height="24" as="geometry"/></mxCell>
+        <!-- 状态 -->
+        <mxCell id="s1" value="&lt;b&gt;审批中&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;新增审批中，&lt;br&gt;审批完成前不能修改&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="500" y="170" width="260" height="110" as="geometry"/></mxCell>
+        <mxCell id="s3" value="&lt;b&gt;已驳回&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;保留在本模块，&lt;br&gt;可修改后再次提交&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1"><mxGeometry x="60" y="170" width="240" height="110" as="geometry"/></mxCell>
+        <mxCell id="s2" value="&lt;b&gt;审批通过&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;可被下游选用；&lt;br&gt;存量客户无审批状态时视为审批通过&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1"><mxGeometry x="960" y="170" width="280" height="110" as="geometry"/></mxCell>
+        <mxCell id="s4" value="&lt;b&gt;变更审批中&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;有在途变更时显示，优先于记录状态；&lt;br&gt;审批完成前不能再次修改&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1"><mxGeometry x="960" y="560" width="280" height="110" as="geometry"/></mxCell>
+        <!-- 说明 -->
+        <mxCell id="n_note" value="说明：&lt;br&gt;1. 客户类审批在工作台审批中心处理，审批节点与审批人由审批流程配置决定；&lt;br&gt;2. 撤回只能由申请人本人操作；&lt;br&gt;3. 编辑客户无实际改动时不发起变更审批；&lt;br&gt;4. 关键人、经营单元的审批状态与客户同一口径。" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;fontSize=12;align=left;spacingLeft=10;spacingRight=10;" vertex="1" parent="1"><mxGeometry x="60" y="510" width="800" height="140" as="geometry"/></mxCell>
+        <!-- 迁移：新增审批 -->
+        <mxCell id="t_i1" value="新增客户提交&lt;br&gt;（发起新增审批）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="i1" target="s1"><mxGeometry relative="1" as="geometry"><mxPoint x="80" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_pass" value="审批通过&lt;br&gt;（再校验一次税号唯一）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;endArrow=block;endFill=1;" edge="1" parent="1" source="s1" target="s2"><mxGeometry relative="1" as="geometry"><mxPoint y="-26" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_rej" value="审批驳回&lt;br&gt;（审批意见必填）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0;exitY=0.4;entryX=1;entryY=0.4;endArrow=block;endFill=1;" edge="1" parent="1" source="s1" target="s3"><mxGeometry relative="1" as="geometry"><mxPoint y="-26" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_wd" value="申请人本人撤回：恢复到提交前的审批状态&lt;br&gt;（首次新增提交被撤回时记为已驳回）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.2;exitY=0;entryX=0.5;entryY=0;endArrow=open;endFill=0;" edge="1" parent="1" source="s1" target="s3"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="552" y="120"/><mxPoint x="180" y="120"/></Array><mxPoint y="-24" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_resub" value="修改后再次提交&lt;br&gt;（重新发起新增审批）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.3;entryY=1;endArrow=block;endFill=1;" edge="1" parent="1" source="s3" target="s1"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="180" y="380"/><mxPoint x="578" y="380"/></Array><mxPoint y="26" as="offset"/></mxGeometry></mxCell>
+        <!-- 迁移：变更审批 -->
+        <mxCell id="t_24" value="编辑客户且有实际改动&lt;br&gt;（发起变更审批）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.25;exitY=1;entryX=0.25;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="s2" target="s4"><mxGeometry relative="1" as="geometry"><mxPoint x="-100" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_42" value="审批通过：改动写入原记录&lt;br&gt;驳回或撤回：拟变更内容&lt;br&gt;丢弃，原记录不变" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.75;exitY=0;entryX=0.75;entryY=1;endArrow=block;endFill=1;" edge="1" parent="1" source="s4" target="s2"><mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_44" value="审批通过时业务校验失败：&lt;br&gt;申请保持审批中" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.3;exitY=1;entryX=0.7;entryY=1;endArrow=block;endFill=1;" edge="1" parent="1" source="s4" target="s4"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1044" y="730"/><mxPoint x="1156" y="730"/></Array><mxPoint y="28" as="offset"/></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

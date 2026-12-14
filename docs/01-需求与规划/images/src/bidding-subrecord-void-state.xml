@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="子记录作废状态流转图" id="bidding-subrecord-void-state">
+    <mxGraphModel dx="1070" dy="740" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1070" pageHeight="740" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1070" height="740" as="geometry"/></mxCell>
+        <!-- 初始入口（实心圆） -->
+        <mxCell id="i1" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="40" y="128" width="24" height="24" as="geometry"/></mxCell>
+        <!-- 状态 -->
+        <mxCell id="s_normal" value="&lt;b&gt;正常&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;是否作废：否&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1"><mxGeometry x="140" y="90" width="240" height="100" as="geometry"/></mxCell>
+        <mxCell id="s_pending" value="&lt;b&gt;作废审批中&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;是否作废：作废审批中&lt;br&gt;招投标详情、费用列表中&lt;br&gt;不提供审批、编辑、作废操作&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1"><mxGeometry x="580" y="90" width="260" height="100" as="geometry"/></mxCell>
+        <mxCell id="s_void" value="&lt;b&gt;已作废&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;是否作废：是&lt;br&gt;记录保留&lt;/font&gt;" style="shape=ext;double=1;rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1"><mxGeometry x="580" y="440" width="260" height="100" as="geometry"/></mxCell>
+        <mxCell id="f_void" value="" style="ellipse;shape=endState;fillColor=#000000;strokeColor=#000000;html=1;" vertex="1" parent="1"><mxGeometry x="920" y="475" width="30" height="30" as="geometry"/></mxCell>
+        <!-- 迁移 -->
+        <mxCell id="t_new" value="新增登记" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;endArrow=block;endFill=1;" edge="1" parent="1" source="i1" target="s_normal"><mxGeometry relative="1" as="geometry"><mxPoint y="-14" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_apply" value="申请作废&lt;br&gt;（作废原因必填，≤500 字）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.3;entryX=0;entryY=0.3;endArrow=block;endFill=1;" edge="1" parent="1" source="s_normal" target="s_pending"><mxGeometry relative="1" as="geometry"><mxPoint y="-24" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_reject" value="审批人驳回&lt;br&gt;（审批意见必填）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;exitX=0;exitY=0.7;entryX=1;entryY=0.7;endArrow=block;endFill=1;" edge="1" parent="1" source="s_pending" target="s_normal"><mxGeometry relative="1" as="geometry"><mxPoint y="24" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_withdraw" value="申请人本人撤回" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;exitX=0.2;exitY=1;entryX=0.5;entryY=1;endArrow=block;endFill=1;" edge="1" parent="1" source="s_pending" target="s_normal"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="632" y="290"/><mxPoint x="260" y="290"/></Array><mxPoint y="-12" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_pass" value="审批通过&lt;br&gt;（开标结果不再计入投标结果，&lt;br&gt;按其余有效结果重算）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="s_pending" target="s_void"><mxGeometry relative="1" as="geometry"><mxPoint x="80" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_void_end" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;endArrow=block;endFill=1;" edge="1" parent="1" source="s_void" target="f_void"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <!-- 说明 -->
+        <mxCell id="n_note" value="说明：适用招标文件、标书制作、开标结果、竞对信息、投标费用、开标质疑、开标复盘、改进措施 8 类对象；&lt;br&gt;同一对象同时只能有一条在途作废申请；所属项目已作废或立项审批在途时，不能申请也不能审批；&lt;br&gt;申请时和审批通过时各校验一次对象自身限制，校验不通过时保持当前状态。" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="610" width="990" height="80" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

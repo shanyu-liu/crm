@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="招投标立项分配接收人时序图（三）匹配派发" id="bidding-assign-receiver-sequence-part3">
+    <mxGraphModel dx="1500" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="980" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1500" height="980" as="geometry"/></mxCell>
+        <!-- 参与者（顶部） -->
+        <mxCell id="p1" value="审批人 / 操作人员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="30" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="p2" value="接收人" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="p3" value="CRM 系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="930" y="40" width="240" height="56" as="geometry"/></mxCell>
+        <!-- 生命线 -->
+        <mxCell id="l1" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="150" y="96" as="sourcePoint"/><mxPoint x="150" y="900" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l2" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="600" y="96" as="sourcePoint"/><mxPoint x="600" y="900" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="l3" style="endArrow=none;dashed=1;strokeColor=#999999;dashPattern=4 4;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="96" as="sourcePoint"/><mxPoint x="1050" y="900" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 参与者（底部镜像） -->
+        <mxCell id="bp1" value="审批人 / 操作人员" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="30" y="900" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp2" value="接收人" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="480" y="900" width="240" height="56" as="geometry"/></mxCell>
+        <mxCell id="bp3" value="CRM 系统" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="930" y="900" width="240" height="56" as="geometry"/></mxCell>
+        <!-- 说明、开始节点、分组标题 -->
+        <mxCell id="nt" value="承（二）批量导入&lt;br&gt;本图：五、匹配派发：转招投标审批通过后派发待办" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=12;align=left;spacingLeft=8;" vertex="1" parent="1"><mxGeometry x="1190" y="30" width="300" height="76" as="geometry"/></mxCell>
+        <mxCell id="n_start" value="开始 · 承（二）批量导入" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="60" y="104" width="180" height="40" as="geometry"/></mxCell>
+        <mxCell id="g5" value="五、匹配派发" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#cccccc;fontSize=12;fontStyle=1;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="152" width="1420" height="26" as="geometry"/></mxCell>
+        <!-- 激活条 -->
+        <mxCell id="as8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="1045" y="205" width="10" height="545" as="geometry"/></mxCell>
+        <mxCell id="ar1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;" vertex="1" parent="1"><mxGeometry x="595" y="712" width="10" height="22" as="geometry"/></mxCell>
+        <!-- 片段：去重（alt），内嵌可用接收人（alt） -->
+        <mxCell id="fa6" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="360" width="1420" height="395" as="geometry"/></mxCell>
+        <mxCell id="fa6g0" value="[该商机已有未处理的同类待办]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="96" y="360" width="600" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa6d1" style="endArrow=none;dashed=1;html=1;strokeColor=#666666;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="40" y="440" as="sourcePoint"/><mxPoint x="1460" y="440" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="fa6g1" value="[无同类待办]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="50" y="444" width="600" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa7" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=50;height=22;fillColor=none;strokeColor=#333333;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="60" y="590" width="1380" height="150" as="geometry"/></mxCell>
+        <mxCell id="fa7g0" value="[无可用接收人：默认接收人未设置、已停用或没有招投标立项分配菜单权限]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="116" y="590" width="800" height="22" as="geometry"/></mxCell>
+        <mxCell id="fa7d1" style="endArrow=none;dashed=1;html=1;strokeColor=#666666;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="60" y="665" as="sourcePoint"/><mxPoint x="1440" y="665" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="fa7g1" value="[匹配到可用接收人]" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="70" y="669" width="400" height="22" as="geometry"/></mxCell>
+        <!-- 消息：审批通过与去重 -->
+        <mxCell id="s6_01" value="1. 转招投标申请审批通过" style="endArrow=block;endFill=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="150" y="205" as="sourcePoint"/><mxPoint x="1050" y="205" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="s6_02" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="225" as="sourcePoint"/><mxPoint x="1050" y="255" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="225"/><mxPoint x="1085" y="255"/></Array></mxGeometry></mxCell>
+        <mxCell id="s6_02t" value="2. 商机进入招投标阶段，立项分配状态置为「待分配」，清空投标负责人，记录转招投标时间；记操作日志「转为招投标项目，进入待分配列表」" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="212" width="365" height="56" as="geometry"/></mxCell>
+        <mxCell id="s6_03" value="3. 审批通过，商机进入招投标立项分配页待分配" style="endArrow=open;endFill=0;dashed=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="295" as="sourcePoint"/><mxPoint x="150" y="295" as="targetPoint"/></mxGeometry></mxCell>
+        <mxCell id="s6_04" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="315" as="sourcePoint"/><mxPoint x="1050" y="345" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="315"/><mxPoint x="1085" y="345"/></Array></mxGeometry></mxCell>
+        <mxCell id="s6_04t" value="4. 去重：查该商机是否已有未处理的「二次分配」类待办（待指定投标负责人）" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="310" width="365" height="40" as="geometry"/></mxCell>
+        <!-- 消息：去重分支 -->
+        <mxCell id="s6_05" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="395" as="sourcePoint"/><mxPoint x="1050" y="425" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="395"/><mxPoint x="1085" y="425"/></Array></mxGeometry></mxCell>
+        <mxCell id="s6_05t" value="5a. 不重复生成，本次不派发" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="392" width="365" height="36" as="geometry"/></mxCell>
+        <mxCell id="s6_06" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="480" as="sourcePoint"/><mxPoint x="1050" y="510" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="480"/><mxPoint x="1085" y="510"/></Array></mxGeometry></mxCell>
+        <mxCell id="s6_06t" value="5b. 按商机业务区域匹配接收人：有市时先找该市的市级配置；未配置或接收人不可用（已停用、没有招投标立项分配菜单权限）时找所属省的省级配置；仍未找到给默认接收人。只有省时从省级开始找；无业务区域时直接给默认接收人" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="462" width="365" height="110" as="geometry"/></mxCell>
+        <!-- 消息：派发分支 -->
+        <mxCell id="s6_07" style="endArrow=block;endFill=1;html=1;fontSize=12;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="620" as="sourcePoint"/><mxPoint x="1050" y="650" as="targetPoint"/><Array as="points"><mxPoint x="1085" y="620"/><mxPoint x="1085" y="650"/></Array></mxGeometry></mxCell>
+        <mxCell id="s6_07t" value="6a. 不派发待办，商机仍留在招投标立项分配页待分配" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="1095" y="615" width="345" height="40" as="geometry"/></mxCell>
+        <mxCell id="s6_08" value="6b. 派发一条「二次分配」待办：「「{商机名称}」商机已转招投标，待指定投标负责人」&lt;br&gt;优先级高，截止时间为派发当天往后第 3 天 18:00" style="endArrow=block;endFill=1;html=1;fontSize=12;verticalAlign=bottom;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1050" y="722" as="sourcePoint"/><mxPoint x="600" y="722" as="targetPoint"/></mxGeometry></mxCell>
+        <!-- 生效时机说明 -->
+        <mxCell id="nt2" value="注：每次派发都按当时的配置匹配。配置新增、编辑、删除或更换默认接收人后，只影响之后派发的待办，已派发的待办不转给新的接收人" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;fontSize=12;align=left;spacingLeft=10;" vertex="1" parent="1"><mxGeometry x="40" y="780" width="1420" height="36" as="geometry"/></mxCell>
+        <!-- 结束节点 -->
+        <mxCell id="n_end" value="结束" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1"><mxGeometry x="60" y="835" width="180" height="40" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="draw.io">
+  <diagram name="招投标立项分配状态流转图" id="bidding-assign-state">
+    <mxGraphModel dx="1100" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="spacer" value="" style="fillColor=none;strokeColor=none;opacity=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="1100" height="760" as="geometry"/></mxCell>
+        <!-- 初始节点 -->
+        <mxCell id="i1" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="368" y="40" width="24" height="24" as="geometry"/></mxCell>
+        <!-- 状态 -->
+        <mxCell id="s1" value="&lt;b&gt;待分配&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;已转招投标·无投标负责人&lt;br&gt;（立项分配状态无值时按待分配显示）&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1"><mxGeometry x="240" y="160" width="280" height="100" as="geometry"/></mxCell>
+        <mxCell id="s2" value="&lt;b&gt;已分配&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;有投标负责人&lt;br&gt;保存项目草稿时仍为已分配&lt;/font&gt;" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1"><mxGeometry x="760" y="160" width="280" height="100" as="geometry"/></mxCell>
+        <mxCell id="s3" value="&lt;b&gt;已立项&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;终态：只能查看，&lt;br&gt;不能指定、改派、批量勾选&lt;/font&gt;" style="shape=ext;double=1;rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1"><mxGeometry x="760" y="420" width="280" height="100" as="geometry"/></mxCell>
+        <mxCell id="e1" value="" style="ellipse;shape=endState;fillColor=#000000;strokeColor=#000000;html=1;" vertex="1" parent="1"><mxGeometry x="885" y="620" width="30" height="30" as="geometry"/></mxCell>
+        <!-- 说明 -->
+        <mxCell id="n_note" value="说明：&lt;br&gt;1. 「待指定投标负责人」待办只派一条：按商机业务区域依次匹配市级、省级、默认接收人，均不可用时不派，商机仍进入待分配；&lt;br&gt;2. 指定或改派后关闭「待指定投标负责人」及原「请创建招投标项目」待办，给新投标负责人派「请创建招投标项目」待办；&lt;br&gt;3. 商机作废后不在本页显示；关联项目中标后商机变为已赢单，关联项目作废后不解除关联，立项分配状态均仍为已立项。" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;fontSize=12;align=left;spacingLeft=10;spacingRight=10;" vertex="1" parent="1"><mxGeometry x="60" y="420" width="620" height="170" as="geometry"/></mxCell>
+        <!-- 迁移 -->
+        <mxCell id="t_i1" value="商机转招投标审批通过&lt;br&gt;（派一条「待指定投标负责人」待办）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="i1" target="s1"><mxGeometry relative="1" as="geometry"><mxPoint x="140" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_12" value="指定投标负责人&lt;br&gt;（含批量指定）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;endArrow=block;endFill=1;" edge="1" parent="1" source="s1" target="s2"><mxGeometry relative="1" as="geometry"><mxPoint y="-24" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_22" value="改派（新投标负责人须与当前不同）" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.25;exitY=0;entryX=0.75;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="s2" target="s2"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="830" y="110"/><mxPoint x="970" y="110"/></Array><mxPoint y="-14" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_23" value="投标负责人（或超管代为）创建&lt;br&gt;招投标项目并提交立项审批或快捷创建" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="s2" target="s3"><mxGeometry relative="1" as="geometry"><mxPoint x="-150" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="t_3e" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;" edge="1" parent="1" source="s3" target="e1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
