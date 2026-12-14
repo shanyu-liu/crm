@@ -1,0 +1,192 @@
+/* 业务组件：半屏表单、跟进时间线 */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+}
+
+/* 拖拽条：原型 .grip，36×4 居中 */
+.sheet::before {
+  content: '';
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 0;
+  border-radius: 2px;
+  background: var(--grip);
+}
+
+/* 标题栏：原型 .sh，标题靠左 16px 加粗，关闭图标靠右 */
+.sheetHead {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 8px 0 20px;
+}
+
+.sheetHeadText {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheetTitle {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sheetSub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheetClose {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  font-size: 20px;
+  color: var(--text-muted);
+}
+
+.sheetBody {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 底部一个通栏主按钮：原型 .sf + .btn.p，渐变底 + 主色投影 */
+.sheetFoot {
+  flex-shrink: 0;
+  padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
+}
+
+.sheetFoot :global(.adm-button-primary) {
+  --border-radius: 14px;
+  height: 46px;
+  border: none;
+  background: var(--gradient-btn);
+  box-shadow: var(--shadow-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 跟进时间线：原型 .tl / .ti，空心主色圆点 + 轨道色竖线，末项（最早一轮）圆点置灰 */
+.timeline {
+  list-style: none;
+  padding-top: 6px;
+}
+
+.follow {
+  position: relative;
+  padding: 0 0 18px 22px;
+}
+
+/* 圆点：原型 .tdot，12px 白底 3px 主色描边；z-index 让圆点压在竖线之上 */
+.follow::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--primary);
+  border-radius: 50%;
+  background: var(--bg-card);
+}
+
+/* 竖线：原型 .ti::before，bottom 取负值以接上下一项圆点 */
+.follow:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--line-track);
+}
+
+.follow:last-child {
+  padding-bottom: 4px;
+}
+
+.follow:last-child::before {
+  border-color: var(--border-dash);
+  background: var(--line-track);
+}
+
+/* 头部：原型 .th，13px，时间靠右弱色 */
+.followHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.followRound {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.followTime {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.followContent {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* 下次计划提示：原型 .tp，浅灰填充底 + 8px 圆角 */
+.followPlan {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.followPlan b {
+  margin-right: 8px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.followMeta {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.overdue {
+  color: var(--danger);
+}
+
+.recommend {
+  font-size: 14px;
+  color: var(--success);
+}

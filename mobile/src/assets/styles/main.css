@@ -1,31 +1,121 @@
 /* ===== 全局样式 ===== */
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* 设计 token 取自重设计原型（:host 变量） */
 :root {
-  --primary:       #1677FF;
-  --primary-light: #4096FF;
-  --primary-dark:  #0958D9;
-  --bg-page:       #F5F7FA;
+  --primary:       #2E5BFF;
+  --primary-light: #5F8DFF;
+  --primary-dark:  #1737A8;
+  --primary-bg:    #EEF2FF;
+  --bg-page:       #F3F5F9;
   --bg-card:       #FFFFFF;
-  --text-primary:  #1A1D23;
-  --text-secondary:#5C6370;
-  --text-muted:    #8C909A;
-  --border:        #E8EBF0;
-  --shadow-sm:     0 1px 4px rgba(0,0,0,0.06);
-  --shadow-md:     0 4px 16px rgba(0,0,0,0.08);
-  --shadow-lg:     0 8px 32px rgba(0,0,0,0.12);
+  --text-primary:  #0F172A;
+  --text-secondary:#5B6478;
+  /* 原型 #9AA3B5 白底对比度仅 2.5:1，按无障碍 AA（4.5:1）调深：白底 5.2:1、浅灰填充底 4.9:1 */
+  --text-muted:    #646D80;
+  --border:        #EDF0F5;
+  --success:       #16A34A;
+  --warning:       #F59E0B;
+  --danger:        #E5484D;
+  --violet:        #7C3AED;
+  --cyan:          #0891B2;
+  /* 原型卡片投影 */
+  --shadow-card:   0 6px 24px rgba(15, 23, 42, 0.06);
+  /* 主按钮 / 头部渐变 */
+  --gradient-primary: linear-gradient(135deg, #5F8DFF 0%, #2E5BFF 100%);
+  --gradient-hero: linear-gradient(160deg, #1737A8 0%, #2E5BFF 55%, #5F8DFF 100%);
   --radius-sm:     8px;
   --radius-md:     12px;
   --radius-lg:     16px;
-  --radius-xl:     24px;
+  --radius-card:   18px;
+  /* 状态标签浅底色（原型 .chip）；warning 字色比 --warning 深，保证浅底上的对比度 */
+  --chip-primary-bg: #EAF0FF;
+  --chip-success-bg: #E8F7EE;
+  --chip-warning-bg: #FFF3E0;
+  --chip-warning-text: #D97706;
+  --chip-danger-bg:  #FDECEC;
+  --chip-violet-bg:  #F1EBFF;
+  --chip-gray-bg:    #F1F3F7;
+  --chip-gray-text:  #6B7280;
+  /* 半透明红底（原型 .seg 选中项里的数量徽标），叠在浅蓝底上 */
+  --danger-soft:     rgba(229, 72, 77, 0.12);
+  /* 返回栏 / 底部操作栏 / 底部页签的半透明底（原型 .nav / .bar / .tabbar） */
+  --bg-nav:        rgba(243, 245, 249, 0.9);
+  --bg-bar:        rgba(255, 255, 255, 0.94);
+  --bg-tabbar:     rgba(255, 255, 255, 0.92);
+  /* 次按钮描边、分段控件描边、分段未选中字色、深色底上的文字 */
+  --border-strong: #DCE3F0;
+  --border-seg:    #E8EDF5;
+  /* 筛选选项胶囊未选中描边（原型 .opt） */
+  --border-opt:    #E2E8F0;
+  /* 分段控件未选中字色：原 #768196 白底仅 3.9:1，按 AA 调深与 --text-muted 一致（白底 5.2:1） */
+  --text-weak:     var(--text-muted);
+  --text-inverse:  #FFFFFF;
+  /* 禁用态 */
+  --bg-disabled:   #F1F3F7;
+  --text-disabled: #A8B0BE;
+  /* 主按钮（原型 .btn.p）渐变与投影；--gradient-primary 是快捷入口蓝色块（原型 .qi.b）的渐变，起始色不同 */
+  --gradient-btn:  linear-gradient(135deg, #4F7BFF 0%, #2E5BFF 100%);
+  --shadow-primary: 0 6px 16px rgba(46, 91, 255, 0.3);
+  /* 工作台快捷入口图标块（原型 .qi.g / .v / .o）的渐变与同色投影；蓝色块沿用 --gradient-primary */
+  --gradient-quick-green:  linear-gradient(135deg, #4ADE80 0%, #10B981 100%);
+  --gradient-quick-violet: linear-gradient(135deg, #B69CFF 0%, #7C3AED 100%);
+  --gradient-quick-orange: linear-gradient(135deg, #FCD34D 0%, #F59E0B 100%);
+  --shadow-quick-blue:   0 6px 14px rgba(46, 91, 255, 0.3);
+  --shadow-quick-green:  0 6px 14px rgba(16, 185, 129, 0.28);
+  --shadow-quick-violet: 0 6px 14px rgba(124, 58, 237, 0.28);
+  --shadow-quick-orange: 0 6px 14px rgba(245, 158, 11, 0.3);
+  /* 渐变头部上的两个半透明装饰圆（原型 .hero::before / ::after） */
+  --hero-circle-lg: rgba(255, 255, 255, 0.08);
+  --hero-circle-sm: rgba(255, 255, 255, 0.06);
+  /* 图标按钮按下底色（原型 .ibtn:active） */
+  --bg-press: rgba(15, 23, 42, 0.08);
+  /* 列表卡片底栏浅底、无负责人弱字、拜访卡正文字色（原型 .lfoot / .owner 无负责人 / 拜访正文） */
+  --bg-foot:       #FAFBFD;
+  /* 原 #B4BCCB 白底仅 1.9:1，按 AA 调深：白底 4.8:1、浅灰填充底 4.6:1；比 --text-muted 略浅以保留层级 */
+  --text-faint:    #697284;
+  --text-body:     #334155;
+  /* 输入框、选择框、计划提示块的浅灰填充底（原型 .inp / .sel / .tp / .sobj） */
+  --bg-fill:       #F6F8FB;
+  /* 时间线竖线、步骤条未完成连线（原型 .ti::before / .step::before） */
+  --line-track:    #E6EAF2;
+  /* 时间线末项圆点描边、上传框虚线（原型 .ti:last-child .tdot / .up） */
+  --border-dash:   #CBD5E1;
+  /* 登录页渐变底与登录卡投影（原型 .lgin / .lgin .box） */
+  --gradient-login: linear-gradient(165deg, #0F2A8C 0%, #2E5BFF 60%, #6E9BFF 100%);
+  --shadow-login:   0 20px 50px rgba(10, 30, 100, 0.3);
+  /* iOS 分段控件选中块的轻投影（客户详情吸顶页签） */
+  --shadow-seg:     0 1px 3px rgba(15, 23, 42, 0.12), 0 1px 1px rgba(15, 23, 42, 0.04);
+  /* 「我的」头部卡渐变（原型 .mhead） */
+  --gradient-mine:  linear-gradient(135deg, #1E3FBF 0%, #2E5BFF 100%);
+  /* 深色渐变底上的半透明玻璃块：登录 logo / 「我的」头像与角色标签 / logo 内描边 / 加载圈轨道 */
+  --glass-bg:        rgba(255, 255, 255, 0.18);
+  --glass-bg-strong: rgba(255, 255, 255, 0.2);
+  --glass-line:      rgba(255, 255, 255, 0.3);
+  --glass-track:     rgba(255, 255, 255, 0.4);
+  /* 登录页两个装饰圆（原型 .lgin::before / ::after） */
+  --login-circle-lg: rgba(255, 255, 255, 0.07);
+  --login-circle-sm: rgba(255, 255, 255, 0.05);
+  /* 青色图标块浅底（原型 .mi.cyan） */
+  --chip-cyan-bg:  #E6F7FA;
+  /* 琥珀色提示条（原型 .alert.amber），白底以外的警示提示用；#B45309 在 #FFF7DB 上 4.7:1 */
+  --alert-amber-bg:   #FFF7DB;
+  --alert-amber-text: #B45309;
+  /* 底部弹层顶部圆角与拖拽条（原型 .sheet / .grip） */
+  --radius-sheet:  22px;
+  --grip:          #DDE2EA;
+  --space-xs:      4px;
+  --space-sm:      8px;
+  --space-md:      12px;
+  --space-lg:      16px;
 }
 
 body {
-  font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   background-color: var(--bg-page);
   color: var(--text-primary);
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
@@ -38,35 +128,60 @@ body {
   background-color: var(--bg-page);
 }
 
-/* Ant Design Mobile 覆盖 */
+/* Ant Design Mobile 主题变量 */
 :root {
-  --adm-color-primary: #1677FF;
-  --adm-color-success: #00B42A;
-  --adm-color-warning: #FF7D00;
-  --adm-color-danger:  #F53F3F;
-  --adm-font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+  --adm-color-primary: #2E5BFF;
+  --adm-color-success: #16A34A;
+  --adm-color-warning: #F59E0B;
+  --adm-color-danger:  #E5484D;
+  --adm-color-text: #0F172A;
+  /* 与 --text-muted 同步调深（原 #9AA3B5 白底 2.5:1），antd 占位文字与描述色一并达 AA */
+  --adm-color-weak: var(--text-muted);
+  --adm-color-border: #EDF0F5;
+  --adm-color-background: #FFFFFF;
+  --adm-font-size-main: 15px;
+  --adm-font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
-/* NavBar 统一样式 */
+/* 返回栏：页面底色半透明毛玻璃，无分隔线，标题 17px 加粗（原型 .nav） */
 .adm-nav-bar {
-  background: var(--bg-card) !important;
-  border-bottom: 1px solid var(--border) !important;
-  font-weight: 600 !important;
-  color: var(--text-primary) !important;
+  background: var(--bg-nav);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-/* List 统一样式 */
-.adm-list {
+.adm-nav-bar-title {
+  font-size: 17px;
+}
+
+/* 列表项字号：antd 默认取 --adm-font-size-9（17px），沿用项目原有的 15px。
+   加 :root 提高优先级：antd 的 list.css 随组件按需加载，可能晚于本文件，同优先级时会被它覆盖 */
+:root .adm-list {
   --adm-list-item-padding-left: 16px;
   --adm-list-item-padding-right: 16px;
+  --font-size: 15px;
 }
 
-.adm-list-item-content-main {
-  font-size: 15px !important;
-  color: var(--text-primary) !important;
+/* 页内提示条：原型 .alert，与卡片同宽留白、12px 圆角、无描边、13px；
+   info 用浅蓝底深蓝字（.alert.blue），alert 用琥珀底（.alert.amber）。同样加 :root 防止被按需加载的组件样式覆盖 */
+:root .adm-notice-bar {
+  --font-size: 13px;
+  --icon-font-size: 16px;
+  margin: 12px 16px 0;
+  padding: 10px 14px;
+  border: none;
+  border-radius: var(--radius-md);
 }
 
-/* TabBar 统一样式 */
-.adm-tab-bar {
-  background: var(--bg-card) !important;
+/* 叠加 .adm-notice-bar 把优先级提到 (0,3,0)，高于 antd 的 .adm-notice-bar.adm-notice-bar-info，不依赖 CSS 加载顺序 */
+:root .adm-notice-bar.adm-notice-bar-info {
+  --background-color: var(--primary-bg);
+  --text-color: var(--primary-dark);
+}
+
+:root .adm-notice-bar.adm-notice-bar-alert {
+  --background-color: var(--alert-amber-bg);
+  --text-color: var(--alert-amber-text);
 }

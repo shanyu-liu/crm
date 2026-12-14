@@ -11,10 +11,11 @@
   },
   "dependencies": {
     "antd-mobile": "^5.42.3",
+    "antd-mobile-icons": "^0.3.0",
     "axios": "^1.16.0",
     "dayjs": "^1.11.20",
     "echarts": "^6.0.0",
-    "mockjs": "^1.1.0",
+    "pinyin-pro": "^3.26.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.14.2"

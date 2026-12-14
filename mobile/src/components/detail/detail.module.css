@@ -1,0 +1,161 @@
+/* 移动端详情：白底分组 + 横排键值行（左标签灰色定宽，右值左对齐可换行） */
+
+/* 详情分组统一为卡片：原型 .sec，左右 16px 留白 + 16px 圆角 + 卡片投影 */
+.section {
+  margin: 12px 16px 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 16px 0;
+}
+
+/* 区块标题：原型 .sec h3，15px 加粗，左侧 4px 主色竖条 */
+.title {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 4px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+.count {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.body {
+  padding: 0 16px 10px;
+}
+
+/* 键值行：原型 .kv，13.5px，标签定宽 96px 弱色 */
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.label {
+  flex-shrink: 0;
+  width: 96px;
+  color: var(--text-muted);
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.empty {
+  color: var(--text-faint);
+}
+
+/* 长文本：标签在上，值占整行 */
+.itemBlock {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.itemBlock .label {
+  width: auto;
+}
+
+.link {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--primary);
+  text-align: left;
+}
+
+/* 区块标题右侧的文字操作（如「新增」「全部」） */
+.headAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--primary);
+}
+
+/* 审批记录：每张单据一张浅灰卡（原型 .tp / .sobj 的填充底），节点用竖向步骤 */
+.flow {
+  margin-bottom: 10px;
+  padding: 12px 12px 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.flowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flowName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.flowMeta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.change {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.nodeDesc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+/* 审批节点步骤：字号与原型时间线（.th 13px / .tp 12.5px）一致，未完成连线用轨道色 */
+.flow :global(.adm-steps) {
+  --title-font-size: 13px;
+  --description-font-size: 12.5px;
+  --icon-size: 12px;
+  padding: 8px 0 0;
+}
+
+.flow :global(.adm-step-indicator)::after {
+  background: var(--line-track);
+}

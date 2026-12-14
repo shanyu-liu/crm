@@ -1,0 +1,162 @@
+/* 列表页头部（原型 .sbar.top / .srow / .sin / .fbtn / .ibtn.add / .segbar） */
+
+/* 吸顶：底色与页面一致，卡片滚到下面时不透出 */
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 12px 16px 8px;
+  background: var(--bg-page);
+}
+
+/* 嵌入底部页签时没有返回栏，顶部自己留出安全区 */
+.embedded {
+  padding-top: calc(env(safe-area-inset-top) + 12px);
+}
+
+.srow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 搜索框（原型 .sin）：40 高、圆角 12、白底阴影 */
+.sin {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.sinIcon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+/* 搜索入口：占满搜索框剩余宽度，点击进入搜索二级页 */
+.trigger {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ph {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+/* 搜索二级页的搜索栏（与「写跟进 · 选择对象」页同款）：搜索框 + 右侧「搜索」按钮，吸顶 */
+.sbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-page);
+}
+
+/* 输入框占满剩余宽度，右侧留给「搜索」按钮 */
+.sfield {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 筛选按钮（原型 .fbtn）：40 高、圆角 10，有条件生效时主色 */
+.fbtn {
+  position: relative;
+  flex-shrink: 0;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.fOn {
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 已选条件数徽标（原型 .bd）：18px 主色圆 */
+.bd {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--primary);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  color: var(--text-inverse);
+}
+
+/* 新增（原型 .ibtn.add）：40×40 白底阴影圆角 12 */
+.add {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.fbtn:active,
+.add:active {
+  opacity: 0.7;
+}
+
+/* 分段栏（原型 .segbar）：分段占满整行（按用户意见去掉右侧「共 N 条」） */
+.segbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.seg {
+  flex: 1;
+  min-width: 0;
+}

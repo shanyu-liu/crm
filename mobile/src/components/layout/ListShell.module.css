@@ -1,0 +1,6 @@
+/* 嵌入页签时：批量栏吸在滚动区底部 */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+}

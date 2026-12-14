@@ -1,0 +1,54 @@
+/* 原型 .seg.wrap：页面底色上，左右留 16px */
+.wrap {
+  padding: 12px 16px 0;
+}
+
+.bare {
+  padding: 0;
+}
+
+/* 原型 .seg：白底 + 细描边，圆角 12，内边距 3 */
+.seg {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--border-seg);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.item {
+  flex: 1;
+  height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-weak);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.on {
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 数量徽标：未选中灰底，选中时红底红字（原型 .seg em） */
+.count {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: var(--chip-gray-bg);
+  color: var(--text-muted);
+}
+
+.on .count {
+  background: var(--danger-soft);
+  color: var(--danger);
+}

@@ -1,0 +1,334 @@
+/* 客户详情：概览头卡 + 吸顶页签 + 卡片式内容 */
+
+.page {
+  padding-bottom: 16px;
+}
+
+/* 概览头卡：与 DetailHero 一致（原型 .dhead），白底大圆角卡片 + 投影 */
+.hero {
+  margin: 8px 16px 0;
+  padding: 18px 16px 16px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.name {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.tags {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 关键信息：原型 .dfacts，三栏等分、栏间竖线，小标签在上、值在下 */
+.facts {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+}
+
+.fact {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.fact:first-child {
+  padding-left: 0;
+}
+
+.fact + .fact {
+  border-left: 1px solid var(--border);
+}
+
+.factLabel {
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.factValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 返回栏右侧：审批中时代替「编辑」 */
+.navLocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* 快捷操作：与 DetailHero 一致（原型 .dacts），主按钮渐变，其余浅蓝底主色字 */
+.ops {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.op {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 14px;
+  background: var(--primary-bg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary);
+  transition: transform 0.1s;
+}
+
+.op:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.op:disabled {
+  background: var(--bg-disabled);
+  color: var(--text-disabled);
+  box-shadow: none;
+}
+
+.opPrimary {
+  background: var(--gradient-btn);
+  color: var(--text-inverse);
+  box-shadow: var(--shadow-primary);
+}
+
+/* 吸顶页签：iOS 分段控件风格（浅灰轨道 + 白底选中块）；吸顶时上下 8px 页底色留白 */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-top: 8px;
+  padding: 8px 16px;
+  background: var(--bg-page);
+  --title-font-size: 15px;
+}
+
+/* iOS 分段风格：浅灰轨道无描边；溢出遮罩取轨道色，overflow 裁掉遮罩露出的直角 */
+.tabs :global(.adm-tabs-header) {
+  --adm-color-background: var(--line-track);
+  padding: 4px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--line-track);
+  overflow: hidden;
+}
+
+/* 页签不压缩，宽度不够时整条横向滑动；选中项由 antd-mobile 自动滚到可视区 */
+.tabs :global(.adm-tabs-tab-wrapper) {
+  padding: 0 3px;
+}
+
+/* 宽松间距：每项左右 18px、上下 9px，避免文字挤在一起；内圆角 = 轨道圆角 12px - 内边距 4px */
+.tabs :global(.adm-tabs-tab) {
+  width: auto;
+  padding: 9px 18px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  text-align: center;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+/* iOS 分段选中项：白底浮起 + 轻投影，深色字 */
+.tabs :global(.adm-tabs-tab-active) {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-seg);
+}
+
+/* 胶囊已表达选中态，去掉默认下划线 */
+.tabs :global(.adm-tabs-tab-line) {
+  display: none;
+}
+
+/* 页签计数：小一号数字，跟随页签文字颜色 */
+.tabCount {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡片：与 DetailSection 一致（原型 .sec），16px 留白 + 16px 圆角 + 卡片投影 */
+.card {
+  margin: 12px 16px 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  padding: 4px 16px 0;
+}
+
+/* 卡片标题：原型 .sec h3，15px 加粗，左侧 4px 主色竖条 */
+.cardTitle {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cardTitle::before {
+  content: '';
+  flex-shrink: 0;
+  width: 4px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+.cardCount {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.cardAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--primary);
+}
+
+.cardBody {
+  padding: 0 16px 8px;
+}
+
+/* 卡片内的记录行 */
+.row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.row + .row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-top: 1px solid var(--border);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rowTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowDesc {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowArrow {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 14px;
+}
+
+.cardEmpty {
+  padding: 20px 0 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* 卡片底部「展开」 */
+.cardMore {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.searchWrap {
+  padding: 0 16px 8px;
+}
+
+/* 搜索框：原型 .inp，浅灰填充底 + 12px 圆角 */
+.searchWrap :global(.adm-search-bar) {
+  --background: var(--bg-fill);
+  --border-radius: var(--radius-md);
+}
+
+/* 搜索行：输入框占满剩余宽度，右侧放「搜索」按钮 */
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+}

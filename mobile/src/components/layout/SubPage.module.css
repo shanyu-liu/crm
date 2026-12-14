@@ -1,0 +1,92 @@
+/* 二级页面：返回栏 + 内容区滚动 + 底部操作栏，整页固定一屏高 */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  /* iOS Safari 工具栏会遮挡 100vh 底部，支持 dvh 的浏览器用动态视口高度 */
+  height: 100dvh;
+  background: var(--bg-page);
+}
+
+/* 返回栏外层只负责安全区，底色由 .adm-nav-bar 提供，避免两层半透明叠加 */
+.header {
+  flex-shrink: 0;
+  padding-top: env(safe-area-inset-top);
+  background: var(--bg-nav);
+}
+
+.header :global(.adm-nav-bar) {
+  background: transparent;
+}
+
+.body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 底部操作栏：原型 .bar，半透明毛玻璃，留出安全区；ListShell 嵌入页签时也复用这组样式 */
+.footer {
+  flex-shrink: 0;
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+  background: var(--bg-bar);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+}
+
+.footer > * {
+  flex: 1;
+}
+
+/* 两个按钮时次按钮与主按钮宽度 0.7 : 1。约定：次按钮在前、主按钮在后 */
+.footer > *:first-child:not(:last-child) {
+  flex: 0.7;
+}
+
+/* 原型 .btn：46 高、15px 加粗 */
+.footer :global(.adm-button) {
+  height: 46px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* 圆角走 antd 的 --border-radius，按钮本体和按压遮罩一起变；shape="rounded" 保留胶囊形 */
+.footer :global(.adm-button:not(.adm-button-shape-rounded)) {
+  --border-radius: 14px;
+}
+
+/* 次按钮（原型 .btn.o）：白底浅描边 */
+.footer :global(.adm-button-default) {
+  background: var(--bg-card);
+  border: 1.5PX solid var(--border-strong); /* 大写 PX 不经 pxtorem 换算 */
+  color: var(--text-primary);
+}
+
+/* 主按钮（原型 .btn.p）：渐变 + 同色投影 */
+.footer :global(.adm-button-primary) {
+  background: var(--gradient-btn);
+  border: none;
+  color: var(--text-inverse);
+  box-shadow: var(--shadow-primary);
+}
+
+/* 禁用：灰底灰字。antd 会给提交中（loading）的按钮也加 disabled 类，这里排除掉 */
+.footer :global(.adm-button-primary.adm-button-disabled:not(.adm-button-loading)) {
+  background: var(--bg-disabled);
+  color: var(--text-disabled);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* 提交中：保留渐变，只降低不透明度 */
+.footer :global(.adm-button-primary.adm-button-loading) {
+  opacity: 0.7;
+}
+
+.footer :global(.adm-button:not(.adm-button-disabled):active) {
+  transform: scale(0.97);
+}

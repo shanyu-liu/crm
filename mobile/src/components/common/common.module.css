@@ -1,0 +1,240 @@
+/* 通用组件共享样式 */
+
+/* 选择类取值：在横排行里右对齐显示「已选值 ›」，整行高度可点 */
+.trigger {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.trigger:disabled {
+  color: var(--text-muted);
+}
+
+.triggerText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 占位与箭头：原型 .sel .v / .sel .ic 弱色 */
+.placeholder {
+  color: var(--text-faint);
+}
+
+.arrow {
+  color: var(--text-faint);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* 日期区间：一行两个日期，中间「—」分隔；区间内不显示箭头，日期文字在各自半区居中，避免右半边留空 */
+.range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.range > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.range .triggerText {
+  text-align: center;
+}
+
+.rangeSep {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+/* 胶囊点选（短选项平铺） */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  min-width: 64px;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 17px;
+  background: var(--chip-gray-bg);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.chipOn {
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.chip:disabled {
+  opacity: 0.5;
+}
+
+/* 弹层：拖拽条 + 标题栏 + 搜索 + 滚动列表 */
+.popup {
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 拖拽条：原型 .grip，36×4 居中 */
+.popup::before {
+  content: '';
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  margin: 10px auto 2px;
+  border-radius: 2px;
+  background: var(--grip);
+}
+
+.popupHead {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 弹层标题：原型 .sh b，16px 加粗 */
+.popupTitle {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.popupAction {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--primary);
+}
+
+.popupAction:first-child {
+  color: var(--text-secondary);
+}
+
+.popupSearch {
+  flex-shrink: 0;
+  padding: 8px 16px;
+}
+
+.popupBody {
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sectionLabel {
+  padding: 10px 16px 4px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 2px;
+  padding: 0 16px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.crumb {
+  min-height: 40px;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--primary);
+  padding: 0 4px;
+}
+
+/* 文件列表 */
+.fileList {
+  margin-bottom: 8px;
+  --padding-left: 0;
+  --padding-right: 0;
+  --border-top: none;
+  --border-bottom: none;
+}
+
+/* 文件选择：虚线上传区（原型 .up，1.5px 虚线 + 12px 圆角 + 浅底，按下转主色） */
+.uploadRow {
+  display: flex;
+  gap: 10px;
+}
+
+.uploadBtn {
+  flex: 1;
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1.5px dashed var(--border-dash);
+  border-radius: var(--radius-md);
+  background: var(--bg-foot);
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.uploadBtn svg {
+  font-size: 22px;
+  color: var(--text-muted);
+}
+
+.uploadBtn:active {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.uploadBtn:active svg {
+  color: var(--primary);
+}
+
+/* 日期快捷项 */
+.shortcuts {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sub {
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.touchBtn {
+  min-height: 36px;
+}

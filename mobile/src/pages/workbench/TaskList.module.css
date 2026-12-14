@@ -1,0 +1,64 @@
+/* 我的提醒（原型 pgReminders）：分组标题 .gh + 每组一张卡片 */
+
+/* 返回栏右侧图标按钮（原型 .ibtn） */
+.ibtn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ibtn:active {
+  background: var(--bg-press);
+}
+
+.loading {
+  padding: 48px 0;
+  text-align: center;
+}
+
+/* 空状态上下留白 */
+.empty {
+  padding: 64px 0;
+}
+
+.groups {
+  padding-bottom: 16px;
+}
+
+.gh {
+  padding: 16px 20px 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ghRed {
+  color: var(--danger);
+}
+
+/* 逾期条数徽标：原型底色透明度 0.1，与分段徽标统一用 --danger-soft（0.12），肉眼无差别 */
+.gh em {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-style: normal;
+  font-size: 11px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* 原型 .card style="margin-top:8px" */
+.card {
+  margin: 8px 16px 0;
+  padding: 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}

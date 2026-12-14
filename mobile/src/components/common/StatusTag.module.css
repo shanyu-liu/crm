@@ -1,0 +1,27 @@
+/* 状态标签：原型 .chip，浅色底 + 同色字，圆角 6px，不加描边 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  /* 夹在文字行里时与文字居中对齐，避免按基线下坠 */
+  vertical-align: middle;
+}
+
+/* 配色对应原型 chip：blue / green / orange / red / violet / gray，色值见 main.css */
+.primary { color: var(--primary); background: var(--chip-primary-bg); }
+.success { color: var(--success); background: var(--chip-success-bg); }
+.warning { color: var(--chip-warning-text); background: var(--chip-warning-bg); }
+.danger { color: var(--danger); background: var(--chip-danger-bg); }
+.purple { color: var(--violet); background: var(--chip-violet-bg); }
+.default { color: var(--chip-gray-text); background: var(--chip-gray-bg); }
+
+.solid.primary { color: var(--text-inverse); background: var(--primary); }
+.solid.success { color: var(--text-inverse); background: var(--success); }
+.solid.default { color: var(--text-inverse); background: var(--text-muted); }

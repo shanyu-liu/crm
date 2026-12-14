@@ -1,0 +1,112 @@
+/* 详情概览卡：原型 .dhead，白底大圆角卡片 + 投影 */
+.hero {
+  margin: 8px 16px 0;
+  padding: 18px 16px 16px;
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+/* 长标题（如商机名）：原型 .dname.sm */
+.titleSm {
+  font-size: 15.5px;
+}
+
+.tags {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 关键数值（如金额）：原型 .damount，主色大字 */
+.highlight {
+  margin-top: 12px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--primary);
+}
+
+/* 关键信息：原型 .dfacts，三栏等分、栏间竖线，小标签在上、值在下 */
+.facts {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+}
+
+.fact {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.fact:first-child {
+  padding-left: 0;
+}
+
+.fact + .fact {
+  border-left: 1px solid var(--border);
+}
+
+.factLabel {
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.factValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 快捷操作：原型 .dacts，等分按钮；主按钮渐变，其余浅蓝底主色字（.btn.t） */
+.ops {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.op {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 14px;
+  background: var(--primary-bg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--primary);
+  transition: transform 0.1s;
+}
+
+.op:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.op:disabled {
+  background: var(--bg-disabled);
+  color: var(--text-disabled);
+  box-shadow: none;
+}
+
+.opPrimary {
+  background: var(--gradient-btn);
+  color: var(--text-inverse);
+  box-shadow: var(--shadow-primary);
+}

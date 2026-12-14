@@ -1,0 +1,87 @@
+/* 列表筛选子页面（原型 pgFilter：.sec.f + .fl + .opts / .opt），与「我的提醒」筛选同一套样式 */
+
+/* 原型 .body style="padding-top:8px"，末尾留 8px */
+.body {
+  padding: 8px 0;
+}
+
+.sec {
+  margin: 12px 16px 0;
+  padding: 0 16px 14px;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* 每组条件：标题 + 控件；组与组之间的间距由这里的上内边距提供 */
+.group {
+  padding-top: 14px;
+}
+
+.fl {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.opt {
+  height: 34px;
+  padding: 0 14px;
+  border: 1.5PX solid var(--border-opt); /* 大写 PX 不经 pxtorem 换算 */
+  border-radius: 10px;
+  background: var(--bg-card);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.on {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 文本 / 日期区间 / 人员 / 选项较多的选择：与胶囊同色描边的输入框外观 */
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1.5PX solid var(--border-opt); /* 大写 PX 不经 pxtorem 换算 */
+  border-radius: 10px;
+  background: var(--bg-card);
+  font-size: 14px;
+}
+
+.input {
+  --font-size: 14px;
+  flex: 1;
+}
+
+/* 选择类控件的点击区默认按表单行设计（52px 高、15px 字号），放进筛选框会把框撑高；收成与文本输入框同高同字号 */
+.field :global(.picker-trigger) {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+/* 名称型条件的「清除」：放在选择框右侧，只清当前这一项 */
+.clear {
+  flex-shrink: 0;
+  margin-left: 8px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+}

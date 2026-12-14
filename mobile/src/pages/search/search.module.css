@@ -1,0 +1,82 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-page);
+}
+
+/* 输入框占满剩余宽度，右侧留给「搜索」按钮 */
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.tip {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.group {
+  margin: 4px 12px 12px;
+}
+
+.groupTitle {
+  margin: 8px 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.list {
+  list-style: none;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+}
+
+.row:active {
+  background: var(--bg-page);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowTitle {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.rowSub {
+  font-size: 14px;
+  color: var(--text-muted);
+}

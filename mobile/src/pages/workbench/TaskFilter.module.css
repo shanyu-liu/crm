@@ -1,0 +1,45 @@
+/* 「我的提醒」筛选（原型 pgFilter：.sec.f + .fl + .opts / .opt） */
+
+/* 原型 .body style="padding-top:8px"，末尾留 8px */
+.body {
+  padding: 8px 0;
+}
+
+.sec {
+  margin: 12px 16px 0;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.fl {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.opt {
+  height: 34px;
+  padding: 0 14px;
+  border: 1.5PX solid var(--border-opt); /* 大写 PX 不经 pxtorem 换算 */
+  border-radius: 10px;
+  background: var(--bg-card);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.on {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+}

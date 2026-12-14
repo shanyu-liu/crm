@@ -1,228 +1,204 @@
-/* 登录页样式 */
+/* 登录页样式：对齐原型 .lgin（渐变底 + 两个装饰圆 + 贴底登录卡） */
 
-/* 页面容器：深色渐变背景 */
 .page {
+  position: relative;
   min-height: 100vh;
-  background: linear-gradient(150deg, #0A1628 0%, #0D2144 45%, #0A3A6B 100%);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 24px;
-  position: relative;
+  padding: 110px 26px 36px;
   overflow: hidden;
+  background: var(--gradient-login);
+  color: var(--text-inverse);
 }
 
-/* 背景装饰光晕 */
-.bgOrb1 {
+/* 装饰圆：原型 .lgin::before / ::after */
+.page::before,
+.page::after {
+  content: '';
   position: absolute;
-  top: -100px;
-  right: -80px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.page::before {
   width: 300px;
   height: 300px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(22,119,255,0.2) 0%, transparent 70%);
-  pointer-events: none;
+  right: -120px;
+  top: -120px;
+  background: var(--login-circle-lg);
 }
 
-.bgOrb2 {
-  position: absolute;
-  bottom: -80px;
-  left: -60px;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(22,119,255,0.12) 0%, transparent 70%);
-  pointer-events: none;
+.page::after {
+  width: 200px;
+  height: 200px;
+  left: -80px;
+  top: 260px;
+  background: var(--login-circle-sm);
 }
 
-/* Logo 区域 */
 .header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 40px;
   position: relative;
-  z-index: 1;
 }
 
-.logoWrap {
-  width: 76px;
-  height: 76px;
-  background: linear-gradient(135deg, #1677FF 0%, #4096FF 100%);
-  border-radius: 22px;
+/* 品牌块：半透明玻璃底 + 内描边 */
+.logo {
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
-  box-shadow: 0 10px 30px rgba(22,119,255,0.45);
+  border-radius: 20px;
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  backdrop-filter: blur(8px);
+}
+
+.logo svg {
+  width: 30px;
+  height: 30px;
 }
 
 .title {
-  font-size: 22px;
+  margin-top: 22px;
+  font-size: 28px;
   font-weight: 700;
-  color: #FFFFFF;
-  margin-bottom: 8px;
-  letter-spacing: 1px;
-}
-
-.subtitle {
-  font-size: 13px;
-  color: rgba(255,255,255,0.5);
   letter-spacing: 0.5px;
 }
 
-/* 登录卡片 */
-.card {
-  width: 100%;
-  background: rgba(255,255,255,0.97);
-  border-radius: 20px;
-  padding: 28px 24px 24px;
-  box-shadow: 0 24px 64px rgba(0,0,0,0.35);
-  position: relative;
-  z-index: 1;
+.subtitle {
+  margin-top: 8px;
+  font-size: 14px;
+  opacity: 0.88;
 }
 
-.cardHeader {
-  margin-bottom: 24px;
+/* 登录卡：margin-top:auto 贴底 */
+.card {
+  position: relative;
+  margin-top: auto;
+  padding: 24px 20px 20px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-login);
+  color: var(--text-primary);
 }
 
 .cardTitle {
-  font-size: 20px;
+  margin-bottom: 2px;
+  font-size: 18px;
   font-weight: 700;
-  color: #1A1D23;
-  margin-bottom: 4px;
 }
 
 .cardDesc {
-  font-size: 13px;
-  color: #8C909A;
+  margin-bottom: 18px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
-/* 表单 */
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0;
 }
 
-.fieldWrap {
-  margin-bottom: 16px;
+/* 标签仅供读屏，视觉上由图标 + 占位文字表达 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
-.label {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: #5C6370;
-  margin-bottom: 8px;
-}
-
-/* 输入框容器（带左侧图标） */
+/* 输入行：原型 .li，聚焦时白底 + 主色细描边 */
 .inputWrap {
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 10px;
+  height: 50px;
+  margin-bottom: 12px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--bg-fill);
 }
 
-.inputIcon {
-  position: absolute;
-  left: 14px;
-  color: #C0C4CC;
-  pointer-events: none;
+.inputWrap:focus-within {
+  background: var(--bg-card);
+  box-shadow: 0 0 0 1.5px var(--primary);
+}
+
+.inputWrap svg {
   flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .input {
-  width: 100%;
-  height: 48px;
-  background: #F5F7FA;
-  border: 1.5px solid #E8EBF0;
-  border-radius: 10px;
-  padding: 0 14px 0 40px;
-  font-size: 15px;
-  color: #1A1D23;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
   font-family: inherit;
+  font-size: 15px;
+  color: var(--text-primary);
   outline: none;
-  transition: border-color 0.2s, background 0.2s;
   -webkit-appearance: none;
 }
 
 .input::placeholder {
-  color: #C0C4CC;
+  color: var(--text-faint);
 }
 
-.input:focus {
-  border-color: #1677FF;
-  background: #F0F6FF;
-}
-
-/* 登录按钮 */
+/* 登录按钮：原型 .btn.p，渐变底 + 主色投影，按下微缩 */
 .submitBtn {
   width: 100%;
-  height: 50px;
-  background: linear-gradient(90deg, #1677FF 0%, #4096FF 100%);
+  height: 46px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: none;
-  border-radius: 12px;
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: 14px;
+  background: var(--gradient-btn);
+  box-shadow: var(--shadow-primary);
   font-family: inherit;
-  color: #fff;
-  letter-spacing: 4px;
-  margin-top: 8px;
-  box-shadow: 0 6px 20px rgba(22,119,255,0.4);
-  cursor: pointer;
-  transition: opacity 0.2s, transform 0.1s;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-inverse);
+  transition: transform 0.1s;
 }
 
 .submitBtn:active:not(:disabled) {
-  opacity: 0.9;
-  transform: scale(0.99);
+  transform: scale(0.97);
 }
 
 .submitBtn:disabled {
   opacity: 0.7;
-  cursor: not-allowed;
 }
 
-/* 加载状态 */
+/* 默认账号提示：原型 .lgin .hint */
+.defaultAccount {
+  margin: 14px 2px 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 .loadingWrap {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  letter-spacing: 0;
 }
 
 .spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(255,255,255,0.4);
-  border-top-color: #fff;
+  border: 2px solid var(--glass-track);
+  border-top-color: var(--text-inverse);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-/* 底部安全提示 */
-.footer {
-  margin-top: 24px;
-  font-size: 12px;
-  color: rgba(255,255,255,0.3);
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.footerDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(22,119,255,0.6);
-  flex-shrink: 0;
 }
