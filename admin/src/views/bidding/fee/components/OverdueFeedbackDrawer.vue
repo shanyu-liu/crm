@@ -1,5 +1,6 @@
 <!-- 保证金超期反馈抽屉（投标保证金 / 履约保证金，预计回款时间已过且未还清）：
      填写未还原因与下次提醒时间，提交后走财务审批；通过后到提醒时间给申请人派跟进待办，循环直到还清。
+     交付 / 市场抄送人必填（默认带入项目负责人），财务审批通过后抄送。
      下方列出该费用全部反馈记录，审批在审批流程 / 工作台审批中心处理。 -->
 <template>
   <ElDrawer v-model="visible" title="超期反馈" size="1600px" @closed="handleClosed">
@@ -28,7 +29,7 @@
       :closable="false"
       show-icon
       class="pending-tip"
-      title="已有超期反馈在财务审批中，审批完成后才能再次提交"
+      title="已有超期反馈在审批中，审批完成后才能再次提交"
     />
     <ElAlert
       v-else-if="!overdue"
@@ -36,7 +37,7 @@
       :closable="false"
       show-icon
       class="pending-tip"
-      title="该费用当前未超期，无需填写超期反馈"
+      title="该费用未超期，无需填写超期反馈"
     />
     <!-- 只有费用申请人本人或超级管理员可提交，其他人只看反馈记录 -->
     <ElAlert
@@ -76,7 +77,7 @@
           :disabled-date="beforeToday"
           style="width: 280px"
         />
-        <span class="field-tip">到时间后工作台会给你派一条跟进待办</span>
+        <span class="field-tip">到达下次提醒时间后，系统在工作台给申请人派发跟进待办。</span>
       </ElFormItem>
       <ElFormItem label="附件">
         <CustomerAttachmentField
@@ -85,6 +86,40 @@
           tip="逾期反馈相关附件"
         />
       </ElFormItem>
+      <!-- 抄送（交付 / 市场）：必填，默认带入项目负责人，与延期申请共用选择逻辑 -->
+      <ElAlert
+        v-if="ccLoadError"
+        type="warning"
+        :closable="false"
+        title="通讯录加载失败，请关闭后重试"
+        class="pending-tip"
+      />
+      <ElFormItem
+        v-for="role in FEE_EXTENSION_CC_ROLES"
+        :key="role.key"
+        :label="`${role.label}抄送人`"
+        required
+      >
+        <ElSelect
+          v-model="ccRecipients[role.key]"
+          multiple
+          filterable
+          clearable
+          :aria-label="`${role.label}抄送人`"
+          :placeholder="`请选择${role.label}抄送人`"
+          :loading="ccLoading"
+          :disabled="ccLoading || ccLoadError"
+          style="width: 100%"
+        >
+          <ElOption
+            v-for="user in ccUserOptions"
+            :key="user.id"
+            :label="user.code ? `${user.name}（${user.code}）` : user.name"
+            :value="user.id"
+          />
+        </ElSelect>
+      </ElFormItem>
+      <p class="cc-tip">审批通过后，所选人员可在工作台「抄送我」查看未还原因和下次提醒时间。</p>
     </ElForm>
 
     <div class="history-title">反馈记录</div>
@@ -93,7 +128,7 @@
       <ElTableColumn label="状态" width="90" align="center">
         <template #default="{ row }">
           <ElTag :type="statusTag(row.status)" size="small" disable-transitions>{{
-            row.status
+            overdueFeedbackStatusText(row.status)
           }}</ElTag>
         </template>
       </ElTableColumn>
@@ -122,7 +157,7 @@
       <ElButton
         type="primary"
         :loading="submitting"
-        :disabled="pending || !overdue || !submittable"
+        :disabled="pending || !overdue || !submittable || ccLoading || ccLoadError"
         @click="handleSubmit"
         >提交审批</ElButton
       >
@@ -136,9 +171,12 @@
   import {
     addOverdueFeedback,
     getOverdueFeedbackList,
+    overdueFeedbackStatusText,
+    FEE_EXTENSION_CC_ROLES,
     type BiddingFee,
     type FeeOverdueFeedback
   } from '@/api/biddingFee'
+  import { useFeeCcRecipients } from './useFeeCcRecipients'
   import type { CustomerAttachment as Attachment } from '@/api/customer'
   import { CONTRACT_ATTACHMENT_ACCEPT } from '@/config/contractRules'
   import { nowDateTime } from '@/utils/dataprocess/format'
@@ -155,6 +193,18 @@
   const formRef = ref<FormInstance>()
   const history = ref<FeeOverdueFeedback[]>([])
   const form = reactive({ reason: '', nextRemindTime: '', attachments: [] as Attachment[] })
+  // 交付 / 市场抄送人，与延期申请共用选择逻辑
+  const {
+    ccRecipients,
+    ccUserOptions,
+    ccLoading,
+    ccLoadError,
+    resetCc,
+    loadCcOptions,
+    findMissingCcRole
+  } = useFeeCcRecipients()
+  // 每次打开递增，关闭或切换费用后旧的通讯录响应作废
+  let ccLoadToken = 0
 
   const overdue = computed(() => (props.fee?.overdueDays || 0) > 0)
   // 服务端按当前查看人派生；字段缺省（旧数据）时不拦，由提交守卫兜底
@@ -186,9 +236,11 @@
     return Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })
   }
 
-  function statusTag(status: string): 'warning' | 'success' | 'danger' {
+  // 已撤回为灰色，与待审核区分（D68）
+  function statusTag(status: string): 'warning' | 'success' | 'danger' | 'info' {
     if (status === '通过') return 'success'
     if (status === '驳回') return 'danger'
+    if (status === '已撤回') return 'info'
     return 'warning'
   }
 
@@ -208,7 +260,14 @@
     () => props.open,
     (val) => {
       visible.value = val
-      if (val) loadHistory()
+      if (!val) return
+      loadHistory()
+      // 只有可填写反馈时才拉通讯录并带入项目负责人
+      if (overdue.value && submittable.value) {
+        resetCc()
+        const token = ++ccLoadToken
+        void loadCcOptions(props.fee?.biddingId, () => token !== ccLoadToken)
+      }
     }
   )
   watch(visible, (val) => emit('update:open', val))
@@ -216,13 +275,22 @@
   async function handleSubmit() {
     if (!props.fee || !formRef.value) return
     if (!(await formRef.value.validate().catch(() => false))) return
+    const missingRole = findMissingCcRole()
+    if (missingRole) {
+      ElMessage.warning(`请选择${missingRole.label}抄送人`)
+      return
+    }
     submitting.value = true
     try {
       await addOverdueFeedback({
         feeId: props.fee.id,
         reason: form.reason.trim(),
         nextRemindTime: form.nextRemindTime,
-        attachments: form.attachments
+        attachments: form.attachments,
+        ccRecipients: {
+          delivery: [...ccRecipients.value.delivery],
+          market: [...ccRecipients.value.market]
+        }
       })
       ElMessage.success('超期反馈已提交，待财务审批')
       visible.value = false
@@ -238,6 +306,8 @@
     Object.assign(form, { reason: '', nextRemindTime: '', attachments: [] })
     formRef.value?.clearValidate()
     history.value = []
+    ccLoadToken++
+    resetCc()
   }
 </script>
 
@@ -249,6 +319,12 @@
 
   .field-tip {
     margin-left: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .cc-tip {
+    margin: -8px 0 16px 120px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }

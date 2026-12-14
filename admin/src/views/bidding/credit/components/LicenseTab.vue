@@ -25,7 +25,9 @@
           />
         </div>
         <div class="toolbar-actions">
+          <!-- 工具栏按钮按 bidding:credit:* 按钮权限显隐（与企业基础信息页签共用一组） -->
           <ElButton
+            v-if="canDownload"
             plain
             type="primary"
             :icon="Download"
@@ -33,10 +35,20 @@
             @click="handleBatchDownload"
             >批量下载{{ selectedRows.length ? `(${selectedRows.length})` : '' }}</ElButton
           >
-          <ElButton :icon="Document" :loading="exporting" @click="handleExport"
+          <ElButton
+            v-if="hasAuth('bidding:credit:export')"
+            :icon="Document"
+            :loading="exporting"
+            @click="handleExport"
             >导出 Excel</ElButton
           >
-          <ElButton type="primary" :icon="Plus" @click="handleAdd">新增证照</ElButton>
+          <ElButton
+            v-if="hasAuth('bidding:credit:add')"
+            type="primary"
+            :icon="Plus"
+            @click="handleAdd"
+            >新增证照</ElButton
+          >
         </div>
       </div>
       <div class="tab-table">
@@ -50,7 +62,7 @@
           :data-loading="loading"
           :hidden-codes="hiddenCodes"
           height="100%"
-          selection
+          :selection="canDownload"
           :selection-width="46"
           :action-width="320"
           empty-text="暂无数据"
@@ -67,16 +79,41 @@
               >{{ row.licenseStatus }}</ElTag
             >
           </template>
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleDetail(row as CreditLicense)"
+          <!-- 行内按钮按 bidding:credit:* 逐个显隐，全无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="canDetail"
+              link
+              type="primary"
+              @click="handleDetail(row as CreditLicense)"
               >详情</ElButton
             >
-            <ElButton link type="primary" @click="handleEdit(row as CreditLicense)">编辑</ElButton>
-            <ElButton link type="primary" @click="handleBorrow(row as CreditLicense)"
+            <ElButton
+              v-if="hasAuth('bidding:credit:edit')"
+              link
+              type="primary"
+              @click="handleEdit(row as CreditLicense)"
+              >编辑</ElButton
+            >
+            <ElButton
+              v-if="hasAuth('bidding:credit:borrow')"
+              link
+              type="primary"
+              @click="handleBorrow(row as CreditLicense)"
               >借阅</ElButton
             >
-            <ElButton link type="danger" @click="handleDelete(row as CreditLicense)">删除</ElButton>
-            <AuditLogButton entity-type="creditLicense" :entity-id="(row as CreditLicense).id" />
+            <ElButton
+              v-if="hasAuth('bidding:credit:delete')"
+              link
+              type="danger"
+              @click="handleDelete(row as CreditLicense)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="hasAuth('bidding:credit:audit-log')"
+              entity-type="creditLicense"
+              :entity-id="(row as CreditLicense).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -121,7 +158,7 @@
       }"
       :entity="detailEntity as unknown as Record<string, unknown>"
       :attachments="detailAttachments"
-      :download-disabled-reason="detailEntity?.canDownload === false ? ACCESS_DENIED_TIP : ''"
+      :download-disabled-reason="downloadDisabledReason"
     />
 
     <!-- 借阅申请：审批在工作台处理，记录见本库「借阅记录」页签 -->
@@ -150,8 +187,21 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useCreditList } from '../useCreditList'
   import { useCreditAssets } from '../useCreditAssets'
+  import { useAuth } from '@/composables/useAuth'
 
   defineProps<{ subjectOptions: { id: number; name: string }[] }>()
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 bidding:credit:* 判定（与企业基础信息页签共用一组）
+  const { hasAuth } = useAuth()
+  const canDetail = computed(() => hasAuth('bidding:credit:detail'))
+  // 下载覆盖批量下载与详情内附件下载；无权限时同时隐藏多选列
+  const canDownload = computed(() => hasAuth('bidding:credit:download'))
+  const NO_DOWNLOAD_TIP = '无下载权限，请联系管理员'
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'edit', 'borrow', 'delete', 'audit-log'].some((a) => hasAuth(`bidding:credit:${a}`))
+  )
 
   const statusTagMap: Record<string, 'success' | 'warning' | 'danger' | 'info'> = {
     有效: 'success',
@@ -209,7 +259,7 @@
   )
 
   // 下载权限提示：预览不受限（借阅前可先预览），下载须借阅
-  const ACCESS_DENIED_TIP = '需借阅审批通过且在借阅期内方可下载'
+  const ACCESS_DENIED_TIP = '需本人借阅审批通过且在借阅期内方可下载（借阅审批在工作台处理）'
 
   // 借阅申请
   const borrowVisible = ref(false)
@@ -221,6 +271,12 @@
 
   // 配置驱动详情：字段区由「证照详情字段」编排位置驱动，此处只提供数据源实体
   const detailEntity = ref<CreditLicense | null>(null)
+
+  /** 详情附件下载：无下载按钮权限时优先提示，其次按借阅状态判定 */
+  const downloadDisabledReason = computed(() => {
+    if (!canDownload.value) return NO_DOWNLOAD_TIP
+    return detailEntity.value?.canDownload === false ? ACCESS_DENIED_TIP : ''
+  })
 
   function handleDetail(row: CreditLicense) {
     // 详情只读展示：证照类型字段换成名称（存的是编码）
@@ -258,7 +314,7 @@
   }
   async function handleDelete(row: CreditLicense) {
     try {
-      await ElMessageBox.confirm(`确定删除证照"${row.licenseName}"吗？`, '提示', {
+      await ElMessageBox.confirm(`确定删除证照「${row.licenseName}」吗？`, '提示', {
         type: 'warning'
       })
       await deleteLicense(row.id)

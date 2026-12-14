@@ -9,6 +9,7 @@
  */
 
 import { recordAudit, recordUpdate, diffFields, SYSTEM_OPERATOR } from './auditLog'
+import { registerAuditReadGuard } from './auditLog'
 import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
 import { currentUser } from './currentUser'
 import { registerAuditBaseline } from './auditBaseline'
@@ -18,6 +19,11 @@ import { runConversion } from './conversion/engine'
 import { getEntityFields } from './conversion/entityCatalog'
 import { getEnabledConversionMock } from './entityConversion'
 import { addSystemClueMock, backfillClueSourceRefCodes } from './clue'
+// 唯一性查重只依赖字典/编排数据，不反向 import 业务模块；只在函数体内调用
+import { assertUniqueFields } from './dict/uniqueCheck'
+
+/** 合同基本信息表单位置（唯一性查重按该位置的字段配置） */
+const CONTRACT_FORM_LOC = { menu: 'contract', subPage: 'contract_detail', subModule: 'basic_info' }
 import {
   getCustomerDetailMock,
   getCustomerCodeByIdMock,
@@ -41,9 +47,12 @@ import {
   DEAD_STATUSES,
   DYING_PENDING_ACTIONS,
   EFFECTIVE_STATUSES,
+  NO_BIDDING_VALUE,
   matchesContractStatusFilter
 } from '@/config/contractRules'
 import { getExpiryClueRuleMock, expiryStatusText } from './contractExpiryClue'
+// 系统定时检查入口：只依赖 reminder 与 mock 注册表，无循环
+import { registerScheduledCheck } from './scheduledChecks'
 import {
   getBiddingNameByIdMock,
   getBiddingCodeByIdMock,
@@ -51,9 +60,9 @@ import {
   registerWinContractResolver,
   backfillBiddingOriginalContracts
 } from './bidding'
-import { getSubjectCodeByIdMock } from './contractSubject'
+import { getSubjectCodeByIdMock, getSubjectNameByIdMock } from './contractSubject'
 // 项目状态查询：零依赖叶子模块，不改求值顺序
-import { getBiddingStatus } from './biddingEditGuard'
+import { getBiddingState, isBiddingStateReady } from './biddingEditGuard'
 // 人员编号反查与人员 ID 对齐：organization 不 import 任何业务模块，无循环依赖
 import {
   getUserCodeByIdMock,
@@ -71,6 +80,7 @@ import {
   applyDerivedContractFilters,
   toDateKey
 } from './contractFilter'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 // 零依赖工具模块，不改求值顺序
 import { nowDateTime, todayDate } from '@/utils/dataprocess/format'
 
@@ -2224,6 +2234,8 @@ function withContractRefCodes(c) {
     customerCode: getCustomerCodeByIdMock(c.customerId),
     biddingCode: getBiddingCodeByIdMock(c.biddingId),
     signSubjectCode: getSubjectCodeByIdMock(c.signSubjectId),
+    // 我方合同主体名称：与编号同口径按 signSubjectId 实时反查（主体可改名），反查不到才回落快照
+    signSubjectName: getSubjectNameByIdMock(c.signSubjectId) || c.signSubjectName || '',
     // 负责人工号（GH-）：与 ownerName 成对，按 ownerId 从用户档案实时反查
     ownerCode: getUserCodeByIdMock(c.ownerId),
     // 甲方经营单元名称：与 businessUnitId 成对，按 id 实时反查单元档案。
@@ -2353,8 +2365,7 @@ function paginate(list, page = 1, pageSize = 20) {
 // ==================== 合同 Mock 函数 ====================
 
 export function getContractListMock(params = {}) {
-  // 前端无定时任务：每次拉取列表前按规则惰性扫描，自动补齐到期跟进线索
-  scanExpiryContractClueMock()
+  // 到期线索检查改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const {
     code,
     name,
@@ -2364,7 +2375,7 @@ export function getContractListMock(params = {}) {
     statuses,
     excludeDead,
     archiveStatus,
-    ownerName,
+    ownerId,
     startTime,
     endTime,
     page = 1,
@@ -2391,7 +2402,9 @@ export function getContractListMock(params = {}) {
     list = list.filter((c) => set.includes(c.status))
   }
   if (archiveStatus) list = list.filter((c) => c.archiveStatus === archiveStatus)
-  if (ownerName) list = list.filter((c) => c.ownerName.includes(ownerName))
+  // 合同经办人按人员档案编号精确匹配（D1），非法编号视为未筛选
+  const wantedOwner = parsePersonIdParam(ownerId)
+  if (wantedOwner != null) list = list.filter((c) => samePersonId(c.ownerId, wantedOwner))
   // 创建时间范围过滤：含起止当日；存量值可能是斜杠格式，先归一为 YYYY-MM-DD 再比
   if (startTime) list = list.filter((c) => toDateKey(c.createTime) >= toDateKey(startTime))
   if (endTime) list = list.filter((c) => toDateKey(c.createTime) <= toDateKey(endTime))
@@ -2514,7 +2527,19 @@ const WRITABLE_KEYS = [
 function pickWritable(data) {
   const out = {}
   for (const k of WRITABLE_KEYS) if (k in (data || {})) out[k] = data[k]
+  if ('biddingId' in out) out.biddingId = normalizeBiddingId(out.biddingId)
   return out
+}
+
+/**
+ * 关联招投标项目入参归一：选「无」即不关联，存储统一为 null（与种子、导入口径一致）。
+ * 空值、「无」文案、表单哨兵值都视为「无」；其余按项目 id 取数，非法值报错而非静默当「无」
+ */
+function normalizeBiddingId(v) {
+  if (v == null || v === '' || v === '无' || v === NO_BIDDING_VALUE) return null
+  const n = Number(v)
+  if (!Number.isInteger(n) || n <= 0) throw new Error('关联招投标项目取值非法，请重新选择')
+  return n
 }
 
 /** 原合同下未失效的续签合同（流程作废/合同作废/合同终止之外的都算在办） */
@@ -2542,12 +2567,20 @@ export function assertCanRenewFromMock(sourceId) {
   return source
 }
 
-/** 关联招投标项目须为「已中标」（一个项目可关联多份收入合同） */
+/** 关联招投标项目须「未作废且投标结果为已中标」（一个项目可关联多份收入合同） */
 function assertBiddingWon(biddingId) {
   if (biddingId == null) return
-  const st = getBiddingStatus(biddingId)
-  if (st !== undefined && st !== '已中标') {
-    throw new Error(`只能关联「已中标」的招投标项目，当前项目状态为「${st || '-'}」`)
+  // 注册前（种子构建阶段）放行：此时只有种子自身在铺数据
+  if (!isBiddingStateReady()) return
+  const state = getBiddingState(biddingId)
+  // 运行期查不到项目即悬空 id，拒绝，避免合同存下指向不存在项目的关联
+  if (!state) throw new Error('关联的招投标项目不存在，请重新选择')
+  // 作废必须显式拦截：作废项目仍保留「已中标」结果，只看结果会放行
+  if (state.voided) throw new Error('只能关联「已中标」的招投标项目，该项目已作废')
+  if (state.bidResult !== '已中标') {
+    throw new Error(
+      `只能关联「已中标」的招投标项目，当前投标结果为「${state.bidResult || '未登记'}」`
+    )
   }
 }
 
@@ -2570,6 +2603,8 @@ export function addContractMock(data) {
   assertRenewMonths(input.renewMode, input.renewMonths)
   assertBiddingWon(input.biddingId ?? null)
   assertUnitOfCustomer(input.businessUnitId ?? null, input.customerId)
+  // 字典页开启唯一性的字段：提交时对已有合同查重
+  assertUniqueFields(CONTRACT_FORM_LOC, input, mockContracts)
   // 续签：从原合同详情「发起续签」起拟，只在新建时落关联（不入 WRITABLE_KEYS，编辑不可改）
   const renewSourceId = data?.renewSourceId != null ? Number(data.renewSourceId) : null
   if (renewSourceId != null) assertCanRenewFromMock(renewSourceId)
@@ -2706,6 +2741,8 @@ function buildContractUpdate(current, input) {
     )
   }
   const next = { ...current, ...input, updateTime: nowDateTime() }
+  // 字典页开启唯一性的字段：按合并后的记录对已有合同查重（排除自身；直接编辑与变更审批共用）
+  assertUniqueFields(CONTRACT_FORM_LOC, next, mockContracts, id)
   if (next.renewMode !== '自动顺延一次') next.renewMonths = null
   // biddingId 变更时同步回填 biddingName，保持成对一致（编辑表单只提交 id）
   if ('biddingId' in input) next.biddingName = getBiddingNameByIdMock(next.biddingId)
@@ -2986,7 +3023,8 @@ export function generateClueFromContractMock(id) {
       preferOwnerId: getExpiryClueRuleMock().assignByMarketOwner
         ? (contract.marketUserId ?? null)
         : null,
-      preferOwnerLabel: '市场负责人'
+      // 称呼取合同字段的页面叫法「市场人员」，停用转上级日志写「原市场人员X已停用」（3.5.8.7-8）
+      preferOwnerLabel: '市场人员'
     }
   )
   // 幂等标记回写
@@ -2999,7 +3037,7 @@ export function generateClueFromContractMock(id) {
     entityName: contract.name,
     action: 'action',
     summary: `合同到期生成跟进线索「${clue.customerName}」`,
-    // 唯一调用方是 scanExpiryContractClueMock（列表加载时惰性扫描），无用户手动入口，属系统自动触发
+    // 唯一调用方是 scanExpiryContractClueMock（系统定时检查），无用户手动入口，属系统自动触发
     operator: SYSTEM_OPERATOR
   })
   return { clueId: clue.id }
@@ -3022,10 +3060,10 @@ function daysUntil(dateStr) {
 }
 
 /**
- * 按「合同到期线索生成规则」自动扫描并生成跟进线索
+ * 按「合同到期线索规则」自动扫描并生成跟进线索
  * 触发条件：规则启用 && 未生成过线索 && expiryDate 有效 && 合同未终止
  *          && 距到期天数 <= 提前天数（即已进入「到期前 N 天」窗口，含已过期）。
- * 前端无定时任务，改由合同列表加载时惰性调用；单条失败不阻断整体。
+ * 前端无定时任务，由系统定时检查统一入口（scheduledChecks）在读取待办与相关列表前调用；单条失败不阻断整体。
  * @returns {{generated:number, scanned:number}}
  */
 export function scanExpiryContractClueMock() {
@@ -3051,6 +3089,9 @@ export function scanExpiryContractClueMock() {
   }
   return { generated, scanned: candidates.length }
 }
+
+// 系统定时检查：合同到期线索（读取待办与相关列表前统一执行，不依赖打开收入合同列表）
+registerScheduledCheck(scanExpiryContractClueMock)
 
 // ==================== 操作日志基线登记 ====================
 // 合同记录只带 ownerName（负责人），无独立创建人字段，故创建人按负责人计
@@ -3169,4 +3210,11 @@ registerAuditBaseline('contract', {
     'voidReason',
     'voidReasonDesc'
   ]
+})
+
+// 操作日志读取守卫（3.5.1 通用规则）：与合同详情同口径，按合同经办人的数据范围判定；
+// 合同只作废不物理删除，记录总能查到
+registerAuditReadGuard('contract', (id) => {
+  const contract = mockContracts.find((c) => c.id === Number(id))
+  return !!contract && currentUserCanAccessData(contract.ownerId)
 })

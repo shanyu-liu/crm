@@ -15,7 +15,7 @@ import {
   handleApprovalNodeMock,
   getApprovalHistoryMock
 } from '../../contractFlow'
-import { withdrawContractApprovalMock } from '../../contractFlow'
+import { withdrawContractApprovalMock, nodeApproverOf } from '../../contractFlow'
 import {
   findContractMock,
   getContractDetailMock,
@@ -40,6 +40,15 @@ import { mockUnitDeliveryProjects } from '../../customerBusinessUnit.seed'
 const FLOW_STATUS = { 审批中: '待审批', 审批通过: '已通过', 已退回: '已驳回', 已撤回: '已撤回' }
 const CONTRACT_STATUS = { 审批中: '待审批', 已通过: '已通过', 已驳回: '已驳回', 已撤回: '已撤回' }
 
+/**
+ * 费用延期、超期反馈在工作台单列审批类型（3.5.5.6-5），其余费用审批仍归「投标费用」；
+ * 三类共用同一套详情、处理、撤回函数，只是来源类型不同
+ */
+const FEE_SOURCE_TYPE_BY_CATEGORY = { 费用延期: 'feeExtension', 超期反馈: 'feeOverdue' }
+
+/** 费用类审批的全部来源类型（作废拦截等按来源类型判断的地方共用） */
+export const FEE_SOURCE_TYPES = ['biddingFee', 'feeExtension', 'feeOverdue']
+
 /** 投标费用审批任务：sourceId 即派生审批流 id（号段区分申请/延期/还款/结转/转化） */
 export function listFeeTasks(op) {
   return listAllFeeApprovalFlowsMock().map((f) => {
@@ -51,7 +60,7 @@ export function listFeeTasks(op) {
       op.id != null && (op.isAdmin || (!!f.approverName && Number(f.approverId) === op.id))
     return {
       ...makeTask({
-        sourceType: 'biddingFee',
+        sourceType: FEE_SOURCE_TYPE_BY_CATEGORY[f.category] || 'biddingFee',
         sourceId: f.id,
         typeName: f.category,
         title: f.biddingName || f.subject,
@@ -70,7 +79,7 @@ export function listFeeTasks(op) {
               ? 'extension'
               : f.category === '费用还款'
                 ? 'repay'
-                : f.category === '保证金超期反馈'
+                : f.category === '超期反馈'
                   ? 'overdue'
                   : 'approval'
         },
@@ -104,10 +113,10 @@ export function listContractTasks(op) {
           : isArchiveVoid
             ? 'contractArchiveVoid'
             : isArchiveRestore
-            ? 'contractArchiveRestore'
-            : isChange
-              ? 'contractChange'
-              : 'contract',
+              ? 'contractArchiveRestore'
+              : isChange
+                ? 'contractChange'
+                : 'contract',
         sourceId: t.id,
         typeName: t.flowType,
         title: t.contractName,
@@ -262,7 +271,12 @@ function contractDetailOf(t) {
   const pendingName = t.currentApprover?.name
   const steps = records.map((h) => ({
     node: h.node,
-    operator: h.approver || (h.result === '待审批' ? pendingName : '') || '-',
+    // 已处理取处理人；未处理取该节点配置的审批人（待审批节点优先取单据上的当前审批人）
+    operator:
+      h.approver ||
+      (h.result === '待审批' ? pendingName : '') ||
+      nodeApproverOf(t.flowType, h.node)?.name ||
+      '-',
     result: stepResult(h.result, h.result === '待审批'),
     comment: h.comment,
     time: normalizeTime(h.approveTime)
@@ -271,7 +285,15 @@ function contractDetailOf(t) {
   if (t.status === '审批中' || t.status === '已撤回') {
     ;(t.nodes || [])
       .filter((n) => !done.has(n))
-      .forEach((n) => steps.push({ node: n, operator: '-', result: '未开始', time: null }))
+      // 未开始节点显示该节点配置的审批人（与审批时校验同一口径）
+      .forEach((n) =>
+        steps.push({
+          node: n,
+          operator: nodeApproverOf(t.flowType, n)?.name || '-',
+          result: '未开始',
+          time: null
+        })
+      )
   }
   const archiveFlow =
     t.flowType === '合同归档' || t.flowType === '归档作废' || t.flowType === '恢复归档有效'

@@ -54,7 +54,10 @@ const customerList = (params: any = {}) =>
 const customerDetail = (id: number) => call('GET', `/admin/crm/customer/detail/${id}`) as any
 // 新增/编辑须审批：提交后代审通过再读回，本探针测的是字段落库口径而非审批
 const customerAdd = (data: any) => {
-  const r = call('POST', '/admin/crm/customer/add', { data: { ...PROBE_APPROVER, ...data } }) as any
+  // 客户经理必填：探针统一挂超管（本探针不测归属）
+  const r = call('POST', '/admin/crm/customer/add', {
+    data: { ...PROBE_APPROVER, ownerId: 1, ...data }
+  }) as any
   approveCustomerPending(call, r.id)
   return r
 }
@@ -389,7 +392,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针民${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}A`,
-    customerCode: `PRBA${stamp}`,
     ...FULL_PAYLOAD
   })
   ok(!!a?.id, '写入｜新增非国企客户成功')
@@ -407,7 +409,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针国${stamp}`,
     category: '国企',
     taxNumber: `PROBE${stamp}B`,
-    customerCode: `PRBB${stamp}`,
     ...FULL_PAYLOAD
   })
   ok(!!b?.id, '写入｜新增国企客户成功')
@@ -436,7 +437,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针局${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}C`,
-    customerCode: `PRBC${stamp}`,
     ...FULL_PAYLOAD
   })
   if (c?.id) {
@@ -484,7 +484,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针清${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}E`,
-    customerCode: `PRBE${stamp}`,
     ...FULL_PAYLOAD
   })
   if (e?.id) {
@@ -498,7 +497,6 @@ function probeWrite(nonSoe: any[]) {
     name: `探针无类别客户${stamp}`,
     shortName: `探针无${stamp}`,
     taxNumber: `PROBE${stamp}F`,
-    customerCode: `PRBF${stamp}`,
     ...FULL_PAYLOAD
   })
   if (f?.id) {
@@ -515,7 +513,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针未${stamp}`,
     category: '外资',
     taxNumber: `PROBE${stamp}G`,
-    customerCode: `PRBG${stamp}`,
     ...FULL_PAYLOAD
   })
   if (g?.id) {
@@ -534,7 +531,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针矛${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}H`,
-    customerCode: `PRBH${stamp}`,
     ...FULL_PAYLOAD,
     soeProjectExperience: '否'
   })
@@ -555,7 +551,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针证${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}I`,
-    customerCode: `PRBI${stamp}`,
     ...FULL_PAYLOAD,
     taxClearanceStatus: '无',
     taxClearanceReason: '探针填写的无证明原因'
@@ -573,7 +568,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针改${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}J`,
-    customerCode: `PRBJ${stamp}`,
     ...FULL_PAYLOAD
   })
   if (j?.id) {
@@ -594,7 +588,6 @@ function probeWrite(nonSoe: any[]) {
     shortName: `探针无关${stamp}`,
     category: '民营',
     taxNumber: `PROBE${stamp}K`,
-    customerCode: `PRBK${stamp}`,
     ...FULL_PAYLOAD
   })
   if (k?.id) {

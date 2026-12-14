@@ -22,6 +22,8 @@ export interface ContractSubject {
   extAttr: string
   /** 创建人 */
   creatorName: string
+  /** 创建人人员档案编号（D82），非人员创建人为 null */
+  creatorId?: number | null
   createTime: string
   /** 修改人 */
   updaterName: string
@@ -44,8 +46,8 @@ export interface ContractSubjectListParams {
   dataCode?: string
   /** 财务编码（模糊匹配） */
   financeCode?: string
-  /** 创建人（模糊匹配） */
-  creatorName?: string
+  /** 创建人人员档案编号（精确匹配，D82） */
+  creatorId?: number
   /** 创建时间起（含），格式 yyyy-MM-dd */
   startTime?: string
   /** 创建时间止（含），格式 yyyy-MM-dd */

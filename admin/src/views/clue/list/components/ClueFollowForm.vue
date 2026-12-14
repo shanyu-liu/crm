@@ -43,6 +43,7 @@
           type="datetime"
           placeholder="请选择下次跟进时间"
           value-format="YYYY-MM-DD HH:mm:ss"
+          :disabled-date="isBeforeToday"
           style="width: 100%"
         />
       </ElFormItem>
@@ -58,6 +59,12 @@
   import { ref, reactive } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { addClueFollow, CLUE_FOLLOW_TYPES, CLUE_FOLLOW_CONTENT_RANGE } from '@/api/clue'
+  import {
+    isBeforeToday,
+    nextFollowTimeRule,
+    trimText,
+    trimmedTextRule
+  } from '@/utils/followFormRules'
 
   defineOptions({ name: 'ClueFollowForm' })
 
@@ -81,15 +88,15 @@
 
   const formRules: FormRules = {
     followType: [{ required: true, message: '请选择跟进方式', trigger: 'change' }],
+    // 跟进内容去首尾空格后再校验必填与字数，纯空格视为未填
     content: [
-      { required: true, message: '请输入跟进内容', trigger: 'blur' },
-      {
+      trimmedTextRule('请输入跟进内容', {
         min: CONTENT_MIN,
         max: CONTENT_MAX,
-        message: `跟进内容长度为${CONTENT_MIN}-${CONTENT_MAX}字`,
-        trigger: 'blur'
-      }
-    ]
+        message: `跟进内容长度为${CONTENT_MIN}-${CONTENT_MAX}字`
+      })
+    ],
+    nextFollowTime: [nextFollowTimeRule()]
   }
 
   /** 提交跟进记录 */
@@ -98,7 +105,13 @@
     try {
       await formRef.value?.validate()
       submitLoading.value = true
-      await addClueFollow({ clueId: props.clueId, ...form })
+      // 文本去首尾空格后提交，下次计划纯空格按未填处理
+      await addClueFollow({
+        clueId: props.clueId,
+        ...form,
+        content: trimText(form.content),
+        nextPlan: trimText(form.nextPlan)
+      })
       ElMessage.success('跟进记录已添加')
       visible.value = false
       emit('success')

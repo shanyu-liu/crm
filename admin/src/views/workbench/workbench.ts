@@ -3,7 +3,7 @@ import type { ApprovalTask, BizTarget, BizTargetType } from '@/api/approvalCente
 /** 工作台待办数据 */
 export interface WorkbenchTodo {
   id: number
-  status?: 1 | 2 | 3 | 4
+  status?: 1 | 2 | 4
   displayStatus?: string
   readOnly?: boolean
   type: string
@@ -77,11 +77,9 @@ const TODO_SOURCE_TARGET: Record<string, BizTargetType> = {
   biddingOpen: 'bidding',
   biddingChallenge: 'bidding',
   biddingReviewImprovement: 'bidding',
-  // 计划时间类待办：标书没有独立详情抽屉，sourceId 存所属招投标项目
+  // 计划时间类待办
   opportunityFollow: 'opportunity',
   clueFollow: 'clue',
-  bidDocMaking: 'bidding',
-  bidDocReview: 'bidding',
   licenseBorrow: 'creditLicense'
 }
 
@@ -147,7 +145,7 @@ export function isTodoOverdue(
   todo: Pick<WorkbenchTodo, 'deadline'> & Partial<Pick<WorkbenchTodo, 'status'>>,
   now: Date
 ) {
-  // 工作台只把待处理状态计入逾期；已完成、已忽略、已作废均立即退出逾期视图。
+  // 工作台只把待处理状态计入逾期；已完成、已作废均立即退出逾期视图。
   if (todo.status != null && todo.status !== 1) return false
   // 兼容带秒的截止时间（nowDateTime、跟进时间等来源都带秒）：秒不参与逾期判定，可选匹配后丢弃
   const match = todo.deadline.match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2})(?::\d{2})?)?$/)
@@ -173,8 +171,6 @@ const EXPIRY_CATEGORY_BY_SOURCE: Record<string, string> = {
   biddingOpen: '开标提醒',
   biddingFeeRefund: '费用回款',
   blankDraftApproval: BLANK_DRAFT_APPROVAL_CATEGORY,
-  bidDocMaking: '标书制作',
-  bidDocReview: '标书审核',
   licenseBorrow: '借阅到期'
 }
 const EXPIRY_OTHER = '其他预警'
@@ -205,8 +201,6 @@ export const TODO_TYPE_ORDER = [
   '商机跟进',
   '二次分配',
   '费用处理',
-  '标书制作',
-  '标书审核',
   '质疑回复',
   '改进措施',
   '证照到期',
@@ -237,7 +231,7 @@ export const TODO_TYPE_GROUPS: Array<{ key: string; label: string; types: string
   {
     key: 'group:bidding',
     label: '招投标',
-    types: ['费用处理', '标书制作', '标书审核', '质疑回复', '改进措施']
+    types: ['费用处理', '质疑回复', '改进措施']
   },
   {
     key: 'group:expiry',

@@ -1,6 +1,6 @@
 /**
  * 汉字拼音首字母提取工具
- * 用途：客户简称 → 客户编码（拼音首字母大写拼装）
+ * 用途：姓名等中文文本的拼音首字母检索（移动端人员选择器按首字母过滤）
  * 实现：基于 pinyin-pro 标准拼音库，保证与真实拼音一致；
  *   非汉字字符中，字母/数字保留（转大写），其余符号忽略。
  */
@@ -9,7 +9,7 @@ import { pinyin } from 'pinyin-pro'
 
 /**
  * 提取字符串中每个字符的拼音首字母并拼装为大写串
- * @param text 源文本（如客户简称）
+ * @param text 源文本（如人员姓名）
  * @returns 大写拼音首字母串，如「中石化」→「ZSH」
  */
 export function getFirstLetters(text: string): string {

@@ -14,6 +14,27 @@ export const assignmentRuleLocation = {
   subModule: 'rule_basic'
 }
 
+/** 招投标立项分配接收人表单：页面只读写接收人和配置区域两个字段 */
+export const biddingAssignReceiverLocation = {
+  menu: 'system_config',
+  subPage: 'sys_bidding_assign_receiver',
+  subModule: 'config_basic'
+}
+
+/** 线索分配查看范围表单：页面只读写查看人和配置区域两个字段 */
+export const clueViewScopeLocation = {
+  menu: 'system_config',
+  subPage: 'sys_clue_view_scope',
+  subModule: 'config_basic'
+}
+
+/** 商机分配查看范围表单：同上 */
+export const opportunityViewScopeLocation = {
+  menu: 'system_config',
+  subPage: 'sys_opportunity_view_scope',
+  subModule: 'config_basic'
+}
+
 const fixedFields = [
   [
     customerOverviewLocation,
@@ -30,7 +51,10 @@ const fixedFields = [
   [
     assignmentRuleLocation,
     ['enabled', 'regionAssignments', 'remark'] satisfies (keyof ClueAssignConfig)[]
-  ]
+  ],
+  [biddingAssignReceiverLocation, ['receiverId', 'regions']],
+  [clueViewScopeLocation, ['viewerId', 'regions']],
+  [opportunityViewScopeLocation, ['viewerId', 'regions']]
 ] as const
 
 export function fieldCodesForPlacement(

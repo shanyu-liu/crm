@@ -119,7 +119,7 @@ const ACTION_LABELS: Record<DerivedAuditAction['action'], string> = {
   delete: '删除',
   status: '状态变更',
   assign: '分配',
-  action: '操作'
+  action: '其他操作'
 }
 
 /**
@@ -313,7 +313,7 @@ export function buildBaselineLogs(
       entityId: rid,
       entityName: name,
       action,
-      actionLabel: isCreate ? '新增' : '操作',
+      actionLabel: isCreate ? '新增' : '其他操作',
       operator,
       changes,
       summary: isCreate ? `${baseSummary}（创建方式：${method}）` : baseSummary,
@@ -345,7 +345,7 @@ export function buildBaselineLogs(
         entityId: rid,
         entityName: name,
         action: act.action,
-        actionLabel: ACTION_LABELS[act.action] || '操作',
+        actionLabel: ACTION_LABELS[act.action] || '其他操作',
         operator: act.operator || operator,
         changes: act.changes || [],
         summary: act.summary,

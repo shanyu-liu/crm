@@ -48,7 +48,9 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
     const { getOpportunityRowsForMockAudit } = await vite.ssrLoadModule('/src/mock/opportunity.ts')
     const { getBiddingRowsForMockAudit, getBiddingListMock } =
       await vite.ssrLoadModule('/src/mock/bidding.ts')
-    const { STATUS_OPTIONS } = await vite.ssrLoadModule('/src/views/bidding/list/constants.ts')
+    const { RESULT_STATUSES, INIT_APPROVAL_STATUS_OPTIONS } = await vite.ssrLoadModule(
+      '/src/views/bidding/list/constants.ts'
+    )
     const { getContractListMock } = await vite.ssrLoadModule('/src/mock/contract.ts')
     const { CONTRACT_TYPES, CONTRACT_STATUSES } = await vite.ssrLoadModule(
       '/src/config/contractRules.ts'
@@ -82,14 +84,9 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
     ]
     const pendingReminders = getReminderListMock({ status: 1 })
     const completedReminders = getReminderListMock({ status: 2 })
-    const ignoredReminders = getReminderListMock({ status: 3 })
     const voidedReminders = getReminderListMock({ status: 4 })
-    const allReminders = [
-      ...pendingReminders,
-      ...completedReminders,
-      ...ignoredReminders,
-      ...voidedReminders
-    ]
+    // 待办不提供忽略，没有「已忽略」状态
+    const allReminders = [...pendingReminders, ...completedReminders, ...voidedReminders]
     for (const [sourceType, typeName] of [
       ['customer', '客户'],
       ['keyPerson', '关键人'],
@@ -104,10 +101,12 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
       ['bidDocReview', '标书审核'],
       ['blankDraft', '无合同报备'],
       ['biddingFee', '投标费用'],
+      ['feeExtension', '费用延期'],
+      ['feeOverdue', '超期反馈'],
       ['biddingResultSubmit', '开标结果'],
       ['biddingVoid', '作废审批'],
       ['materialAudit', '材料上传审核'],
-      ['materialBorrow', '借阅申请']
+      ['materialBorrow', '证照借阅']
     ]) {
       assert.ok(
         uniqueApprovalRows.filter((task) => task.sourceType === sourceType).length >= 10,
@@ -133,7 +132,6 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
     for (const [status, rows] of [
       [1, pendingReminders],
       [2, completedReminders],
-      [3, ignoredReminders],
       [4, voidedReminders]
     ]) {
       assert.ok(rows.length >= 10, `工作台待办状态 ${status} 至少 10 条`)
@@ -152,7 +150,10 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
         `工作台待办类型 ${type} 至少 10 条`
       )
     }
-    assert.equal(allReminders.some((todo) => todo.type === '合同归档'), false)
+    assert.equal(
+      allReminders.some((todo) => todo.type === '合同归档'),
+      false
+    )
     const keyPersons = customers.flatMap((customer) =>
       getKeyPersonListMock({ customerId: customer.id })
     )
@@ -210,7 +211,6 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
       [
         customer.name,
         customer.code,
-        customer.customerCode,
         customer.taxNumber,
         customer.category,
         customer.customerType,
@@ -273,28 +273,25 @@ test('客户和拜访 Mock 覆盖筛选维度并保持业务关联', async () =>
       }
     }
     assert.ok(
-      biddingRows.every((bidding) =>
-        STATUS_OPTIONS.some((option) => option.value === bidding.status)
-      ),
-      '招投标项目状态均属于页面枚举'
+      biddingRows.every((bidding) => INIT_APPROVAL_STATUS_OPTIONS.includes(bidding.approvalStatus)),
+      '招投标项目状态均属于立项审批枚举'
     )
-    for (const { value: status } of STATUS_OPTIONS) {
-      assert.ok(
-        biddingRows.filter((bidding) => bidding.status === status).length >= 10,
-        `招投标状态 ${status} 至少 10 条`
-      )
-    }
+    assert.ok(
+      biddingRows.every(
+        (bidding) => !bidding.bidResult || RESULT_STATUSES.includes(bidding.bidResult)
+      ),
+      '招投标投标结果均属于结果枚举或为空'
+    )
     const visibleBiddings = getBiddingListMock({ page: 1, pageSize: 9999 }).list
-    for (const { value: status } of STATUS_OPTIONS.filter(
-      (option) => option.value !== '项目作废'
-    )) {
+    // 每种投标结果（含未出结果）在默认列表里都有足够样本
+    for (const result of [...RESULT_STATUSES, '']) {
       assert.ok(
-        visibleBiddings.filter((bidding) => bidding.status === status).length >= 10,
-        `招投标可见列表状态 ${status} 至少 10 条`
+        visibleBiddings.filter((bidding) => (bidding.bidResult || '') === result).length >= 10,
+        `招投标可见列表投标结果 ${result || '未出结果'} 至少 10 条`
       )
     }
-    const voidBiddings = getBiddingListMock({ status: '项目作废', page: 1, pageSize: 9999 }).list
-    assert.ok(voidBiddings.length >= 10, '招投标可见列表项目作废至少 10 条')
+    const voidBiddings = getBiddingListMock({ voided: true, page: 1, pageSize: 9999 }).list
+    assert.ok(voidBiddings.length >= 10, '招投标已作废分区至少 10 条')
     const contracts = getContractListMock({ page: 1, pageSize: 9999 }).list
     for (const contractType of CONTRACT_TYPES) {
       assert.ok(

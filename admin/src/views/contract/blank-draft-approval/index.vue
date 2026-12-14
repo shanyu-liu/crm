@@ -11,7 +11,7 @@
           <ElInput v-model="filterForm.applyItem" placeholder="输入申请事项" clearable />
         </ElFormItem>
         <ElFormItem label="申请人">
-          <ElInput v-model="filterForm.applicant" placeholder="输入申请人" clearable />
+          <RemotePersonSelect v-model="filterForm.applicantId" placeholder="请选择申请人" />
         </ElFormItem>
         <ElFormItem label="审批状态">
           <ElSelect
@@ -41,8 +41,11 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="openApply">发起无合同报备审批</ElButton>
+        <!-- 工具栏按钮按 contract:blank-draft-approval:* 按钮权限显隐 -->
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="openApply"
+          >发起无合同报备审批</ElButton
+        >
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「无合同报备审批/列表列」编排决定；图片/附件计数派生列、status 条件色标签走插槽 -->
@@ -59,9 +62,15 @@
           @columns-loaded="onColumnsLoaded"
         >
           <template #col:code="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as BlankDraftApproval)">
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="openDetail(row as BlankDraftApproval)"
+            >
               {{ row.code || '-' }}
             </ElButton>
+            <span v-else>{{ row.code || '-' }}</span>
           </template>
           <!-- 图片：计数 -->
           <template #col:images="{ row }">{{ (row.images || []).length }}</template>
@@ -71,12 +80,17 @@
           <template #col:status="{ row }">
             <ApprovalStatusBadge :status="row.status" />
           </template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as BlankDraftApproval)"
+          <!-- 操作列：全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="openDetail(row as BlankDraftApproval)"
               >详情</ElButton
             >
             <AuditLogButton
+              v-if="can('audit-log')"
               entity-type="blankDraftApproval"
               :entity-id="(row as BlankDraftApproval).id"
             />
@@ -192,14 +206,21 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import { useAuth } from '@/composables/useAuth'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { fetchAllPages } from '@/utils/http/pagination'
 
   defineOptions({ name: 'ContractBlankDraftApproval' })
+
+  // 按钮权限：行内操作全部无权限时整列隐藏
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`contract:blank-draft-approval:${action}`)
+  const hasAnyRowAction = computed(() => ['detail', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由主列表 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -216,7 +237,8 @@
   // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
   const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
-  const STATUS_OPTIONS: BlankDraftApprovalStatus[] = ['审批中', '审批通过', '已驳回']
+  // 审批状态筛选项：含申请人在工作台撤回的「已撤回」（3.5.6.2-3）
+  const STATUS_OPTIONS: BlankDraftApprovalStatus[] = ['审批中', '审批通过', '已驳回', '已撤回']
 
   // 列表
   const loading = ref(false)
@@ -225,7 +247,8 @@
   const filterForm = reactive({
     code: '',
     applyItem: '',
-    applicant: '',
+    // 申请人的人员档案编号；未选为 null
+    applicantId: null as number | null,
     status: '' as string,
     // 申请时间范围 [起, 止]，daterange 组件绑定
     dateRange: undefined as [string, string] | undefined
@@ -237,7 +260,7 @@
       const { data } = await getBlankDraftApprovalList({
         code: filterForm.code || undefined,
         applyItem: filterForm.applyItem || undefined,
-        applicant: filterForm.applicant || undefined,
+        applicantId: filterForm.applicantId ?? undefined,
         status: (filterForm.status || undefined) as BlankDraftApprovalStatus | undefined,
         startTime: filterForm.dateRange?.[0],
         endTime: filterForm.dateRange?.[1],
@@ -261,7 +284,7 @@
     Object.assign(filterForm, {
       code: '',
       applyItem: '',
-      applicant: '',
+      applicantId: null,
       status: '',
       dateRange: undefined
     })

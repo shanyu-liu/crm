@@ -4,128 +4,8 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="商机编号">
-          <ElInput v-model="filterForm.code" placeholder="输入商机编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="商机名称">
-          <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="商机状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.stage"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in STAGE_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="商机来源">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.source"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in SOURCE_FILTER_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="商机等级">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.leadLevel"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in LEAD_LEVEL_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="项目类型">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.businessType"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in BUSINESS_TYPE_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.creatorId"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="负责人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.ownerId"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="分配状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.assignStatus"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in ASSIGN_STATUS_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建时间">
-          <ElDatePicker
-            v-model="filterForm.createTimeRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            clearable
-          />
-        </ElFormItem>
+        <!-- 筛选项及负责人候选加载见 PendingAssignFilterFields；创建人候选为全部人员（含已停用） -->
+        <PendingAssignFilterFields :form="filterForm" :creator-options="userOptions" />
       </FilterBar>
     </ElCard>
 
@@ -133,11 +13,24 @@
     <ElCard shadow="never" class="table-card">
       <!-- 批量操作栏 -->
       <div class="table-toolbar">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :disabled="selectedRows.length === 0" @click="openBatchAssign">
+        <ElButton
+          v-if="hasAuth('opportunity:pending-assign:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('opportunity:pending-assign:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
+        <ElButton
+          v-if="hasAuth('opportunity:pending-assign:batch-assign')"
+          type="primary"
+          :disabled="selectedRows.length === 0"
+          @click="openBatchAssign"
+        >
           批量分配{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
         </ElButton>
       </div>
@@ -159,15 +52,20 @@
           @selection-change="handleSelectionChange"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 商机名称：链接跳详情 -->
+          <!-- 商机名称：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
-              row.name
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('opportunity:pending-assign:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Opportunity)"
+              >{{ row.name }}</ElButton
+            >
+            <span v-else>{{ row.name }}</span>
           </template>
           <!-- 商机来源：枚举映射为文案（与商机列表同源） -->
           <template #col:source="{ row }">{{ sourceMap[row.source] || '-' }}</template>
-          <!-- 线索等级：有值且命中映射才渲染带色标签，否则占位「-」 -->
+          <!-- 商机等级：有值且命中映射才渲染带色标签，否则占位「-」 -->
           <template #col:leadLevel="{ row }">
             <ElTag
               v-if="row.leadLevel && leadLevelTagMap[row.leadLevel]"
@@ -183,9 +81,9 @@
           <template #col:businessTypes="{ row }">{{
             mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes)
           }}</template>
-          <!-- 商机金额：0 视作未填显示 '-'（保留原逻辑，非引擎 amount 的 "0"） -->
+          <!-- 商机金额：0 显示「0」，空值显示「-」，其余千分位 -->
           <template #col:budget="{ row }">{{
-            row.budget ? row.budget.toLocaleString() : '-'
+            row.budget != null ? row.budget.toLocaleString() : '-'
           }}</template>
           <!-- 下次跟进：逾期时红色高亮 -->
           <template #col:nextFollowTime="{ row }">
@@ -193,15 +91,27 @@
               {{ row.nextFollowTime || '-' }}
             </span>
           </template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)"
+          <!-- 操作列：行内按钮全部无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('opportunity:pending-assign:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Opportunity)"
               >详情</ElButton
             >
-            <ElButton link type="success" @click="openAssign(row as Opportunity)">{{
-              (row as Opportunity).assignStatus === 2 ? '调整负责人' : '分配'
-            }}</ElButton>
-            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
+            <ElButton
+              v-if="hasAuth('opportunity:pending-assign:assign')"
+              link
+              type="success"
+              @click="openAssign(row as Opportunity)"
+              >{{ (row as Opportunity).assignStatus === 2 ? '调整负责人' : '分配' }}</ElButton
+            >
+            <AuditLogButton
+              v-if="hasAuth('opportunity:pending-assign:audit-log')"
+              entity-type="opportunity"
+              :entity-id="(row as Opportunity).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -217,36 +127,16 @@
         />
       </div>
     </ElCard>
-    <!-- 分配负责人弹窗（单条/批量共用） -->
-    <ElDrawer
+    <!-- 分配负责人抽屉（单条/批量共用） -->
+    <OpportunityAssignDrawer
       v-model="assignVisible"
-      :title="isBatch ? '批量分配负责人' : '分配负责人'"
-      size="1600px"
-      append-to-body
-    >
-      <ElForm label-width="90px">
-        <ElFormItem :label="isBatch ? '已选商机' : '商机名称'">
-          <span class="assign-oppo-name">{{
-            isBatch ? `共 ${selectedRows.length} 条商机` : assignTarget?.name
-          }}</span>
-        </ElFormItem>
-        <ElFormItem label="负责人" required>
-          <ElSelect
-            fit-input-width
-            v-model="assignOwnerId"
-            filterable
-            placeholder="请选择负责人"
-            style="width: 100%"
-          >
-            <ElOption v-for="u in activeUserOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-      </ElForm>
-      <template #footer>
-        <ElButton @click="assignVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="assigning" @click="handleAssign">确认分配</ElButton>
-      </template>
-    </ElDrawer>
+      :is-batch="isBatch"
+      :target="assignTarget"
+      :selected-rows="selectedRows"
+      :user-options="activeUserOptions"
+      :default-owner-id="assignDefaultOwnerId"
+      @success="handleAssigned"
+    />
 
     <!-- 商机详情抽屉 -->
     <OpportunityDetail v-model:open="detailVisible" :opportunity-id="currentId" />
@@ -258,28 +148,26 @@
   import { Download } from '@element-plus/icons-vue'
   import {
     getPendingAssignList,
-    manualAssign,
-    batchAssign,
     assignStatusMap,
-    ASSIGN_STATUS_OPTIONS,
     sourceMap,
     leadLevelTagMap,
     stageTagMap,
     mapMultiLabels,
     BUSINESS_TYPE_OPTIONS,
-    STAGE_OPTIONS,
-    SOURCE_FILTER_OPTIONS,
-    LEAD_LEVEL_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
   import { usePendingAssignExport } from './exportConfig'
+  import { buildPendingAssignQuery, createPendingAssignFilterForm } from './queryHelpers'
+  import OpportunityAssignDrawer from './components/OpportunityAssignDrawer.vue'
+  import PendingAssignFilterFields from './components/PendingAssignFilterFields.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import { useAuth } from '@/composables/useAuth'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import OpportunityDetail from '../list/components/OpportunityDetail.vue'
 
@@ -306,35 +194,24 @@
   interface UserOption {
     id: number
     name: string
+    /** 工号：同名人员按工号区分 */
+    code?: string
     status?: number
   }
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({
-    code: '',
-    name: '',
-    customerName: '',
-    // 商机状态（stage 枚举）
-    stage: undefined as number | undefined,
-    // 商机来源（source 枚举）
-    source: undefined as number | undefined,
-    // 线索等级（A/B/C）
-    leadLevel: undefined as string | undefined,
-    // 项目类型（单值，命中商机 businessTypes 数组即匹配）
-    businessType: undefined as number | undefined,
-    creatorId: undefined as number | undefined,
-    // 负责人
-    ownerId: undefined as number | undefined,
-    // 分配状态筛选：1待分配 2已分配（不选则全量）
-    assignStatus: undefined as number | undefined,
-    // 创建时间范围 [起, 止]，daterange 组件绑定
-    createTimeRange: undefined as [string, string] | undefined
-  })
-  // 筛选用全部人员（含已停用，可查其名下历史商机）；分配负责人只列启用人员
+  const filterForm = reactive(createPendingAssignFilterForm())
+  // 全部人员（含已停用）：创建人筛选直接使用；分配负责人候选只列启用人员
   const userOptions = ref<UserOption[]>([])
   const activeUserOptions = computed(() => userOptions.value.filter((u) => u.status === 1))
+
+  // 按钮权限：超管恒有全部权限；行内按钮全部无权限时隐藏整个操作列
+  const { hasAuth } = useAuth()
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'assign', 'audit-log'].some((a) => hasAuth(`opportunity:pending-assign:${a}`))
+  )
 
   // 配置驱动表格标签配色：商机状态(stage)、分配状态(assignStatus)列走 tagMaps
   // 注：leadLevel 有「空值占位 -」的条件渲染，仍走列插槽，此处仅供 stage / assignStatus 使用
@@ -364,11 +241,10 @@
     slotCodes: ['source', 'leadLevel', 'businessTypes', 'attachments', 'budget']
   })
 
-  // 分配弹窗（单条/批量共用，isBatch 区分）
+  // 分配抽屉（单条/批量共用，isBatch 区分）
   const assignVisible = ref(false)
-  const assigning = ref(false)
   const assignTarget = ref<Opportunity | null>(null)
-  const assignOwnerId = ref<number | undefined>(undefined)
+  const assignDefaultOwnerId = ref<number | undefined>(undefined)
   const isBatch = ref(false)
 
   /** 表格多选变化（DynamicTable 回传泛型行，断言为 Opportunity） */
@@ -383,6 +259,7 @@
       userOptions.value = list.map((u: any) => ({
         id: u.id,
         name: u.name,
+        code: u.code || '',
         status: u.status
       }))
     } catch {
@@ -395,18 +272,7 @@
     loading.value = true
     try {
       const { data } = await getPendingAssignList({
-        code: filterForm.code || undefined,
-        name: filterForm.name || undefined,
-        customerName: filterForm.customerName || undefined,
-        stage: filterForm.stage,
-        source: filterForm.source,
-        leadLevel: filterForm.leadLevel,
-        businessType: filterForm.businessType,
-        creatorId: filterForm.creatorId,
-        ownerId: filterForm.ownerId,
-        assignStatus: filterForm.assignStatus,
-        startTime: filterForm.createTimeRange?.[0],
-        endTime: filterForm.createTimeRange?.[1],
+        ...buildPendingAssignQuery(filterForm),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -425,19 +291,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      name: '',
-      customerName: '',
-      stage: undefined,
-      source: undefined,
-      leadLevel: undefined,
-      businessType: undefined,
-      creatorId: undefined,
-      ownerId: undefined,
-      assignStatus: undefined,
-      createTimeRange: undefined
-    })
+    Object.assign(filterForm, createPendingAssignFilterForm())
     handleSearch()
   }
 
@@ -447,11 +301,11 @@
     detailVisible.value = true
   }
 
-  /** 打开单条分配弹窗（已分配记录回填当前负责人，便于调整） */
+  /** 打开单条分配弹窗（不预填当前负责人：抽屉内只读显示原负责人，候选人排除当前负责人） */
   function openAssign(row: Opportunity) {
     isBatch.value = false
     assignTarget.value = row
-    assignOwnerId.value = row.ownerId ?? undefined
+    assignDefaultOwnerId.value = undefined
     assignVisible.value = true
   }
 
@@ -463,45 +317,15 @@
     }
     isBatch.value = true
     assignTarget.value = null
-    assignOwnerId.value = undefined
+    assignDefaultOwnerId.value = undefined
     assignVisible.value = true
   }
 
-  /** 确认分配（单条/批量共用） */
-  async function handleAssign() {
-    if (!assignOwnerId.value) {
-      ElMessage.warning('请选择负责人')
-      return
-    }
-    const owner = userOptions.value.find((u) => u.id === assignOwnerId.value)
-    try {
-      assigning.value = true
-      if (isBatch.value) {
-        const ids = selectedRows.value.map((r) => r.id)
-        // 按接口返回的实际成功条数提示：不存在、已作废、未过审的商机服务端会跳过
-        const { data } = await batchAssign(ids, assignOwnerId.value, owner?.name || '')
-        const done = Number(data) || 0
-        const skipped = ids.length - done
-        ElMessage.success(
-          skipped > 0
-            ? `已分配 ${done} 条商机，${skipped} 条未分配（商机不存在、已作废或未审核）`
-            : `已分配 ${done} 条商机`
-        )
-      } else {
-        if (!assignTarget.value) return
-        await manualAssign(assignTarget.value.id, assignOwnerId.value, owner?.name || '')
-        ElMessage.success('分配成功')
-      }
-      assignVisible.value = false
-      // 分配成功后清空勾选态，避免旧行对象残留导致重复分配
-      tableRef.value?.clearSelection()
-      selectedRows.value = []
-      fetchList()
-    } catch (error: any) {
-      ElMessage.error(error.message || '分配失败')
-    } finally {
-      assigning.value = false
-    }
+  /** 分配已提交：清空勾选态，避免旧行对象残留导致重复分配，并刷新列表 */
+  function handleAssigned() {
+    tableRef.value?.clearSelection()
+    selectedRows.value = []
+    fetchList()
   }
 
   onMounted(() => {
@@ -531,11 +355,6 @@
     // 下次跟进逾期文字高亮（与商机列表口径一致）
     .overdue-text {
       color: var(--el-color-danger);
-    }
-
-    .assign-oppo-name {
-      color: var(--el-text-color-primary);
-      font-weight: 500;
     }
   }
 </style>

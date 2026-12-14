@@ -32,7 +32,7 @@ async function main() {
   const { mockContracts, generateClueFromContractMock } = contractMod
   const { mockClues } = clueMod
   const expiryRule: any = await import('@/mock/contractExpiryClue')
-  // 规则默认「按线索分配规则分配」；本探针验证按市场负责人分配，须显式打开开关，结束时还原
+  // 规则默认「按线索分配规则分配」；本探针验证按市场人员分配，须显式打开开关，结束时还原
   const ruleBefore = expiryRule.getExpiryClueRuleMock().assignByMarketOwner
   expiryRule.saveExpiryClueRuleMock({ assignByMarketOwner: true })
 

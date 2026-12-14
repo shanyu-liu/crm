@@ -37,6 +37,7 @@
           type="datetime"
           placeholder="请选择下次跟进时间"
           value-format="YYYY-MM-DD HH:mm:ss"
+          :disabled-date="isBeforeToday"
           style="width: 100%"
         />
       </ElFormItem>
@@ -52,6 +53,12 @@
   import { ref, reactive, watch } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { addFollow } from '@/api/opportunity'
+  import {
+    isBeforeToday,
+    nextFollowTimeRule,
+    trimText,
+    trimmedTextRule
+  } from '@/utils/followFormRules'
 
   defineOptions({ name: 'OpportunityFollowForm' })
 
@@ -73,10 +80,15 @@
 
   const formRules: FormRules = {
     followType: [{ required: true, message: '请选择跟进方式', trigger: 'change' }],
+    // 跟进内容去首尾空格后再校验必填与字数，纯空格视为未填
     content: [
-      { required: true, message: '请输入跟进内容', trigger: 'blur' },
-      { min: 10, max: 1000, message: '跟进内容长度为10-1000字', trigger: 'blur' }
-    ]
+      trimmedTextRule('请输入跟进内容', {
+        min: 10,
+        max: 1000,
+        message: '跟进内容长度为10-1000字'
+      })
+    ],
+    nextFollowTime: [nextFollowTimeRule()]
   }
 
   watch(
@@ -90,7 +102,13 @@
     try {
       await formRef.value?.validate()
       submitLoading.value = true
-      await addFollow({ opportunityId: props.opportunityId, ...form })
+      // 文本去首尾空格后提交，下次计划纯空格按未填处理
+      await addFollow({
+        opportunityId: props.opportunityId,
+        ...form,
+        content: trimText(form.content),
+        nextPlan: trimText(form.nextPlan)
+      })
       ElMessage.success('跟进记录已添加')
       visible.value = false
       emit('success')

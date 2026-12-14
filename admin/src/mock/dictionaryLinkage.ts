@@ -158,9 +158,9 @@ export const mockLinkageRules = [
     '不通过'
   ),
   // —— 招投标立项/标的性质（绑定 id 见 fieldPlacements bdField：1841 标的性质、1842 原合同、1843 原合同到期日）——
-  // 续标必须挂原合同作为凭据：挂不上系统内合同的一律按新标算，不开人工填写例外档
+  // 续标必须关联原合同作为凭据：无可关联的系统内合同时一律按新标算，不开人工填写例外档
   seedRequire(16, BIDDING_BASIC_LOC, '续标时原合同必填', 1842, 1841, '续标'),
-  // 新标（或尚未选）没有原合同可挂，整项不出现；只在选「续标」时露出。
+  // 新标（或尚未选）没有可关联的原合同，整项不出现；只在选「续标」时露出。
   // 到期日随原合同自动带出，同样只在续标时有意义
   seedHideUnless(17, BIDDING_BASIC_LOC, '非续标时隐藏原合同', 1842, 1841, '续标'),
   seedHideUnless(18, BIDDING_BASIC_LOC, '非续标时隐藏原合同到期日', 1843, 1841, '续标'),
@@ -217,6 +217,52 @@ function linkageAuditShape(r) {
   }
 }
 
+/**
+ * 循环依赖检测（服务端最终防线，与 LinkageRuleDrawer 同口径）：把本规则与同位置其他已启用规则
+ * 合并成「目标 ← 源」有向图，只判定经本规则新增的边构成的环——某个源字段沿依赖能走回目标即成环，
+ * 与本规则无关的既有环不误拦。本规则停用时不参与检测
+ * @param rule 待保存（或待启用）的规则完整形态
+ */
+function hasCircularDependency(rule) {
+  if (!rule.enabled) return false
+  const graph = new Map()
+  const collect = (r) => {
+    if (!r.enabled) return
+    const t = Number(r.targetPlacementId)
+    if (!graph.has(t)) graph.set(t, new Set())
+    ;(r.conditions || []).forEach((c) => {
+      if (c.sourcePlacementId != null) graph.get(t).add(Number(c.sourcePlacementId))
+    })
+  }
+  mockLinkageRules
+    .filter(
+      (r) =>
+        r.id !== rule.id &&
+        r.menu === rule.menu &&
+        r.subPage === rule.subPage &&
+        r.subModule === rule.subModule
+    )
+    .forEach(collect)
+  collect(rule)
+  const start = Number(rule.targetPlacementId)
+  // 可达性是静态的：已访问且没走到目标的节点，换个源出发也走不到，可共用 visited
+  const visited = new Set()
+  const reaches = (node) => {
+    if (node === start) return true
+    if (visited.has(node)) return false
+    visited.add(node)
+    for (const dep of graph.get(node) || []) {
+      if (reaches(dep)) return true
+    }
+    return false
+  }
+  return (rule.conditions || []).some(
+    (c) => c.sourcePlacementId != null && reaches(Number(c.sourcePlacementId))
+  )
+}
+
+const CYCLE_MESSAGE = '检测到循环依赖：该规则会导致字段间相互触发，请调整'
+
 /** 按位置反查该位置下全部联动规则 */
 export function getFieldLinkageRulesMock(params = {}) {
   const { menu, subPage, subModule } = params || {}
@@ -244,6 +290,7 @@ export function addFieldLinkageRuleMock(data) {
     createTime: now(),
     updateTime: now()
   }
+  if (hasCircularDependency(item)) throw new Error(CYCLE_MESSAGE)
   mockLinkageRules.push(item)
   recordAudit({
     entityType: 'dictLinkageRule',
@@ -264,6 +311,8 @@ export function updateFieldLinkageRuleMock(id, data) {
   const before = { ...mockLinkageRules[index] }
   // 位置三字段创建后不可改，编辑时剔除
   const { menu, subPage, subModule, ...editable } = data || {}
+  // 编辑与列表启用开关共用本接口：启用后的形态与其他已启用规则成环则拒绝
+  if (hasCircularDependency({ ...before, ...editable })) throw new Error(CYCLE_MESSAGE)
   mockLinkageRules[index] = { ...mockLinkageRules[index], ...editable, updateTime: now() }
   const cur = mockLinkageRules[index]
   // 只比对本次提交的键（未提交的字段不算改动），两侧都转成可读形状再比

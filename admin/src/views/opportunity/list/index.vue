@@ -9,134 +9,38 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="商机编号">
-          <ElInput v-model="filterForm.code" placeholder="输入商机编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="商机名称">
-          <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElSelect
-            v-model="filterForm.customerName"
-            placeholder="请选择所属客户"
-            filterable
-            clearable
-            fit-input-width
-            no-match-text="暂无匹配客户"
-          >
-            <ElOption v-for="name in customerNameOptions" :key="name" :label="name" :value="name" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="商机状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.stage"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="商机来源">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.source"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="s in SOURCE_FILTER_OPTIONS"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="转化状态">
-          <ElSelect v-model="filterForm.convertStatus" placeholder="请选择" clearable>
-            <ElOption
-              v-for="(label, value) in convertStatusMap"
-              :key="value"
-              :label="label"
-              :value="value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="商机等级">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.leadLevel"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="l in LEAD_LEVEL_OPTIONS"
-              :key="l.value"
-              :label="l.label"
-              :value="l.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="负责人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.ownerId"
-            placeholder="请选择"
-            filterable
-            clearable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.creatorId"
-            placeholder="请选择"
-            filterable
-            clearable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建时间">
-          <ElDatePicker
-            v-model="filterForm.dateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
-        <ElFormItem label="最近跟进时间">
-          <ElDatePicker
-            v-model="filterForm.recentFollowDateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
+        <!-- 筛选项及负责人/创建人候选加载见 OpportunityFilterFields -->
+        <OpportunityFilterFields :form="filterForm" />
       </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <!-- 新增/导入仅进行中 Tab 可用，作废 Tab 为归档只读视图 -->
-        <ElButton v-if="activeTab === 'active'" :icon="Upload" @click="importVisible = true"
+        <!-- 新增/导入仅进行中 Tab 可用，作废 Tab 为归档只读视图；各按钮再按 opportunity:list:* 按钮权限显隐 -->
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('opportunity:list:import')"
+          :icon="Upload"
+          @click="importVisible = true"
           >批量导入</ElButton
         >
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton v-if="activeTab === 'active'" type="primary" :icon="Plus" @click="handleAdd"
+        <ElButton
+          v-if="hasAuth('opportunity:list:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('opportunity:list:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('opportunity:list:add')"
+          type="primary"
+          :icon="Plus"
+          @click="handleAdd"
           >新增商机</ElButton
         >
       </div>
@@ -156,11 +60,16 @@
           empty-text="暂无商机数据"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- name 列：可点跳商机详情（链接非配置可表达，走列插槽逃生舱） -->
+          <!-- name 列：有详情权限时可点跳商机详情，否则纯文本（链接非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="openDetail((row as Opportunity).id)">{{
-              row.name
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('opportunity:list:detail')"
+              link
+              type="primary"
+              @click="openDetail((row as Opportunity).id)"
+              >{{ row.name }}</ElButton
+            >
+            <span v-else>{{ row.name }}</span>
           </template>
           <!-- 招投标项目列展示立项后的项目名称；公告链接属于 relatedTenderUrl 的原始语义，不在此列显示 -->
           <template #col:relatedTenderUrl="{ row }">{{ row.biddingName || '-' }}</template>
@@ -170,7 +79,11 @@
             <ElTag
               v-if="row.convertStatus"
               class="business-status-tag"
-              :style="getBusinessStatusTagStyle(businessStatusTagColor(convertStatusMap[row.convertStatus]))"
+              :style="
+                getBusinessStatusTagStyle(
+                  businessStatusTagColor(convertStatusMap[row.convertStatus])
+                )
+              "
               size="small"
               disable-transitions
             >
@@ -184,7 +97,11 @@
               v-if="row.leadLevel && leadLevelTagMap[row.leadLevel]"
               class="business-status-tag"
               :type="leadLevelTagMap[row.leadLevel].tagType"
-              :style="getBusinessStatusTagStyle(businessStatusTagColor(leadLevelTagMap[row.leadLevel].label))"
+              :style="
+                getBusinessStatusTagStyle(
+                  businessStatusTagColor(leadLevelTagMap[row.leadLevel].label)
+                )
+              "
               size="small"
               disable-transitions
             >
@@ -206,13 +123,21 @@
           </template>
           <!-- voidReason 列为自由文本，走引擎默认渲染（空值由引擎统一显示 -），无需插槽 -->
 
-          <!-- 尾部操作列：按钮左对齐补位由 DynamicTable 统一容器处理（条件按钮缺失时后续按钮向前补位） -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="openDetail((row as Opportunity).id)"
+          <!-- 尾部操作列：按钮左对齐补位由 DynamicTable 统一容器处理（条件按钮缺失时后续按钮向前补位）；当前 Tab 行内按钮全无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('opportunity:list:detail')"
+              link
+              type="primary"
+              @click="openDetail((row as Opportunity).id)"
               >详情</ElButton
             >
             <ElButton
-              v-if="activeTab === 'active' && canAdjustStage(row as Opportunity)"
+              v-if="
+                activeTab === 'active' &&
+                canAdjustStage(row as Opportunity) &&
+                hasAuth('opportunity:list:adjust-stage')
+              "
               link
               type="warning"
               @click="handleAdjustStage(row as Opportunity)"
@@ -220,7 +145,11 @@
               调整状态
             </ElButton>
             <ElButton
-              v-if="activeTab === 'active' && (row as Opportunity).stage === 3"
+              v-if="
+                activeTab === 'active' &&
+                (row as Opportunity).stage === 3 &&
+                hasAuth('opportunity:list:submit')
+              "
               link
               :type="(row as Opportunity).convertStatus === 'pending' ? 'warning' : 'success'"
               :disabled="(row as Opportunity).convertStatus === 'pending'"
@@ -229,21 +158,38 @@
               {{
                 (row as Opportunity).convertStatus === 'pending'
                   ? '审批中'
-                  : (row as Opportunity).convertStatus === 'rejected'
+                  : ['rejected', 'withdrawn'].includes((row as Opportunity).convertStatus || '')
                     ? '重新提交审批'
                     : '提交转招投标审批'
               }}
             </ElButton>
+            <!-- 单独的作废入口：打开状态调整弹窗并预选作废(8)，可用条件与调整状态一致 -->
+            <ElButton
+              v-if="
+                activeTab === 'active' &&
+                canAdjustStage(row as Opportunity) &&
+                hasAuth('opportunity:list:void')
+              "
+              link
+              type="danger"
+              @click="handleVoid(row as Opportunity)"
+            >
+              作废
+            </ElButton>
 
             <ElButton
-              v-if="activeTab === 'void'"
+              v-if="activeTab === 'void' && hasAuth('opportunity:list:restore')"
               link
               type="success"
               @click="handleRestore(row as Opportunity)"
             >
               恢复
             </ElButton>
-            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
+            <AuditLogButton
+              v-if="hasAuth('opportunity:list:audit-log')"
+              entity-type="opportunity"
+              :entity-id="(row as Opportunity).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -270,6 +216,7 @@
       :fields="OPPORTUNITY_IMPORT_FIELDS"
       :preload="preloadOpportunityRefs"
       :enrich="enrichOpportunityRow"
+      :before-submit="beforeSubmitOpportunityRows"
       :submit-row="submitOpportunityRow"
       @success="fetchList"
     />
@@ -284,6 +231,7 @@
       v-model:open="stageVisible"
       :opportunity-id="currentId"
       :current-stage="currentStage"
+      :initial-stage="stageInitial"
       @success="fetchList"
     />
   </div>
@@ -298,13 +246,9 @@
   import {
     getOpportunityList,
     getVoidOpportunityList,
-    restoreOpportunity,
     convertToBidding,
-    STAGE_OPTIONS,
-    SOURCE_FILTER_OPTIONS,
     sourceMap,
     convertStatusMap,
-    LEAD_LEVEL_OPTIONS,
     leadLevelTagMap,
     stageTagMap,
     assignStatusMap,
@@ -312,13 +256,20 @@
     BUSINESS_TYPE_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
-  import { VOID_ONLY_COLUMNS, isOverdue } from './listHelpers'
+  import {
+    VOID_ONLY_COLUMNS,
+    isOverdue,
+    buildOpportunityQuery,
+    createOpportunityFilterForm
+  } from './listHelpers'
+  import { canVoidOpportunity, restoreOpportunityWithConfirm } from './opportunityVoid'
   import OpportunityForm from './components/OpportunityForm.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import {
     OPPORTUNITY_IMPORT_FIELDS,
     preloadOpportunityRefs,
     enrichOpportunityRow,
+    beforeSubmitOpportunityRows,
     submitOpportunityRow
   } from './importConfig'
   import OpportunityDetail from './components/OpportunityDetail.vue'
@@ -326,11 +277,11 @@
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import OpportunityFilterFields from './components/OpportunityFilterFields.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
-  import { getUserList } from '@/api/organization'
-  import { fetchAllPages } from '@/utils/http/pagination'
+  import { useAuth } from '@/composables/useAuth'
   import { useOpportunityExport, OPP_LIST_SLOT_CODES } from './exportConfig'
 
   defineOptions({ name: 'OpportunityList' })
@@ -355,7 +306,7 @@
     return activeTab.value === 'void' ? unchecked : [...unchecked, ...VOID_ONLY_COLUMNS]
   })
 
-  // tag 列配色映射：状态/线索等级标签沿用页面既有色彩规则，注入 DynamicTable 渲染带色标签
+  // tag 列配色映射：状态/商机等级标签沿用页面既有色彩规则，注入 DynamicTable 渲染带色标签
   // 注：leadLevel 有「空值占位 -」的条件渲染，仍走列插槽，此处仅供 stage 使用
   const listTagMaps = {
     stage: stageTagMap,
@@ -365,73 +316,31 @@
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
-  // 下拉仅使用商机数据中实际出现过的客户名称，不读取客户档案全量选项
-  const customerNameOptions = ref<string[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
   // 状态 Tab：active=进行中(活跃商机) / void=已作废(stage=8)
   const activeTab = ref<'active' | 'void'>('active')
-  const filterForm = reactive({
-    code: '',
-    name: '',
-    customerName: '',
-    stage: undefined as number | undefined,
-    source: undefined as number | undefined,
-    convertStatus: undefined as string | undefined,
-    leadLevel: undefined as string | undefined,
-    ownerId: undefined as number | undefined,
-    creatorId: undefined as number | undefined,
-    dateRange: [] as string[],
-    recentFollowDateRange: [] as string[]
+  const filterForm = reactive(createOpportunityFilterForm())
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 opportunity:list:* 判定
+  const { hasAuth } = useAuth()
+
+  /** 当前 Tab 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() => {
+    const tabActions =
+      activeTab.value === 'active' ? ['adjust-stage', 'submit', 'void'] : ['restore']
+    return ['detail', 'audit-log', ...tabActions].some((a) => hasAuth(`opportunity:list:${a}`))
   })
 
   /** 切换状态 Tab：重置分页与筛选后按新状态拉取 */
   function handleTabChange() {
-    Object.assign(filterForm, {
-      code: '',
-      name: '',
-      customerName: '',
-      stage: undefined,
-      source: undefined,
-      convertStatus: undefined,
-      leadLevel: undefined,
-      ownerId: undefined,
-      creatorId: undefined,
-      dateRange: [],
-      recentFollowDateRange: []
-    })
+    Object.assign(filterForm, createOpportunityFilterForm())
     pagination.page = 1
     fetchList()
   }
 
   /** 恢复作废商机（还原作废前阶段，二次确认） */
   async function handleRestore(row: Opportunity) {
-    try {
-      await ElMessageBox.confirm(`确定恢复作废商机「${row.name}」吗？`, '提示', { type: 'warning' })
-      await restoreOpportunity(row.id)
-      ElMessage.success('已恢复')
-      fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') {
-        ElMessage.error(error.message || '恢复失败')
-      }
-    }
-  }
-
-  // 负责人/创建人筛选下拉的人员选项
-  interface UserOption {
-    id: number
-    name: string
-  }
-  const userOptions = ref<UserOption[]>([])
-
-  /** 加载人员选项，供负责人、创建人筛选使用 */
-  async function loadUsers() {
-    try {
-      const list = await fetchAllPages((p) => getUserList(p))
-      userOptions.value = list.map((u: any) => ({ id: u.id, name: u.name }))
-    } catch {
-      userOptions.value = []
-    }
+    if (await restoreOpportunityWithConfirm(row)) fetchList()
   }
 
   const formVisible = ref(false)
@@ -440,36 +349,36 @@
   const importVisible = ref(false)
   const currentId = ref<number | null>(null)
   const currentStage = ref<number>(1)
+  /** 状态调整弹窗打开时预选的目标状态（「作废」入口为 8，「调整状态」入口不预选） */
+  const stageInitial = ref<number | undefined>(undefined)
 
-  /** 转招投标(4)与作废(8)状态不支持手动调整 */
+  /** 能否调整状态：与「作废」同口径（转招投标、已作废、转招投标审批中不可调整） */
   function canAdjustStage(row: Opportunity) {
-    return row.stage !== 4 && row.stage !== 8
+    return canVoidOpportunity(row)
   }
 
-  /** 打开状态调整弹窗 */
+  /** 打开状态调整弹窗（不预选目标状态） */
   function handleAdjustStage(row: Opportunity) {
     currentId.value = row.id
     currentStage.value = row.stage
+    stageInitial.value = undefined
+    stageVisible.value = true
+  }
+
+  /** 单独的作废入口：打开状态调整弹窗并预选作废(8) */
+  function handleVoid(row: Opportunity) {
+    currentId.value = row.id
+    currentStage.value = row.stage
+    stageInitial.value = 8
     stageVisible.value = true
   }
 
   async function fetchList() {
     loading.value = true
     try {
+      // 与导出共用同一套查询参数
       const query = {
-        code: filterForm.code || undefined,
-        name: filterForm.name || undefined,
-        customerName: filterForm.customerName || undefined,
-        stage: filterForm.stage,
-        source: filterForm.source,
-        convertStatus: filterForm.convertStatus,
-        leadLevel: filterForm.leadLevel,
-        ownerId: filterForm.ownerId,
-        creatorId: filterForm.creatorId,
-        startTime: filterForm.dateRange?.[0],
-        endTime: filterForm.dateRange?.[1],
-        recentFollowStartTime: filterForm.recentFollowDateRange?.[0],
-        recentFollowEndTime: filterForm.recentFollowDateRange?.[1],
+        ...buildOpportunityQuery(filterForm),
         page: pagination.page,
         pageSize: pagination.pageSize
       }
@@ -479,12 +388,6 @@
           ? await getVoidOpportunityList(query)
           : await getOpportunityList(query)
       tableData.value = data?.list || []
-      const names = tableData.value
-        .map((item) => item.customerName?.trim())
-        .filter((name): name is string => Boolean(name))
-      customerNameOptions.value = Array.from(
-        new Set([...customerNameOptions.value, ...names, filterForm.customerName].filter(Boolean))
-      ).sort((a, b) => a.localeCompare(b, 'zh-CN'))
       pagination.total = data?.pagination?.total || 0
     } catch (error: any) {
       ElMessage.error(error.message || '获取商机列表失败')
@@ -498,26 +401,14 @@
     fetchList()
   }
 
-  // 导出：主表列与列表列一模一样（字段/顺序/表头/显隐）+ 明细 Sheet，配置见 exportConfig.ts
+  // 导出：主表列为列表全部列（含字段配置中隐藏的列与候选列，顺序/表头同列表）+ 明细 Sheet，配置见 exportConfig.ts
   const { exporting, progressText, handleExport } = useOpportunityExport(
     filterForm,
     { listColumns, hiddenCodes, tagMaps: listTagMaps, slotCodes: OPP_LIST_SLOT_CODES },
     () => activeTab.value === 'void'
   )
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      name: '',
-      customerName: '',
-      stage: undefined,
-      source: undefined,
-      convertStatus: undefined,
-      leadLevel: undefined,
-      ownerId: undefined,
-      creatorId: undefined,
-      dateRange: [],
-      recentFollowDateRange: []
-    })
+    Object.assign(filterForm, createOpportunityFilterForm())
     handleSearch()
   }
 
@@ -533,9 +424,14 @@
 
   async function handleConvert(row: Opportunity) {
     try {
-      await ElMessageBox.confirm(`确认将商机"${row.name}"转为招投标项目吗？`, '提示', {
-        type: 'warning'
-      })
+      // 审批中不派跟进提醒（服务端对账关闭已有提醒），提交前告知
+      await ElMessageBox.confirm(
+        `确认将商机「${row.name}」转为招投标项目吗？审批期间该商机不再生成跟进待办，已有的跟进待办同步关闭。`,
+        '提示',
+        {
+          type: 'warning'
+        }
+      )
       await convertToBidding(row.id)
       ElMessage.success('已提交转招投标审批')
       fetchList()
@@ -547,10 +443,7 @@
   const route = useRoute()
   const router = useRouter()
 
-  onMounted(() => {
-    loadUsers()
-    fetchList()
-  })
+  onMounted(fetchList)
 
   /**
    * 消费外部页面携带的 detailId，自动打开对应商机详情

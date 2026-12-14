@@ -93,13 +93,13 @@
         <ElInput :model-value="(value as string) || ''" readonly />
       </template>
 
-      <!-- 关联招投标项目：选中后带出履约保证金，客户与金额为空时一并带出 -->
+      <!-- 关联招投标项目：必填，「无」为合法选择（不关联）；选中项目后带出履约保证金，客户与金额为空时一并带出 -->
       <template #field:biddingId="{ value, set }">
         <ElSelect
           fit-input-width
           filterable
           clearable
-          :model-value="biddingNoneSelected ? NO_BIDDING_VALUE : asId(value)"
+          :model-value="asBiddingValue(value)"
           placeholder="请选择招投标项目"
           style="width: 100%"
           @update:model-value="onBiddingChange($event, set)"
@@ -160,7 +160,7 @@
           <ElOption
             v-for="u in opts.marketUsers.value"
             :key="u.id"
-            :label="u.departmentName ? `${u.name}（${u.departmentName}）` : u.name"
+            :label="personOptionLabel(u)"
             :value="u.id"
           />
         </ElSelect>
@@ -242,6 +242,7 @@
   import type { DeliveryFormData } from '@/views/contract/draft/components/deliveryInfoSchema'
   import CustomerAttachmentField from '@/views/customer/archive/components/CustomerAttachmentField.vue'
   import { useUserStore } from '@/store/modules/user'
+  import { personOptionLabel } from '@/utils/importPerson'
   import {
     CONTRACT_TYPES,
     CONTRACT_PARENT_TYPES,
@@ -282,6 +283,8 @@
   // 插槽 value 为 unknown：模板里写 `as number | null` 会被 eslint 误判为 Vue2 过滤器，故收窄在脚本里做
   const asId = (v: unknown) => (typeof v === 'number' ? v : null)
   const asOptId = (v: unknown) => (typeof v === 'number' ? v : undefined)
+  // 关联招投标项目取值：项目 id 或「无」哨兵值，其余（未选）为 null
+  const asBiddingValue = (v: unknown) => (v === NO_BIDDING_VALUE ? NO_BIDDING_VALUE : asId(v))
 
   const userStore = useUserStore()
   const opts = useContractFormOptions()
@@ -296,7 +299,6 @@
   const amount = ref<number | null>(null)
   const grossProfit = ref<number | null>(null)
   const customerId = ref<number | null>(null)
-  const biddingNoneSelected = ref(false)
   // 随 id 一并提交的名称，以及只读派生展示项
   const extra = reactive({ customerName: '', signSubjectName: '', ownerId: 0, ownerName: '' })
   const derived = reactive({
@@ -369,13 +371,17 @@
   /** 选中招投标项目：带出该项目的履约保证金合计 */
   // 项目下拉：只列已中标项目；编辑存量合同时原关联项目若非已中标，仍补回一项保证回显
   const biddingChoices = computed(() =>
-    buildBiddingChoices(opts.biddingOptions.value, props.editData?.biddingId, props.editData?.biddingName)
+    buildBiddingChoices(
+      opts.biddingOptions.value,
+      props.editData?.biddingId,
+      props.editData?.biddingName
+    )
   )
 
   async function onBiddingChange(id: number | string | null, set: (v: unknown) => void) {
-    biddingNoneSelected.value = id === NO_BIDDING_VALUE
+    // 「无」以哨兵值写入模型，使必填校验通过；提交时由 toPayload 转回 null
     const biddingId = typeof id === 'number' ? id : null
-    set(biddingId)
+    set(id === NO_BIDDING_VALUE ? NO_BIDDING_VALUE : biddingId)
     fillFromBidding(biddingId)
     derived.performanceBond = await opts.sumPerformanceBond(biddingId, props.editData?.id ?? null)
   }
@@ -431,12 +437,14 @@
   /** 把合同数据回填进表单（新建默认值 / 编辑回显） */
   async function fill(d: Partial<Contract>) {
     await optionsReady
-    biddingNoneSelected.value = false
     extra.ownerId = d.ownerId ?? userStore.info.id ?? 0
     extra.ownerName =
       d.ownerName || userStore.info.name || userStore.info.nickName || userStore.info.username || ''
     extra.signSubjectName = d.signSubjectName || ''
     runtimeRef.value?.setModel(toFormModel(d, extra.ownerName))
+    // 已落库合同未关联项目（biddingId=null）即当初选了「无」，回显为「无」；新建/预填保持未选，须用户自行选择
+    if (d.id != null && d.biddingId == null)
+      runtimeRef.value?.setField('biddingId', NO_BIDDING_VALUE)
     contractType.value = d.contractType || ''
     renewMode.value = d.renewMode || '无'
     amount.value = d.amount ?? null

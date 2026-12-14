@@ -138,7 +138,8 @@ function probeList() {
   // 2026-11 补「往来付款」来源（方案 往来款 1），14 → 15；2026-11-06 补「线索转商机」，15 → 16
   // 2026-11 起审批来源扩到 23 类（含成本测算、开标结果提交、商机创建/转投标、合同归档等）
   // 往来款三类（领款审核 / 领款撤回 / 往来付款）随模块下线移除
-  eq(res.typeCounts.length, 20, '类型导航 20 项（含 0）')
+  // 2026-12 投标费用拆出「费用延期」「超期反馈」两类，20 → 22
+  eq(res.typeCounts.length, 22, '类型导航 22 项（含 0）')
   ok(
     recs.every((t) => /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(t.submitTime)),
     '提交时间统一 YYYY-MM-DD HH:mm'
@@ -201,6 +202,8 @@ function probeNonAdmin() {
     'contract',
     'contractChange',
     'biddingFee',
+    'feeExtension',
+    'feeOverdue',
     'biddingVoid',
     'materialAudit',
     'materialBorrow'
@@ -233,6 +236,9 @@ const HANDLEABLE = [
   'biddingInit',
   'blankDraft',
   'biddingFee',
+  // 费用延期、超期反馈单列来源类型后也要逐类验证就地通过（3.5.5.6-5）
+  'feeExtension',
+  'feeOverdue',
   'biddingVoid',
   'materialAudit',
   'materialBorrow'
@@ -304,7 +310,9 @@ function probeApproveEach() {
 
 /** 4) 驳回一条：状态已驳回 */
 function probeReject() {
-  const task = list().records.find((t: any) => t.handleable && t.sourceType !== 'biddingFee')
+  // 费用类三种来源（投标费用 / 费用延期 / 超期反馈）驳回后会联动费用状态，不拿来做通用驳回样本
+  const feeTypes = ['biddingFee', 'feeExtension', 'feeOverdue']
+  const task = list().records.find((t: any) => t.handleable && !feeTypes.includes(t.sourceType))
   if (!task) {
     ok(false, '驳回样本不存在')
     return
@@ -509,6 +517,7 @@ function seedSamples() {
       name: '探针审批中心客户',
       shortName: '探针中心',
       taxNumber: 'PROBE-AC-001',
+      ownerId: 1,
       approverId: 1,
       approverName: '超级管理员'
     }
@@ -582,9 +591,15 @@ async function probeWorkbenchRules() {
   if (!mine) return
   call('POST', `/admin/crm/reminder/complete/${mine.id}`)
   throws(
-    () => call('POST', `/admin/crm/reminder/ignore/${mine.id}`),
-    '已完成待办再忽略被拒',
+    () => call('POST', `/admin/crm/reminder/complete/${mine.id}`),
+    '已完成待办再完成被拒',
     '不能重复'
+  )
+  // 待办不提供忽略：忽略接口已下线
+  throws(
+    () => call('POST', `/admin/crm/reminder/ignore/${mine.id}`),
+    '忽略接口已下线',
+    '端点未注册'
   )
   // 报备：超管代审驳回，意见与「代 XX」写入审批记录
   // 审批人非超管的在途报备（种子 #3 审批人李慧敏），超管处理即为代审
@@ -636,6 +651,156 @@ async function probeWorkbenchRules() {
 }
 
 /** 9) 工作台已定口径：待办类型精简、拜访待办截止日期必填 */
+/** 2026-12-08 需求文档疑点修复：超期反馈页签 / 按钮权限进待我审批 / 撤回留在我已审批 / 补签待办只一条 */
+async function probeSuspectFixes() {
+  // 2-1：超期反馈审批的业务详情打开超期反馈页签
+  // 超期反馈已单列来源类型 feeOverdue（3.5.5.6-5）
+  const overdue = list({ view: 'handled', sourceType: 'feeOverdue' })
+    .records.concat(list({ sourceType: 'feeOverdue' }).records)
+    .find((t: any) => t.typeName === '超期反馈')
+  ok(!!overdue, '样本｜存在超期反馈审批')
+  if (overdue) eq(overdue.bizTarget?.tab, 'overdue', '超期反馈｜业务详情打开超期反馈页签')
+
+  // 2-2：导航类型名与列表行类型名一致
+  const borrowCount = list({}).typeCounts.find((c: any) => c.sourceType === 'materialBorrow')
+  eq(borrowCount?.typeName, '证照借阅', '类型名｜借阅导航名为「证照借阅」')
+
+  // 2-3：有按钮权限的非超管账号，材料审核/证照借阅进其待我审批
+  const org = (await import('@/mock/organization')) as any
+  const perm = (await import('@/mock/permission')) as any
+  // getUserListMock 分页参数为 page / pageSize，传错会只取默认 10 条，持有者可能漏取
+  const users = org.getUserListMock({ page: 1, pageSize: 1000 })
+  const userRows: any[] = users?.records ?? users?.list ?? []
+  const holder = userRows.find(
+    (u: any) =>
+      u.id !== 1 &&
+      perm.hasRoleButtonPermissionMock(org.getUserRoleIdsMock(u.id), 'bidding:material:audit')
+  )
+  if (holder) {
+    const pend = asUser(holder.name || holder.nickName, holder.id, () =>
+      list({ sourceType: 'materialAudit' })
+    )
+    ok(pend.total > 0, `按钮权限｜非超管 ${holder.id} 有材料审核权限可见待我审批`)
+  } else {
+    // 演示数据里没有带该权限的非超管：给王五（id 4）的首个角色临时授权后验证，结束恢复
+    const roleId = org.getUserRoleIdsMock(4)[0]
+    const flat = (nodes: any[]): any[] => nodes.flatMap((n) => [n, ...flat(n.children || [])])
+    const btn = flat(perm.getMenuListMock()).find(
+      (m: any) => m.type === 2 && m.perms === 'bidding:material:audit'
+    )
+    ok(roleId != null && !!btn, '样本｜王五有角色且存在材料审核按钮')
+    if (roleId != null && btn) {
+      const before = [...perm.getRoleMenusMock(roleId)]
+      perm.setRoleMenusMock(roleId, [...before, btn.id])
+      try {
+        const pend = asWangWu(() => list({ sourceType: 'materialAudit' }))
+        ok(pend.total > 0, '按钮权限｜授权后非超管可在待我审批看到材料审核')
+      } finally {
+        perm.setRoleMenusMock(roleId, before)
+      }
+    }
+  }
+  const none = asOutsider(() => list({ sourceType: 'materialAudit' }))
+  eq(none.total, 0, '按钮权限｜无权限账号看不到材料审核待我审批')
+
+  // 2-8：多节点审批，处理过前序节点后被撤回，仍留在处理人的我已审批，状态已撤回
+  const init = (await import('@/mock/biddingInitApproval')) as any
+  const req = init
+    .getInitApprovalListMock?.({ page: 1, pageSize: 1000 })
+    ?.list?.find(
+      (r: any) =>
+        r.status === '审批中' &&
+        r.submitterId != null &&
+        r.nodes?.some((n: any) => n.result === '通过' && n.handlerId != null)
+    )
+  if (req) {
+    const handler = req.nodes.find((n: any) => n.result === '通过' && n.handlerId != null)
+    const key = `biddingInit:${req.id}`
+    const subName = org.getUserNameByIdMock(req.submitterId)
+    asUser(subName, Number(req.submitterId), () =>
+      handle({ sourceType: 'biddingInit', sourceId: req.id, action: 'withdraw' })
+    )
+    const hName = org.getUserNameByIdMock(handler.handlerId)
+    const done = asUser(hName, Number(handler.handlerId), () =>
+      list({ view: 'handled', sourceType: 'biddingInit' })
+    ).records.find((t: any) => t.key === key)
+    ok(!!done, '撤回｜前序节点处理人的我已审批仍有该单')
+    if (done) eq(done.status, '已撤回', '撤回｜我已审批中状态为已撤回')
+    const mine = asUser(subName, Number(req.submitterId), () =>
+      list({ view: 'handled', sourceType: 'biddingInit' })
+    ).records.find((t: any) => t.key === key)
+    ok(
+      !mine || Number(req.submitterId) === Number(handler.handlerId),
+      '撤回｜申请人本人不因撤回进入我已审批'
+    )
+  } else {
+    // 构造样本：超管先通过一张多节点合同审批的首节点（仍在途），再由申请人撤回
+    const cf = (await import('@/mock/contractFlow')) as any
+    const t = cf
+      .listContractApprovalTasksMock()
+      .find(
+        (x: any) =>
+          x.status === '审批中' &&
+          x.initiatorId != null &&
+          Number(x.initiatorId) !== 1 &&
+          !(x.handlerIds || []).length
+      )
+    ok(!!t, '样本｜存在申请人非超管、尚无人处理的在途合同审批')
+    if (t) {
+      const sourceType = (
+        list({ view: 'pending' }).records.find(
+          (r: any) => String(r.sourceId) === String(t.id) && r.sourceType.startsWith('contract')
+        ) || {}
+      ).sourceType
+      ok(!!sourceType, '样本｜合同审批在超管待我审批中')
+      if (sourceType) {
+        handle({ sourceType, sourceId: t.id, action: 'approve' })
+        const still = cf.listContractApprovalTasksMock().find((x: any) => x.id === t.id)
+        if (still?.status === '审批中') {
+          const subName = org.getUserNameByIdMock(t.initiatorId)
+          asUser(subName, Number(t.initiatorId), () =>
+            handle({ sourceType, sourceId: t.id, action: 'withdraw' })
+          )
+          const key = `${sourceType}:${t.id}`
+          const done = list({ view: 'handled', sourceType }).records.find((x: any) => x.key === key)
+          ok(!!done, '撤回｜前序节点处理人的我已审批仍有该单')
+          if (done) eq(done.status, '已撤回', '撤回｜我已审批中状态为已撤回')
+          const mine = asUser(subName, Number(t.initiatorId), () =>
+            list({ view: 'handled', sourceType })
+          ).records.find((x: any) => x.key === key)
+          ok(!mine, '撤回｜申请人本人不因撤回进入我已审批')
+        } else out('  （首节点通过后审批已结束，单节点流程，2-8 样本跳过）')
+      }
+    }
+  }
+
+  // 2-9：每条审批通过的报备只有一条补签待办
+  const rems = call('GET', '/admin/crm/reminder/list', { params: {} }) as any[]
+  const draft = (await import('@/mock/blankDraftApproval')) as any
+  const allRems = [1, 2, 4].flatMap(
+    (status) => call('GET', '/admin/crm/reminder/list', { params: { status } }) as any[]
+  )
+  const bySrc = new Map<number, number>()
+  allRems
+    .filter((r) => r.sourceType === 'blankDraftApproval')
+    .forEach((r) => bySrc.set(r.sourceId, (bySrc.get(r.sourceId) || 0) + 1))
+  const dup = [...bySrc.entries()].filter(([, n]) => n > 1)
+  eq(dup.length, 0, `补签待办｜每条报备至多一条（重复：${JSON.stringify(dup)}）`)
+  ok(bySrc.size > 0, `补签待办｜有样本（${bySrc.size} 条报备）`)
+  // 审批通过后立即读取待办，只多出一条
+  const pendingDraft = draft
+    .getBlankDraftApprovalListMock({ status: '审批中', page: 1, pageSize: 100 })
+    .list.find((a: any) => a.expectedSignDate && a.approverId != null)
+  if (pendingDraft) {
+    handle({ sourceType: 'blankDraft', sourceId: pendingDraft.id, action: 'approve' })
+    const after = [1, 2, 4]
+      .flatMap((status) => call('GET', '/admin/crm/reminder/list', { params: { status } }) as any[])
+      .filter((r) => r.sourceType === 'blankDraftApproval' && r.sourceId === pendingDraft.id)
+    eq(after.length, 1, '补签待办｜新通过的报备只派一条')
+  }
+  ok(!rems.some((r) => r.status === 3), '待办｜没有已忽略状态')
+}
+
 async function probeWorkbenchDecisions() {
   // 待办类型：无来源的 4 种类型不再出现，未登记类型归「其他」
   const removed = ['标书任务', '商机跟进', '线索分配', '投标文件审核']
@@ -662,7 +827,7 @@ async function probeWorkbenchDecisions() {
   throws(
     () =>
       call('POST', '/admin/crm/visit/todo/add', {
-        data: { visitId: visit.id, content: '探针待办', assignee: '张伟', dueDate: '' }
+        data: { visitId: visit.id, content: '探针待办', assigneeId: todo.assigneeId, dueDate: '' }
       }),
     '拜访｜单条新增缺截止日期被拒',
     '截止时间'
@@ -674,7 +839,7 @@ async function probeWorkbenchDecisions() {
           visitId: visit.id,
           todoId: todo.id,
           content: todo.content,
-          assignee: todo.assignee,
+          assigneeId: todo.assigneeId,
           dueDate: ''
         }
       }),
@@ -690,10 +855,29 @@ async function probeWorkbenchDecisions() {
     '截止时间'
   )
   const ok1 = call('POST', '/admin/crm/visit/todo/add', {
-    data: { visitId: visit.id, content: '探针待办', assignee: '张伟', dueDate: '2026-12-31' }
+    data: {
+      visitId: visit.id,
+      content: '探针待办',
+      assigneeId: todo.assigneeId,
+      dueDate: '2026-12-31'
+    }
   }) as any
-  // 截止日期入库时归一为「日期 18:00」（getVisitTodoDeadline）
-  eq(ok1.dueDate, '2026-12-31 18:00', '拜访｜带截止日期可新增')
+  // 只有日期的截止时间入库时归一为「当天 23:59」（getVisitTodoDeadline，D77）
+  eq(ok1.dueDate, '2026-12-31 23:59', '拜访｜带截止日期可新增')
+}
+
+// 开标质疑作废（2026-12-07 补种子）：工作台能看到在途与已办样例，在途可由超管审批
+function probeChallengeVoid() {
+  const isChallengeVoid = (t: any) =>
+    t.sourceType === 'biddingVoid' && t.typeName === '开标质疑作废'
+  const pending = list({ view: 'pending' }).records.filter(isChallengeVoid)
+  ok(pending.length >= 1, `开标质疑作废：待我审批有在途样例（实际 ${pending.length}）`)
+  const handled = list({ view: 'handled' }).records.filter(isChallengeVoid)
+  ok(handled.length >= 2, `开标质疑作废：我已审批有通过/驳回样例（实际 ${handled.length}）`)
+  ok(
+    pending.every((t: any) => t.handleable),
+    '开标质疑作废：在途样例超管可处理'
+  )
 }
 
 async function main() {
@@ -710,6 +894,8 @@ async function main() {
   probeReject()
   probeGuards()
   probeViews()
+  probeChallengeVoid()
+  await probeSuspectFixes()
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))
   // 空跑守卫：断言数低于阈值说明某组提前返回，结论不可采信

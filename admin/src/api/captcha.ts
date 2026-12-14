@@ -2,7 +2,7 @@
  * 验证码API接口
  */
 import request from '@/utils/http'
-import { mockGetCaptcha } from '@/mock/auth'
+import { mockGetCaptcha } from '@/mock/captcha'
 
 // 是否使用 Mock 模式
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'

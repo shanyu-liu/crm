@@ -35,6 +35,7 @@ test('审批中心各来源保留节点人员，状态不占用处理人字段',
     const center = await vite.ssrLoadModule('/src/mock/approvalCenter/index.ts')
     const clue = await vite.ssrLoadModule('/src/mock/approvalCenter/adapters/clue.ts')
     let pendingCount = 0
+    let notStartedCount = 0
     const sources = new Set<string>()
     for (const view of ['pending', 'handled', 'initiated']) {
       const { records } = center.listApprovalCenterMock({ view, operatorId: 1, size: 1000 })
@@ -64,10 +65,20 @@ test('审批中心各来源保留节点人员，状态不占用处理人字段',
               `${task.key}/${step.node}: 缺少审批人`
             )
           }
+          // 未开始的节点也显示该节点对应的审批人（不显示「-」）
+          if (step.result === '未开始') {
+            notStartedCount++
+            assert.ok(
+              step.operator && step.operator !== '-',
+              `${task.key}/${step.node}: 未开始节点缺少审批人`
+            )
+          }
         }
       }
     }
     assert.ok(pendingCount > 0)
+    // 空跑守卫：未开始节点断言须真正检查到样本
+    assert.ok(notStartedCount > 0, '未检查到任何未开始节点')
     assert.ok(sources.has('clueConvert'))
     assert.ok(sources.size >= 10, `仅覆盖 ${sources.size} 种审批来源`)
     console.log(`已检查 ${sources.size} 种审批来源、${pendingCount} 个待处理节点`)

@@ -89,8 +89,8 @@ export const PLACEMENT_CATALOG = [
           // clue_detail：详情态独立位置，与录入态 clue_basic 分离编排（同 credit_basic / credit_basic_detail 模式）
           { value: 'clue_detail', label: '线索详情' },
           { value: 'clue_follow', label: '线索跟进' },
-          // 标记作废抽屉（ClueVoidDrawer）：作废线索时填的原因表单，与录入/详情分离编排
-          { value: 'clue_void', label: '标记作废' }
+          // 作废抽屉（ClueVoidDrawer）：作废线索时填的原因表单，与录入/详情分离编排
+          { value: 'clue_void', label: '作废' }
         ]
       },
       {
@@ -166,7 +166,6 @@ export const PLACEMENT_CATALOG = [
           { value: 'cost_estimation_column', label: '成本测算列', nodeKind: 'list' },
           { value: 'bid_doc_making', label: '标书制作' },
           { value: 'result', label: '开标结果' },
-          { value: 'result_attribution', label: '未中标/废标归因' },
           { value: 'review', label: '开标复盘' },
           { value: 'challenge', label: '开标质疑' },
           { value: 'attribution', label: '归属分配' },
@@ -377,8 +376,8 @@ export const PLACEMENT_CATALOG = [
         value: 'sys_dict',
         label: menuLabel('/system-config', 'dictionary'),
         children: [
-          { value: 'dict_item_list', label: '列表列', nodeKind: 'list' },
-          { value: 'dict_item_basic', label: '导出列', nodeKind: 'list' }
+          // 字典项导出跟随列表列（3.5.8.8-9），不再提供独立的「导出列」位置
+          { value: 'dict_item_list', label: '列表列', nodeKind: 'list' }
         ]
       },
       {
@@ -402,6 +401,42 @@ export const PLACEMENT_CATALOG = [
           { value: 'subject_list', label: '列表列', nodeKind: 'list' },
           // subject_basic：表单字段(form)，同源驱动新增/编辑表单、导入模板、导出主体列
           { value: 'subject_basic', label: '合同主体信息' }
+        ]
+      },
+      {
+        value: 'sys_bidding_unit_subject',
+        label: menuLabel('/system-config', 'bidding-unit-subject'),
+        children: [
+          // 与合同主体同构：subject_list 驱动列表与导出列，subject_basic 驱动导入模板
+          { value: 'subject_list', label: '列表列', nodeKind: 'list' },
+          { value: 'subject_basic', label: '投标单位主体信息' }
+        ]
+      },
+      {
+        // 招投标立项分配接收人：config_list 驱动列表与导出列，config_basic 驱动新增/编辑表单与导入模板
+        value: 'sys_bidding_assign_receiver',
+        label: menuLabel('/system-config', 'bidding-assign-receiver'),
+        children: [
+          { value: 'config_list', label: '列表列', nodeKind: 'list' },
+          { value: 'config_basic', label: '接收人配置信息' }
+        ]
+      },
+      {
+        // 线索分配查看范围：与招投标立项分配接收人同构，config_list 驱动列表与导出列，config_basic 驱动表单与导入模板
+        value: 'sys_clue_view_scope',
+        label: menuLabel('/system-config', 'clue-view-scope'),
+        children: [
+          { value: 'config_list', label: '列表列', nodeKind: 'list' },
+          { value: 'config_basic', label: '查看范围配置信息' }
+        ]
+      },
+      {
+        // 商机分配查看范围：同上
+        value: 'sys_opportunity_view_scope',
+        label: menuLabel('/system-config', 'opportunity-view-scope'),
+        children: [
+          { value: 'config_list', label: '列表列', nodeKind: 'list' },
+          { value: 'config_basic', label: '查看范围配置信息' }
         ]
       }
     ]

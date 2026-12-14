@@ -29,8 +29,23 @@
         </ElSelect>
       </template>
       <template #field:archiveType="{ value, set }">
-        <ElSelect :model-value="value as string" placeholder="请选择归档类型" @change="(v: string) => { set(v); selectedType = v; if (v !== '扫描件') attachments = [] }">
-          <ElOption v-for="option in extraOptions.archiveType" :key="option.value" :label="option.label" :value="option.value" />
+        <ElSelect
+          :model-value="value as string"
+          placeholder="请选择归档类型"
+          @change="
+            (v: string) => {
+              set(v)
+              selectedType = v
+              if (v !== '扫描件') attachments = []
+            }
+          "
+        >
+          <ElOption
+            v-for="option in extraOptions.archiveType"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
         </ElSelect>
       </template>
       <template #after-fields>
@@ -40,10 +55,18 @@
             :auto-upload="false"
             multiple
             accept=".pdf,.png,.jpg,.jpeg"
-            :limit="20"
+            :limit="ARCHIVE_SCAN_MAX_COUNT"
+            :on-change="dropOversize"
+            :on-exceed="handleExceed"
           >
             <ElButton>选择扫描件</ElButton>
-            <template #tip><FileUploadTip accept=".pdf,.png,.jpg,.jpeg" multiple /></template>
+            <template #tip>
+              <FileUploadTip
+                accept=".pdf,.png,.jpg,.jpeg"
+                multiple
+                :max-count="ARCHIVE_SCAN_MAX_COUNT"
+              />
+            </template>
           </ElUpload>
         </ElFormItem>
       </template>
@@ -57,15 +80,21 @@
 
 <script setup lang="ts">
   import { ref, watch, computed } from 'vue'
-  import type { UploadUserFile } from 'element-plus'
+  import type { UploadFile, UploadUserFile } from 'element-plus'
   import { ElMessage } from 'element-plus'
+  import { isUploadOversize, uploadOversizeMessage } from '@/utils/uploadFormat'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import { applyArchive } from '@/api/contractFlow'
   import { getContractList, type Contract } from '@/api/contract'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
-  import { EFFECTIVE_STATUSES } from '@/config/contractRules'
+  import {
+    ARCHIVABLE_STATUSES,
+    ARCHIVE_SCAN_MAX_COUNT,
+    ARCHIVE_SCAN_EXCEED_MESSAGE
+  } from '@/config/contractRules'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'ArchiveApplyDialog' })
 
@@ -93,6 +122,18 @@
   const selectedType = ref('')
   const attachments = ref<UploadUserFile[]>([])
 
+  /** 新选入的扫描件超过单文件上限：从列表剔除并提示 */
+  function dropOversize(file: UploadFile) {
+    if (file.status !== 'ready' || !isUploadOversize(file.size)) return
+    ElMessage.error(uploadOversizeMessage(file.name))
+    attachments.value = attachments.value.filter((f) => f.uid !== file.uid)
+  }
+
+  /** 本次选择会使扫描件超过数量上限：上传控件整批不加入，这里给出提示（否则静默忽略） */
+  function handleExceed() {
+    ElMessage.warning(ARCHIVE_SCAN_EXCEED_MESSAGE)
+  }
+
   // 归档类型只列所选合同尚未归档的类型；未选合同时两项都列
   const extraOptions = computed(() => ({
     archivist: archivists.value.map((u) => ({
@@ -106,14 +147,15 @@
     }).map((t) => ({ label: t, value: t }))
   }))
 
-  // 只有已生效（审批通过/扫描件已归档）的合同可归档，且原件与扫描件至少一项未归档
+  // 已生效（审批通过/扫描件已归档）或已终止的合同可归档，且原件与扫描件至少一项未归档；
+  // 有在途审批（挂在审标记）的合同不列出，避免选中后到提交时才被拒（疑点 6.3-4）
   async function loadContracts() {
     try {
       const list = await fetchAllPages((p) =>
-        getContractList({ statuses: EFFECTIVE_STATUSES.join(','), ...p })
+        getContractList({ statuses: ARCHIVABLE_STATUSES.join(','), ...p })
       )
       contractOptions.value = list.filter(
-        (c) => c.archiveOriginal !== '是' || c.archiveScan !== '是'
+        (c) => !c.pendingAction && (c.archiveOriginal !== '是' || c.archiveScan !== '是')
       )
     } catch {
       contractOptions.value = []
@@ -124,7 +166,7 @@
   function onContractChange(id: number, set: (v: unknown) => void) {
     set(id)
     pickedContract.value = contractOptions.value.find((c) => c.id === id) || null
-    const type = runtimeRef.value?.getModel().archiveType
+    const type = runtimeRef.value?.getValue('archiveType')
     if (type && !extraOptions.value.archiveType.some((o) => o.value === type)) {
       runtimeRef.value?.setField('archiveType', undefined)
     }
@@ -146,29 +188,36 @@
     const runtime = runtimeRef.value
     if (!runtime) return
     if (!(await runtime.validate())) return
-    if (modelArchiveType(runtime.getModel()) === '扫描件' && !attachments.value.length) {
+    if (
+      modelArchiveType(runtime.getValue('archiveType')) === '扫描件' &&
+      !attachments.value.length
+    ) {
       ElMessage.warning('请上传扫描件附件')
       return
     }
     submitting.value = true
     try {
-      const model = runtime.getModel()
+      // 负载按字段逐个显式组装，读值用 getValue：getModel 会剔除字段权限只读的键，只读时会丢参
+      const read = (key: string) => runtime.getValue(key)
+      const archivist = read('archivist')
       // 合同编号/名称/客户由服务端按 contractId 从合同取，不信任前端冗余值
       await applyArchive({
-        contractId: model.contractId as number,
-        archiveType: model.archiveType as string,
+        contractId: read('contractId') as number,
+        archiveType: read('archiveType') as string,
         // 姓名由服务端按编号取档案，这里只传编号；archivist 保留参数位
-        archivist: archivists.value.find((u) => String(u.id) === model.archivist)?.name || '',
-        archivistId: model.archivist ? Number(model.archivist) : undefined,
-        applyNote: (model.applyNote as string) || undefined,
-        paperCount: model.paperCount as number,
+        archivist: archivists.value.find((u) => String(u.id) === archivist)?.name || '',
+        archivistId: archivist ? Number(archivist) : undefined,
+        applyNote: (read('applyNote') as string) || undefined,
+        paperCount: read('paperCount') as number,
         attachments: attachments.value.map((file) => file.name)
       })
       ElMessage.success('归档申请已提交')
       visible.value = false
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 服务端返回明确原因时才提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }
@@ -187,7 +236,7 @@
     pickedContract.value = null
   }
 
-  function modelArchiveType(model: Record<string, unknown>) {
-    return String(model.archiveType || '')
+  function modelArchiveType(value: unknown) {
+    return String(value || '')
   }
 </script>

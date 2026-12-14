@@ -39,6 +39,10 @@
           <!-- 系统字段不参与编排，固定尾插 -->
           <template #append>
             <ElDescriptionsItem label="单元编号">{{ detail.unit.code }}</ElDescriptionsItem>
+            <!-- 审批状态：与列表同口径，有在途变更显示「变更审批中」 -->
+            <ElDescriptionsItem label="审批状态">
+              <ApprovalStatusTag :record="detail.unit" />
+            </ElDescriptionsItem>
             <ElDescriptionsItem label="创建时间">{{
               detail.unit.createTime || '-'
             }}</ElDescriptionsItem>
@@ -94,9 +98,16 @@
         </DynamicTable>
       </DetailSection>
 
-      <!-- 审批记录放在经营单元全部业务信息之后 -->
+      <!-- 审批记录放在经营单元全部业务信息之后：审批单挂在所属客户名下，按单元编号筛出本单元的 -->
       <DetailSection title="审批记录">
-        <ApprovalFlow entity-type="customerBusinessUnit" :entity-id="props.unitId" />
+        <ApprovalFlow
+          v-if="detail?.unit"
+          :key="`${detail.unit.customerId}-${detail.unit.id}`"
+          entity-type="customer"
+          :entity-id="detail.unit.customerId"
+          hide-handle
+          :flow-filter="filterUnitFlows"
+        />
       </DetailSection>
     </div>
   </ElDrawer>
@@ -116,6 +127,9 @@
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
+  import type { ApprovalFlowInstance } from '@/api/approvalFlow'
+  import ApprovalStatusTag from './ApprovalStatusTag.vue'
+  import { getBusinessUnitApprovalFlows } from './keyPersonApproval'
 
   defineOptions({ name: 'BusinessUnitDetailDialog' })
 
@@ -129,6 +143,11 @@
   // 无响应式依赖，不必是 computed
   const detailValueMaps: Record<string, Record<string, string>> = {
     status: { 0: '停用', 1: '启用' }
+  }
+
+  /** 从所属客户的审批流中按单元编号筛出本单元的新增/变更审批单 */
+  function filterUnitFlows(flows: ApprovalFlowInstance[]) {
+    return getBusinessUnitApprovalFlows(flows, detail.value?.unit.id)
   }
 
   /** 所在地拼接：省 / 市 */

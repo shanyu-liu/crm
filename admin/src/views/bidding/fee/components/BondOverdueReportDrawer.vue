@@ -39,6 +39,8 @@
               @change="loadCustomReport"
             />
           </div>
+          <!-- 自定义与月报/季报同口径，只按结束日期判定，提示用户开始日期不影响结果 -->
+          <span v-if="periodKind === 'custom'" class="report-date-hint">以结束日期为判定日</span>
           <ElSelect
             v-model="applicant"
             aria-label="申请人"
@@ -46,7 +48,12 @@
             filterable
             clearable
           >
-            <ElOption v-for="name in applicants" :key="name" :label="name" :value="name" />
+            <ElOption
+              v-for="item in applicantOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </ElSelect>
           <ElButton
             class="report-export"
@@ -96,10 +103,10 @@
             </ElTableColumn>
             <ElTableColumn prop="applicant" label="申请人" width="110" />
             <template v-if="extension">
-              <ElTableColumn prop="oldDueDate" label="原预计回款日" width="125">
+              <ElTableColumn prop="oldDueDate" label="原预计回款时间" width="125">
                 <template #default="{ row }">{{ row.oldDueDate || '—' }}</template>
               </ElTableColumn>
-              <ElTableColumn prop="newDueDate" label="延期后预计回款日" width="145" />
+              <ElTableColumn prop="newDueDate" label="延期后预计回款时间" width="145" />
               <ElTableColumn prop="extensionDays" label="延期天数" width="100" sortable>
                 <template #default="{ row }">{{ row.extensionDays ?? '—' }}</template>
               </ElTableColumn>
@@ -111,9 +118,15 @@
               </ElTableColumn>
             </template>
             <template v-else>
-              <ElTableColumn prop="due" label="预计回款日" width="115" />
+              <ElTableColumn prop="due" label="预计回款时间" width="115" />
               <ElTableColumn prop="overdueDays" label="超期天数" width="95" sortable />
-              <ElTableColumn prop="balance" label="未回款（元）" width="145" align="right" sortable>
+              <ElTableColumn
+                prop="balance"
+                label="未确认金额(元)"
+                width="145"
+                align="right"
+                sortable
+              >
                 <template #default="{ row }">{{ amount(row.balance) }}</template>
               </ElTableColumn>
               <ElTableColumn label="最新反馈" min-width="280">
@@ -153,7 +166,7 @@
     type BondOverdueReport
   } from '@/api/bidBondOverdueReport'
   import { useExcelExport } from '@/composables/useExcelExport'
-  import { summarizeBondBalances } from '@/utils/bidBondOverduePeriods'
+  import { bondApplicantOptions, summarizeBondBalances } from '@/utils/bidBondOverduePeriods'
   import FeeDetailDrawer from './FeeDetailDrawer.vue'
 
   const visible = defineModel<boolean>('open', { required: true })
@@ -163,7 +176,8 @@
   const extension = computed(() => props.kind === 'extension')
   const title = computed(() => (extension.value ? '履约保证金延期汇总' : '投标保证金超期汇总'))
   const report = ref<BondOverdueReport | BondExtensionReport>()
-  const applicant = ref('')
+  // 申请人存人员档案编号（D84），未选为 null；同名两人按编号各占一项
+  const applicant = ref<number | null>(null)
   const requestedQuery = ref<BondReportQuery>()
   const dateRange = ref<[string, string]>()
   const periodKind = ref<BondReportKind>('month')
@@ -183,12 +197,11 @@
   )
   const rows = computed(() =>
     (report.value?.rows || []).filter(
-      (row) => !applicant.value || row.applicant === applicant.value
+      // 按人员档案编号精确匹配，缺编号的行不按姓名兜底（清空时下拉可能回传 undefined/空串，一并按未选处理）
+      (row) => !applicant.value || row.applicantId === applicant.value
     )
   )
-  const applicants = computed(() =>
-    [...new Set(report.value?.rows.map((row) => row.applicant).filter(Boolean))].sort()
-  )
+  const applicantOptions = computed(() => bondApplicantOptions(report.value?.rows || []))
   const totals = computed(() => summarizeBondBalances(rows.value.filter((row) => 'balance' in row)))
   const { exporting, handleExport } = useExcelExport({
     fetchAll: async () => rows.value,
@@ -198,16 +211,16 @@
       { prop: 'applicant', label: '申请人' },
       ...(extension.value
         ? [
-            { prop: 'oldDueDate', label: '原预计回款日' },
-            { prop: 'newDueDate', label: '延期后预计回款日' },
+            { prop: 'oldDueDate', label: '原预计回款时间' },
+            { prop: 'newDueDate', label: '延期后预计回款时间' },
             { prop: 'extensionDays', label: '延期天数' },
             { prop: 'approvedOn', label: '审批通过日期' },
             { prop: 'reason', label: '延期原因' }
           ]
         : [
-            { prop: 'due', label: '预计回款日' },
+            { prop: 'due', label: '预计回款时间' },
             { prop: 'overdueDays', label: '超期天数' },
-            { prop: 'balance', label: '未回款（元）' },
+            { prop: 'balance', label: '未确认金额(元)' },
             { prop: 'feedback', label: '最新反馈' },
             { prop: 'nextRemindTime', label: '下次提醒时间' }
           ])
@@ -243,7 +256,10 @@
       if (data.period.kind === 'custom' && data.period.start) {
         dateRange.value = [data.period.start, data.period.end]
       }
-      if (!applicants.value.includes(applicant.value)) applicant.value = ''
+      // 切换期间后所选申请人不在新选项里就清空（按编号判定）
+      if (!applicantOptions.value.some((item) => item.value === applicant.value)) {
+        applicant.value = null
+      }
     } catch {
       if (request === reportRequest) failed.value = true
     } finally {
@@ -289,7 +305,7 @@
       else {
         reportRequest++
         report.value = undefined
-        applicant.value = ''
+        applicant.value = null
         dateRange.value = undefined
         detailOpen.value = false
       }
@@ -324,6 +340,11 @@
       box-sizing: border-box;
       width: 100%;
     }
+  }
+
+  .report-date-hint {
+    font-size: var(--el-font-size-extra-small);
+    color: var(--el-text-color-secondary);
   }
 
   .report-metrics {

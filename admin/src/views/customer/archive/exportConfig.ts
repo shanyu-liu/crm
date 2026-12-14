@@ -31,7 +31,10 @@ export interface CustomerFilterForm {
   approvalStatus: string
   customerGrade: 'A' | 'B' | 'C' | undefined
   source: number | undefined
-  ownerId: number | undefined
+  /** 客户经理（多选），空数组表示不限 */
+  ownerIds: number[]
+  /** 客户所在地省市路径，空数组表示不限 */
+  regionPath: string[]
   dateRange: string[]
 }
 
@@ -94,7 +97,8 @@ export function useCustomerExport(
           approvalStatus: filterForm.approvalStatus || undefined,
           customerGrade: filterForm.customerGrade,
           source: filterForm.source,
-          ownerId: filterForm.ownerId,
+          ownerIds: filterForm.ownerIds?.length ? filterForm.ownerIds : undefined,
+          regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
           startTime: filterForm.dateRange?.[0],
           endTime: filterForm.dateRange?.[1],
           ...p

@@ -16,7 +16,8 @@
             :style="getBusinessStatusTagStyle(stageTagMap[item.stage]?.color)"
             size="small"
             disable-transitions
-          >{{ stageTagMap[item.stage]?.label }}</ElTag>
+            >{{ stageTagMap[item.stage]?.label }}</ElTag
+          >
         </div>
         <p class="follow-content">{{ item.content }}</p>
         <p v-if="item.nextPlan" class="follow-plan">下次计划：{{ item.nextPlan }}</p>

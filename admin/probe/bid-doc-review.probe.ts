@@ -5,6 +5,7 @@
 //   8) 只有已驳回 / 已撤回的轮次可重新发起
 //   9) 通用新增 / 修改 / 删除端点已删除
 //   13) 撤回只允许申请人本人或管理员
+//   D83) 申请人筛选按人员档案编号精确匹配，同名另一人查不到、非法参数按未选/无结果
 import { boot } from './entry'
 
 let passed = 0
@@ -190,6 +191,61 @@ function probePassedFinal(bid: number) {
   eq(reviews(bid)[0].reviewStatus, '已通过', '被拒的重新发起不改动已通过轮次')
 }
 
+/** 标书审核全量列表（超管视角，不限项目） */
+const listAll = (params: any = {}) =>
+  call('GET', `${R}/list`, { params: { page: 1, pageSize: 500, ...params } }).list as any[]
+
+/**
+ * 申请人筛选按人员档案编号精确匹配（D83）：编号命中、字符串编号等价、非法编号按未选、
+ * 不存在的编号无结果、旧姓名参数不生效；同名另一人的编号查不到原申请人的轮次
+ * （放在最后跑：造出重名后按唯一姓名解析会变成 null）
+ */
+async function probeApplicantFilter() {
+  asAdmin()
+  const all = listAll()
+  const sample =
+    all.find((r) => r.applicantId != null && r.applicantId !== 1) ||
+    all.find((r) => r.applicantId != null)
+  ok(!!sample, '申请人｜存在带人员档案编号的审核轮次样本')
+  if (!sample) return
+  const id = Number(sample.applicantId)
+  const hit = listAll({ applicantId: id })
+  ok(
+    hit.length > 0 && hit.every((r) => Number(r.applicantId) === id),
+    '申请人｜按编号命中且结果全是该编号'
+  )
+  eq(
+    hit.length,
+    all.filter((r) => r.applicantId != null && Number(r.applicantId) === id).length,
+    '申请人｜按编号召回数与手算一致'
+  )
+  eq(listAll({ applicantId: String(id) }).length, hit.length, '申请人｜字符串编号与数字编号等价')
+  eq(listAll({ applicantId: 'abc' }).length, all.length, '申请人｜非法编号 abc 按未选处理')
+  eq(listAll({ applicantId: 999999 }).length, 0, '申请人｜不存在的编号 999999 无结果')
+  eq(
+    listAll({ applicant: sample.applicant }).length,
+    all.length,
+    '申请人｜旧姓名参数 applicant 不再生效'
+  )
+  const org: any = await import('@/mock/organization')
+  org.addUserMock({
+    name: sample.applicant,
+    username: 'doc_review_dup',
+    departmentId: 41,
+    positionId: 4
+  })
+  const dupId = org
+    .getUserRowsForMockAudit()
+    .find((u: any) => u.name === sample.applicant && u.id !== id)?.id
+  ok(typeof dupId === 'number' && dupId !== id, '申请人｜已造出同名不同编号的人员')
+  eq(
+    listAll({ applicantId: dupId }).filter((r) => Number(r.applicantId) === id).length,
+    0,
+    '申请人｜同名另一人的编号查不到原申请人的轮次'
+  )
+  eq(listAll({ applicantId: id }).length, hit.length, '申请人｜造出同名后原编号召回不变')
+}
+
 async function main() {
   reg = await boot()
   audit = await import('@/mock/auditLog')
@@ -201,10 +257,11 @@ async function main() {
     probeHandle(bid)
     probePassedFinal(bid)
   }
+  await probeApplicantFilter()
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))
-  // 全部分支执行时断言数为 21（锁定/解锁移除后），低于 19 说明有分支没跑到
-  if (asserted < 19) out(`  ✗ 断言数 ${asserted} 低于阈值 19，探针疑似空跑`)
-  process.exit(failures.length || asserted < 19 ? 1 : 0)
+  // 全部分支执行时断言数为 31（锁定/解锁移除后 21 + 申请人筛选 10），低于 29 说明有分支没跑到
+  if (asserted < 29) out(`  ✗ 断言数 ${asserted} 低于阈值 29，探针疑似空跑`)
+  process.exit(failures.length || asserted < 29 ? 1 : 0)
 }
 main()

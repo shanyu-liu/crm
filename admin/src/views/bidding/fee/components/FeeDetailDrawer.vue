@@ -1,7 +1,7 @@
 <!-- 投标费用详情抽屉：版式对齐往来付款抽屉（分区标题 + 区块），只读。
      基本信息 / 账号清单 / 其他信息 走与申请表单同一份编排（DynamicDetail 读 fee_form / fee_extra），
      下方为关联记录 Tab（拆分 / 延期（仅保证金类）/ 还款 / 审批流程），版式对齐客户详情抽屉；
-     审批流程含费用申请 / 费用延期 / 作废，延期可在审批记录里就地审批。 -->
+     审批流程含费用申请 / 费用延期 / 作废；延期在此只读，审批统一在工作台审批中心处理。 -->
 <template>
   <ElDrawer
     class="crm-detail-drawer"
@@ -39,7 +39,11 @@
             <ElButton link type="primary" @click="basicInfoExpanded = !basicInfoExpanded">{{
               basicInfoExpanded ? '收起' : '展开'
             }}</ElButton>
-            <AuditLogButton v-if="!reportPeriod" entity-type="biddingFee" :entity-id="fee.id" />
+            <AuditLogButton
+              v-if="!reportPeriod && !hideLog"
+              entity-type="biddingFee"
+              :entity-id="fee.id"
+            />
           </template>
           <DynamicDetail
             presentation="summary"
@@ -204,16 +208,25 @@
             <ElTableColumn prop="code" label="反馈单号" width="100" align="center" />
             <ElTableColumn label="状态" width="90" align="center">
               <template #default="{ row }">
-                <ElTag :type="repayTag(row.status)" size="small" disable-transitions>{{
-                  row.status
+                <ElTag :type="extTag(row.status)" size="small" disable-transitions>{{
+                  overdueFeedbackStatusText(row.status)
                 }}</ElTag>
               </template>
             </ElTableColumn>
             <ElTableColumn prop="overdueDaysSnapshot" label="超期天数" width="90" align="center" />
             <ElTableColumn prop="reason" label="未还原因" min-width="220" show-overflow-tooltip />
             <ElTableColumn prop="nextRemindTime" label="下次提醒时间" width="150" align="center" />
+            <!-- 附件、审批人两列与超期反馈抽屉保持一致（3.5.5.6-5） -->
+            <ElTableColumn label="附件" min-width="160">
+              <template #default="{ row }">
+                <AttachmentListView :model-value="row.attachments" />
+              </template>
+            </ElTableColumn>
             <ElTableColumn prop="applicant" label="反馈人" width="100" align="center" />
             <ElTableColumn prop="applyTime" label="反馈时间" width="165" align="center" />
+            <ElTableColumn label="审批人" width="140" align="center">
+              <template #default="{ row }">{{ row.reviewer || '-' }}</template>
+            </ElTableColumn>
             <ElTableColumn label="审批意见" min-width="140" show-overflow-tooltip>
               <template #default="{ row }">{{ row.reviewComment || '-' }}</template>
             </ElTableColumn>
@@ -250,6 +263,7 @@
     getExtensionList,
     getRepayList,
     getOverdueFeedbackList,
+    overdueFeedbackStatusText,
     type BiddingFee,
     type FeeExtension,
     type FeeOverdueFeedback,
@@ -277,12 +291,14 @@
       reportPeriod?: string
       reportExtension?: boolean
       reportExtensionId?: number
+      /** 隐藏操作日志入口（招投标详情内按 bidding:list:audit-log 授权控制） */
+      hideLog?: boolean
     }>(),
-    { initialTab: 'split' }
+    { initialTab: 'split', hideLog: false }
   )
   const emit = defineEmits<{
     'update:open': [value: boolean]
-    /** 详情内就地审批（延期）后，父级刷新列表 */
+    /** 详情内就地审批（费用申请 / 还款 / 结转 / 超期反馈等；延期不在此处理）后，父级刷新列表 */
     changed: []
   }>()
 
@@ -344,9 +360,11 @@
   function formatAmount(v: unknown) {
     return Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })
   }
+  // 延期记录、超期反馈共用；已撤回为灰色，与待审核区分（D68）
   function extTag(status: string): TagType {
     if (status === '通过' || status === '已通过') return 'success'
     if (status === '驳回' || status === '已驳回') return 'danger'
+    if (status === '已撤回') return 'info'
     return 'warning'
   }
 
@@ -417,7 +435,7 @@
     }
   }
 
-  /** 审批记录里就地审批了延期：重拉详情（预计回款时间可能已变）并通知父级刷新列表 */
+  /** 审批记录里就地审批后：重拉详情（金额 / 状态可能已变）并通知父级刷新列表 */
   async function onHandled() {
     await load()
     flowKey.value++

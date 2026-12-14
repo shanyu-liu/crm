@@ -8,11 +8,9 @@ import { recordAudit, recordUpdate } from './auditLog'
 // 作废项目写入守卫：走零依赖叶子模块（见 biddingEditGuard.ts 注释）
 import {
   assertBiddingWritable,
-  getBiddingStatus,
   canAccessBiddingData,
   assertBiddingDataAccess
 } from './biddingEditGuard'
-import { bindPlanReminder } from './planReminder'
 import { mockMakings } from './data/bidDocument.seed'
 import { paginate, latestReviewOf, voidBlockReasonOf } from './bidDocument.shared'
 // 作废状态派生：零 import 叶子（作废申请/审批端点在 bidding.ts，统一走 VOID_TARGETS）
@@ -215,26 +213,6 @@ function assertMakingNotInReview(id) {
   const reason = makingReviewLockReasonOf(id)
   if (reason) throw new Error(reason)
 }
-
-// 计划完成提醒：未填写实际完成时间且填了计划完成时间的标书，派给制作负责人，截止计划完成日 18:00；
-// 标书已作废/作废审批中、所属项目已作废的不提醒
-bindPlanReminder({
-  sourceType: 'bidDocMaking',
-  records: () => mockMakings,
-  spec: (m) => {
-    if (m.actualDate || !m.planDate) return null
-    if (deriveVoidState('making', m.id).voidStatus !== '正常') return null
-    if (getBiddingStatus(m.biddingId) === '项目作废') return null
-    return {
-      deadline: m.planDate,
-      assigneeName: m.owner,
-      content: `标书「${m.docName}」计划于 ${m.planDate} 制作完成，请按期推进`,
-      project: m.biddingName,
-      path: '/bidding/list',
-      targetId: m.biddingId
-    }
-  }
-})
 
 /**
  * 作废审批中 / 已作废的标书不可再编辑或提交审核：已作废是只读留痕，

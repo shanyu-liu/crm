@@ -8,12 +8,16 @@
           <ElInput v-model="filterForm.code" placeholder="输入商机编号" clearable />
         </ElFormItem>
         <ElFormItem label="商机名称">
-          <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.name"
+            :fetcher="searchPendingInitOpportunityNames"
+            placeholder="请选择商机名称"
+          />
         </ElFormItem>
         <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerName" placeholder="输入所属客户" clearable />
+          <CustomerNameSelect v-model="filterForm.customerName" />
         </ElFormItem>
-        <ElFormItem label="立项状态">
+        <ElFormItem label="立项分配状态">
           <ElSelect
             fit-input-width
             filterable
@@ -31,10 +35,15 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <span>
+        <!-- 工具栏按钮按 bidding:pending-init:* 按钮权限显隐 -->
+        <ElButton
+          v-if="hasAuth('bidding:pending-init:export')"
+          :icon="Document"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <span v-if="hasAuth('bidding:pending-init:field-config')">
           <ColumnSettings v-model="checkList" @reset="resetColumns" />
         </span>
       </div>
@@ -53,11 +62,12 @@
           :action-width="280"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 商机名称：点击打开与商机管理页一致的详情抽屉 -->
+          <!-- 商机名称：有详情权限时点击打开与商机管理页一致的详情抽屉，否则纯文本 -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as Opportunity)">
+            <ElButton v-if="canDetail" link type="primary" @click="openDetail(row as Opportunity)">
               {{ row.name || '-' }}
             </ElButton>
+            <span v-else>{{ row.name || '-' }}</span>
           </template>
           <!-- 立项状态：已分配 warning（待创建项目）/ 已立项 success（已创建项目） -->
           <template #col:biddingAssignStatus="{ row }">
@@ -72,28 +82,70 @@
           <!-- 立项名称：已立项行显示可点击项目名，点击就地弹出该项目详情抽屉；未立项显示 - -->
           <template #col:biddingName="{ row }">
             <ElButton
-              v-if="row.biddingId != null"
+              v-if="row.biddingId != null && canDetail"
               link
               type="primary"
               @click="viewBidding(row as Opportunity)"
               >{{ row.biddingName || '查看项目' }}</ElButton
             >
+            <span v-else-if="row.biddingId != null">{{ row.biddingName || '-' }}</span>
             <span v-else>-</span>
           </template>
-          <!-- 操作列：已分配→创建项目 / 已立项→查看项目；操作日志全态可看 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as Opportunity)">详情</ElButton>
+          <!-- 候选列「商机来源」（数据键 source）：码值转中文名 -->
+          <template #col:source="{ row }">{{ sourceMap[row.source as number] || '-' }}</template>
+          <!-- 候选列「项目类型」：多值枚举拼接为中文名 -->
+          <template #col:businessTypes="{ row }">{{
+            mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes as number[])
+          }}</template>
+          <!-- 候选列「项目服务/施工地点」：无同名数据键，从支撑型/紧密型两组地点派生 -->
+          <template #col:businessRegions="{ row }">{{
+            formatRegionsText(row as Opportunity)
+          }}</template>
+          <!-- 候选列「招投标项目」：显示关联招投标项目名称，可打开项目详情；不显示招标公示链接 -->
+          <template #col:relatedTenderUrl="{ row }">
             <ElButton
-              v-if="row.biddingAssignStatus !== '已立项'"
+              v-if="row.biddingId != null && canDetail"
+              link
+              type="primary"
+              @click="viewBidding(row as Opportunity)"
+              >{{ row.biddingName || '查看项目' }}</ElButton
+            >
+            <span v-else-if="row.biddingId != null">{{ row.biddingName || '-' }}</span>
+            <span v-else>-</span>
+          </template>
+          <!-- 操作列：已分配且无草稿→创建项目 / 已分配且有草稿→继续编辑项目 / 已立项→查看项目；操作日志全态可看 -->
+          <!-- 按 bidding:pending-init:* 逐项显隐；三种状态互斥，各自独立判断，避免无权限时落入 v-else 分支 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton v-if="canDetail" link type="primary" @click="openDetail(row as Opportunity)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="canAdd && row.biddingAssignStatus !== '已立项' && row.biddingId == null"
               link
               type="primary"
               @click="openCreate(row as Opportunity)"
               >创建招投标项目</ElButton
             >
-            <ElButton v-else link type="primary" @click="viewBidding(row as Opportunity)"
+            <!-- 已保存草稿未提交立项审批：打开该草稿项目，在详情里编辑并提交 -->
+            <ElButton
+              v-if="canDetail && row.biddingAssignStatus !== '已立项' && row.biddingId != null"
+              link
+              type="primary"
+              @click="viewBidding(row as Opportunity)"
+              >继续编辑项目</ElButton
+            >
+            <ElButton
+              v-if="canDetail && row.biddingAssignStatus === '已立项'"
+              link
+              type="primary"
+              @click="viewBidding(row as Opportunity)"
               >查看项目</ElButton
             >
-            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
+            <AuditLogButton
+              v-if="hasAuth('bidding:pending-init:audit-log')"
+              entity-type="opportunity"
+              :entity-id="(row as Opportunity).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -143,9 +195,17 @@
     stageTagMap,
     leadLevelTagMap,
     assignStatusMap,
+    sourceMap,
+    mapMultiLabels,
+    formatRegionsText,
+    BUSINESS_TYPE_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import { useAuth } from '@/composables/useAuth'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchPendingInitOpportunityNames } from '@/components/business/RemoteNameSelect/sources'
   import { fetchAllPages } from '@/utils/http/pagination'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
@@ -197,6 +257,18 @@
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
   const filterForm = reactive({ code: '', name: '', customerName: '', biddingAssignStatus: '' })
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 bidding:pending-init:* 判定
+  const { hasAuth } = useAuth()
+  // 详情覆盖商机详情、「继续编辑项目」「查看项目」与项目名称链接；打开后的招投标详情内部按 bidding:list:* 判定
+  const canDetail = computed(() => hasAuth('bidding:pending-init:detail'))
+  // 创建招投标项目
+  const canAdd = computed(() => hasAuth('bidding:pending-init:add'))
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'add', 'audit-log'].some((a) => hasAuth(`bidding:pending-init:${a}`))
+  )
 
   // 统一构造查询入参，供列表与导出共用；只看本人任务由服务端按登录会话过滤，不传当前人
   function buildQuery() {
@@ -287,7 +359,7 @@
     createVisible.value = true
   }
 
-  /** 创建成功：商机回写「已立项」并关联项目 ID，刷新后行仍保留、状态转为「已立项」 */
+  /** 创建成功：商机关联项目 ID；提交立项审批的转为「已立项」，仅保存草稿的保持「已分配」并显示「继续编辑项目」 */
   function handleCreateSuccess() {
     fetchList()
   }

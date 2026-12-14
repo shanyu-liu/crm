@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
 
-// 开标结果登记为未中标 / 流标 / 废标并审批通过时，按「未中标线索生成规则」生成跟进线索
+// 开标结果登记为未中标 / 流标 / 废标并审批通过时，按「招投标未中标线索规则」生成跟进线索
 test('开标结果审批通过为未中标/流标/废标时按每条结果生成线索，同一条结果只生成一次', async () => {
   const vite = await createServer({
     configFile: './vite.config.ts',
@@ -32,14 +32,15 @@ test('开标结果审批通过为未中标/流标/废标时按每条结果生成
       .list.map((item: any) => bidding.getBiddingDetailMock(item.id))
       .find(
         (b: any) =>
-          b.status === '已投标' &&
+          b.approvalStatus === '审批通过' &&
+          !b.bidResult &&
           !(b.openResults || []).length &&
           !b.lossClueGenerated &&
           !submissions.mockBiddingResultSubmissions.some(
             (a: any) => a.biddingId === b.id && a.status === '审批中'
           )
       )
-    assert.ok(project, '应存在已投标且未登记结果的项目')
+    assert.ok(project, '应存在审批通过且未登记结果的项目')
     // 让项目结束时间落在规则窗口内（今天），保证满足生成门槛
     const endTime = new Date().toISOString().slice(0, 10)
     // 未中标 / 流标 / 废标都必须上传开标一览表（与页面登记口径一致）

@@ -68,6 +68,7 @@ export const clueFields = [
     ...loc('clue', 'clue_list', 'clue_basic'),
     fieldType: 'address',
     placeholder: '请选择省 / 市',
+    validation: { required: true },
     status: 1,
     remark: '线索所在省市',
     createTime: '2025-03-01 09:00:00',
@@ -80,15 +81,29 @@ export const clueFields = [
     ...loc('clue', 'clue_list', 'clue_basic'),
     fieldType: 'textarea',
     placeholder: '请输入线索详情',
-    validation: { maxLength: 1000 },
+    validation: { required: true, maxLength: 1000 },
     status: 1,
     remark: '线索详细描述',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
+  // 联系人姓名、电话与商机同规则（姓名 ≤50 字、电话 6-20 位指定字符），线索里仍为选填；
+  // 转商机时带入商机表单不会再因规则不同而报错
+  {
+    id: 2302,
+    dictCode: 'contactPhone',
+    dictName: '联系人电话',
+    ...loc('clue', 'clue_list', 'clue_basic'),
+    fieldType: 'phone',
+    placeholder: '请输入联系人电话',
+    validation: { regexPreset: 'custom', regexCustom: '^[\\d\\-+() ]{6,20}$' },
+    status: 1,
+    remark: '联系人电话（选填）',
+    createTime: '2026-11-09 09:00:00',
+    updateTime: '2026-11-09 09:00:00'
+  },
   ...[
-    [2301, 'contactName', '联系人姓名', '请输入联系人姓名', 100],
-    [2302, 'contactPhone', '联系人电话', '请输入联系人电话', 50],
+    [2301, 'contactName', '联系人姓名', '请输入联系人姓名', 50],
     [2303, 'contactAddress', '联系人地址', '请输入联系人地址', 200]
   ].map(([id, dictCode, dictName, placeholder, maxLength]) => ({
     id,
@@ -103,18 +118,18 @@ export const clueFields = [
     createTime: '2026-11-09 09:00:00',
     updateTime: '2026-11-09 09:00:00'
   })),
-  // ===== 标记作废抽屉（clue/clue_list/clue_void）=====
-  // 无效原因为自由填写文本（原「下拉枚举 + 原因说明」双字段已合为此单字段）
+  // ===== 作废抽屉（clue/clue_list/clue_void）=====
+  // 作废原因为自由填写文本（原「下拉枚举 + 原因说明」双字段已合为此单字段）
   {
     id: 1110,
     dictCode: 'invalidReason',
-    dictName: '无效原因',
+    dictName: '作废原因',
     ...loc('clue', 'clue_list', 'clue_void'),
     fieldType: 'textarea',
-    placeholder: '请填写无效原因',
+    placeholder: '请填写作废原因',
     validation: { maxLength: 500 },
     status: 1,
-    remark: '线索标记作废的原因（自由填写）',
+    remark: '线索作废的原因（自由填写）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },

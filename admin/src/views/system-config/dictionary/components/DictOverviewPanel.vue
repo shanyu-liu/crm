@@ -4,7 +4,7 @@
     <!-- 字段类型 + 样式预览 -->
     <section class="overview-block">
       <div class="block-head">
-        <span class="block-title">字段类型</span>
+        <span class="block-title">控件类型</span>
         <ElTag size="small" type="warning" disable-transitions>
           {{ FIELD_TYPE_LABEL_MAP[fieldType] }}
         </ElTag>
@@ -88,22 +88,22 @@
   import { ref, computed, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import {
-    getFieldPlacementList,
+    getFieldGroupPlacementList,
     getDictMappingList,
     getDictItemList,
     FIELD_TYPE_LABEL_MAP,
     type DictFieldType,
-    type DictFieldPlacement,
-    type DictFieldScope,
+    type DictGroupPlacement,
     type DictMapping
   } from '@/api/dictionary'
+  import { errorText } from '@/utils/errorText'
   import FieldTypePreview from './FieldTypePreview.vue'
 
   /** 参与映射的角色（当前字典是上级还是下级） */
   type MappingWithRole = DictMapping & { roleType: 'parent' | 'child' }
 
   const props = defineProps<{
-    /** 当前字典编码（查位置绑定用） */
+    /** 当前字典编码（为空时不加载概览；字典项、映射查询键的兜底） */
     dictCode: string
     /** 字典项归属键：配了枚举字典为 enumCode，否则同 dictCode（查字典项、映射用） */
     dictKey?: string
@@ -114,10 +114,10 @@
     /** select 类型是否可搜索：1 可检索 / 0 仅下拉 */
     searchable?: number
     /**
-     * 位置范围：把位置绑定查询收窄到该字典自身的归属位置。
-     * 不传则按编码全量查——同名编码会串位（如「状态」会列出 37 处含费用/归档/启用状态的绑定）
+     * 当前字段定义 id：按它汇总该业务字段全部定义的位置绑定（与位置配置弹窗同一口径）。
+     * 不按编码查——同名编码会串位（如「状态」会列出含费用/归档/启用状态的绑定）
      */
-    scope?: DictFieldScope
+    definitionId: number | null
   }>()
 
   const emit = defineEmits<{
@@ -129,7 +129,7 @@
   const itemKey = computed(() => props.dictKey || props.dictCode)
 
   const loading = ref(false)
-  const placements = ref<DictFieldPlacement[]>([])
+  const placements = ref<DictGroupPlacement[]>([])
   const mappings = ref<MappingWithRole[]>([])
   // 下拉类型的示例选项（真实启用字典项，最多取 5 个用于预览）
   const sampleItems = ref<string[]>([])
@@ -144,11 +144,12 @@
     }
     loading.value = true
     try {
+      const definitionId = props.definitionId
       const [placementRes, mappingRes] = await Promise.all([
-        getFieldPlacementList(props.dictCode, props.scope),
+        definitionId != null ? getFieldGroupPlacementList(definitionId) : null,
         getDictMappingList({ dictCode: itemKey.value })
       ])
-      placements.value = placementRes.data?.list || []
+      placements.value = placementRes?.data?.list || []
       // 标注当前字典在每条映射中的角色（上级/下级）
       mappings.value = (mappingRes.data?.list || []).map((m) => ({
         ...m,
@@ -156,8 +157,8 @@
       }))
       // 仅下拉类型加载示例项供预览
       sampleItems.value = props.fieldType === 'select' ? await loadSampleItems() : []
-    } catch (error: any) {
-      ElMessage.error(error.message || '获取字典概览失败')
+    } catch (error: unknown) {
+      ElMessage.error(errorText(error, '获取字典概览失败'))
     } finally {
       loading.value = false
     }
@@ -176,19 +177,10 @@
     }
   }
 
-  // 切换字典、类型或位置范围变化时刷新概览
-  watch(
-    () => [
-      props.dictCode,
-      itemKey.value,
-      props.fieldType,
-      props.scope?.menu,
-      props.scope?.subPage,
-      props.scope?.subModule
-    ],
-    loadOverview,
-    { immediate: true }
-  )
+  // 切换字典、类型或定义变化时刷新概览
+  watch(() => [props.dictCode, itemKey.value, props.fieldType, props.definitionId], loadOverview, {
+    immediate: true
+  })
 
   // 暴露刷新方法，供父级在位置/映射配置变更后主动刷新
   defineExpose({ refresh: loadOverview })

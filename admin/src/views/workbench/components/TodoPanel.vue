@@ -46,7 +46,6 @@
         />
         <span>已选 {{ checkedIds.length }} 项</span>
         <ElButton type="primary" @click="emit('complete', [...checkedIds])">批量完成</ElButton>
-        <ElButton @click="emit('ignore', [...checkedIds])">批量忽略</ElButton>
       </div>
 
       <!-- 平铺列表（当前页）：逾期在前、其后按截止时间升序，列头与行内各列对齐 -->
@@ -67,7 +66,7 @@
             class="todo-row"
             :class="{ overdue: todo.overdue }"
           >
-            <!-- 只有处理人能完成/忽略：非本人待办禁用勾选、不给完成入口，只能查看 -->
+            <!-- 只有处理人能完成：非本人待办禁用勾选、不给完成入口，只能查看 -->
             <span class="todo-row__check">
               <ElCheckbox
                 :disabled="!canOperate(todo)"
@@ -77,8 +76,13 @@
               />
             </span>
             <span class="todo-row__type">
-              <ElTag :style="getWorkbenchTypeTagStyle(todo.type)" size="small" disable-transitions>
-                {{ todo.type }}
+              <!-- 显示小类名，与左侧类型导航同口径 -->
+              <ElTag
+                :style="getWorkbenchTypeTagStyle(getTodoCategory(todo))"
+                size="small"
+                disable-transitions
+              >
+                {{ getTodoCategory(todo) }}
               </ElTag>
             </span>
             <div class="todo-row__main">
@@ -128,7 +132,7 @@
   </div>
 </template>
 <script setup lang="ts">
-  // 待办页签：持有类型/快捷视图/关系/关键字/勾选态，数据由父级下发，完成/忽略上抛父级落库
+  // 待办页签：持有类型/快捷视图/关系/关键字/勾选态，数据由父级下发，完成上抛父级落库（待办不提供忽略）
   import { computed, ref, watch } from 'vue'
   import { Search } from '@element-plus/icons-vue'
   import {
@@ -162,7 +166,6 @@
   const emit = defineEmits<{
     go: [link: BizLink]
     complete: [ids: number[]]
-    ignore: [ids: number[]]
   }>()
 
   // 选项常量
@@ -180,8 +183,9 @@
   const PAGE_SIZE = 15
 
   // 筛选态
-  // 超级管理员默认查看全部操作待办；其他账号默认查看本人负责的待办。
-  const relation = ref<TodoRelation>(props.currentUserId === 1 ? 'all' : 'assignee')
+  // 超级管理员默认查看全部关系的待办；其他账号默认查看本人负责的待办
+  const defaultRelation = (id: number | null): TodoRelation => (id === 1 ? 'all' : 'assignee')
+  const relation = ref<TodoRelation>(defaultRelation(props.currentUserId))
   const activeType = ref<string | null>(null)
   const smartView = ref<SmartView>('all')
   const keyword = ref('')
@@ -237,22 +241,24 @@
     checkedIds.value = []
   })
 
+  // 登录人档案编号异步载入或切换登录人时，回到该账号的默认关系
   watch(
     () => props.currentUserId,
     (id) => {
-      relation.value = id === 1 ? 'all' : 'assignee'
+      relation.value = defaultRelation(id)
     }
   )
 
-  // 是否本人处理的待办（只有处理人可完成/忽略，与服务端守卫同口径）；
+  // 是否本人处理的待办（只有处理人可完成，与服务端守卫同口径）；
   // 靠业务反馈关闭的待办（拜访、质疑回复、改进措施、保证金超期等）不给完成/勾选入口
   function canOperate(todo: WorkbenchTodo) {
     if (todo.readOnly || todo.status === 4) return false
     if (isFeedbackCompletedSource(todo.sourceType)) return false
-    return (
-      props.currentUserId === 1 ||
-      (props.currentUserId != null && todo.assigneeId === props.currentUserId)
-    )
+    if (props.currentUserId === 1) return true
+    if (props.currentUserId == null) return false
+    // 处理人编号无法确认（重名或档案查无此人）时由派发人本人处理，与服务端同口径
+    if (todo.assigneeId == null) return todo.assignerId === props.currentUserId
+    return todo.assigneeId === props.currentUserId
   }
   const operableIds = computed(() => displayTodos.value.filter(canOperate).map((todo) => todo.id))
 

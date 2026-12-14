@@ -4,12 +4,17 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const pagePath = join(dirname(fileURLToPath(import.meta.url)), 'index.vue')
-const pageSource = readFileSync(pagePath, 'utf8')
+const here = dirname(fileURLToPath(import.meta.url))
+const pageSource = readFileSync(join(here, 'index.vue'), 'utf8')
+// 表单字段来自「投标单位主体信息」编排，扩展属性是否可编辑看编排定义
+const fieldsSource = readFileSync(
+  join(here, '../../../mock/dict/fields/biddingUnitSubject.ts'),
+  'utf8'
+)
 
-test('投标单位主体新增和编辑表单支持编辑扩展属性', () => {
-  assert.match(pageSource, /<ElFormItem label="扩展属性"[^>]*>/)
-  assert.match(pageSource, /v-model="form\.extAttr"/)
+test('投标单位主体新增和编辑表单按编排渲染并支持编辑扩展属性', () => {
+  assert.match(pageSource, /<DynamicFormRuntime[\s\S]*?sub-module="subject_basic"/)
+  assert.match(fieldsSource, /formField\(\d+, 'extAttr'/)
 })
 
 test('投标单位主体操作列使用编辑文案', () => {

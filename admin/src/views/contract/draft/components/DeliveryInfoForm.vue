@@ -237,9 +237,9 @@
     if (loadedCodes.has(code)) runtimeRef.value?.setField(code, value)
   }
 
-  /** 运行时当前值（getModel 返回浅拷贝，setField 之后须重新读取） */
+  /** 运行时当前值（读值用 getValue：不受字段权限只读键剔除影响，setField 之后读到的即新值） */
   function cur(code: string): unknown {
-    return runtimeRef.value?.getModel()[code]
+    return runtimeRef.value?.getValue(code)
   }
 
   /** 按父字段当前值清空不该出现的子字段（递归处理多级） */

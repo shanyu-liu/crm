@@ -63,6 +63,7 @@
   import { CONTRACT_ATTACHMENT_ACCEPT } from '@/config/contractRules'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import CustomerAttachmentField from '@/views/customer/archive/components/CustomerAttachmentField.vue'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'RepayDialog' })
 
@@ -90,8 +91,8 @@
     const rt = runtimeRef.value
     if (!props.fee || !rt) return
     if (!(await rt.validate())) return
-    const m = rt.getModel()
-    const amount = Number(m.repayAmount)
+    // 读单个字段用 getValue：getModel 会剔除字段权限只读的键，只读时会误读为空
+    const amount = Number(rt.getValue('repayAmount'))
     if (!(amount > 0)) return ElMessage.warning('还款金额须大于 0')
     if (amount > max.value)
       return ElMessage.warning(`还款金额不能超过可还款金额 ${formatAmount(max.value)} 元`)
@@ -100,14 +101,16 @@
       await addRepay({
         feeId: props.fee.id,
         amount,
-        remark: String(m.repayRemark || '').trim(),
-        attachments: (m.repayAttachments as Attachment[]) || []
+        remark: String(rt.getValue('repayRemark') || '').trim(),
+        attachments: (rt.getValue('repayAttachments') as Attachment[]) || []
       })
       ElMessage.success('还款申请已提交，待审批')
       emit('update:open', false)
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 服务端返回明确原因时才提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }

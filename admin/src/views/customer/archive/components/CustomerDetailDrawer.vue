@@ -24,7 +24,7 @@
             <template v-if="!editMode">
               <!-- 审批中（新增或变更）锁定编辑，避免同一记录叠两张申请 -->
               <ElButton
-                v-if="customer && !props.workbenchReadonly"
+                v-if="customer && !props.workbenchReadonly && canCustomer('edit')"
                 link
                 type="primary"
                 :disabled="isApprovalLocked(customer)"
@@ -32,7 +32,7 @@
                 >编辑</ElButton
               >
               <AuditLogButton
-                v-if="customer"
+                v-if="customer && canCustomer('audit-log')"
                 entity-type="customer"
                 :entity-id="customer?.id ?? null"
               />
@@ -224,9 +224,15 @@
           >
             <!-- 合同名称列：点击跳转合同列表并自动打开对应合同详情 -->
             <template #col:name="{ row }">
-              <ElButton link type="primary" @click="openNested('contract', row.id)">{{
-                row.name
-              }}</ElButton>
+              <ElButton
+                v-if="hasAuth('contract:list:detail')"
+                link
+                type="primary"
+                @click="openNested('contract', row.id)"
+                >{{ row.name }}</ElButton
+              >
+              <!-- 无合同详情权限时降级为纯文本 -->
+              <span v-else>{{ row.name }}</span>
             </template>
           </DynamicTable>
         </ElTabPane>
@@ -240,16 +246,14 @@
             sub-module="rel_bidding"
             :data="relations.biddings"
             empty-text="暂无关联招投标项目"
-            :tag-maps="{ status: biddingStatusTagMap, bidResult: biddingStatusTagMap }"
+            :tag-maps="{ bidResult: biddingStatusTagMap }"
           >
-            <template #col:status="{ row }">
-              <ElTag
-                v-if="row.status"
-                :type="biddingStatusTagMap[row.status]?.tagType"
-                size="small"
-              >
-                {{ biddingStatusTagMap[row.status]?.label || row.status }}
-              </ElTag>
+            <!-- 项目状态：立项审批状态，作废显示「项目作废」（与招投标列表同口径） -->
+            <template #col:approvalStatus="{ row }">
+              <ApprovalStatusBadge
+                v-if="row.voided || row.approvalStatus"
+                :status="row.voided ? VOIDED_STATUS_LABEL : row.approvalStatus"
+              />
               <span v-else>—</span>
             </template>
             <template #col:bidResult="{ row }">
@@ -264,9 +268,15 @@
             </template>
             <!-- 项目名称列：点击跳转招投标列表并自动打开对应项目详情 -->
             <template #col:name="{ row }">
-              <ElButton link type="primary" @click="openNested('bidding', row.id)">{{
-                row.name
-              }}</ElButton>
+              <ElButton
+                v-if="hasAuth('bidding:list:detail')"
+                link
+                type="primary"
+                @click="openNested('bidding', row.id)"
+                >{{ row.name }}</ElButton
+              >
+              <!-- 无招投标详情权限时降级为纯文本 -->
+              <span v-else>{{ row.name }}</span>
             </template>
           </DynamicTable>
         </ElTabPane>
@@ -294,11 +304,16 @@
             empty-text="暂无上下级客户"
             :tag-maps="{ customerStatus: statusTagMap, customerGrade: gradeTagMap }"
           >
-            <!-- 客户名称列：点击在本抽屉内切换到该客户详情 -->
+            <!-- 客户名称列：点击在本抽屉内切换到该客户详情；不在本人数据范围内或无 customer:archive:detail 时只显示名称 -->
             <template #col:name="{ row }">
-              <ElButton link type="primary" @click="openNested('customer', row.id)">{{
-                row.name
-              }}</ElButton>
+              <ElButton
+                v-if="row.accessible !== false && canCustomer('detail')"
+                link
+                type="primary"
+                @click="openNested('customer', row.id)"
+                >{{ row.name }}</ElButton
+              >
+              <span v-else>{{ row.name }}</span>
             </template>
           </DynamicTable>
         </ElTabPane>
@@ -383,7 +398,11 @@
   } from '@/api/customer'
   import { stageTagMap } from '@/api/opportunity'
   import { clueAssignStatusMap } from '@/api/clue'
-  import { statusTagMap as biddingStatusTagMap } from '@/views/bidding/list/constants'
+  import {
+    statusTagMap as biddingStatusTagMap,
+    VOIDED_STATUS_LABEL
+  } from '@/views/bidding/list/constants'
+  import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
   import {
     CUSTOMER_ENUM,
     CUSTOMER_LABEL_WIDTH,
@@ -392,6 +411,7 @@
     toStatusTagMap
   } from '../constants'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { useAuth } from '@/composables/useAuth'
   import CustomerInfoEdit from './CustomerInfoEdit.vue'
   import { formatCustomerRegion } from './customerRegion'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
@@ -426,6 +446,11 @@
     'update:open': [value: boolean]
     refresh: []
   }>()
+
+  // 跨模块打开合同/招投标详情按合同列表的 detail 权限判定
+  const { hasAuth } = useAuth()
+  // 客户详情内按钮（编辑 / 操作日志 / 上下级客户详情）按客户档案 customer:archive:* 判定
+  const canCustomer = (action: string) => hasAuth(`customer:archive:${action}`)
 
   const editMode = ref(false)
   const editRef = ref<InstanceType<typeof CustomerInfoEdit>>()
@@ -499,6 +524,12 @@
 
   /** 叠开指定类型的关联详情 */
   async function openNested(type: NestedType, id: number) {
+    // 无合同详情权限时兜底不打开
+    if (type === 'contract' && !hasAuth('contract:list:detail')) return
+    // 无招投标详情权限时兜底不打开
+    if (type === 'bidding' && !hasAuth('bidding:list:detail')) return
+    // 无客户详情权限时兜底不叠开上下级客户详情
+    if (type === 'customer' && !canCustomer('detail')) return
     nested[type].id = id
     if (type === 'customer' && !nestedCustomerMounted.value) {
       // 先挂载再置可见：抽屉的加载 watch 不带 immediate，挂载时已为 open 不会触发加载

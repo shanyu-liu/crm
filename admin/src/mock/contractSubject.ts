@@ -2,7 +2,8 @@
 /**
  * 合同主体 Mock 数据
  * 字段：id/subjectName/registerPlace/dataCode/status/financeCode/remark/extAttr
- *      /creatorName/createTime/updaterName/updateTime
+ *      /creatorName/creatorId/createTime/updaterName/updateTime
+ * - creatorId：创建人档案编号（D82），非人员创建人为 null
  * - status：1 启用 0 停用
  * - 列表统一返回 { list, pagination }
  */
@@ -13,6 +14,9 @@ import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { currentUser } from './currentUser'
+import { backfillPersonIdsByUniqueName } from './organization'
+import { parsePersonIdParam, samePersonId } from './personFilter'
+import { seedCreatorName } from './seedCreators'
 
 // 注册合同主体审计字段中文名（含启用/停用状态枚举）
 registerEntityFields(
@@ -39,9 +43,10 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '杭州佐依网络科技有限公司',
     extAttr: '0',
-    creatorName: '系统管理员4',
+    // 演示种子创建人取档案内启用的唯一姓名人员（D88，见 seedCreators.ts）
+    creatorName: '王建国',
     createTime: '2026-08-05 12:25:34',
-    updaterName: '系统管理员4',
+    updaterName: '王建国',
     updateTime: '2026-08-05 12:25:34'
   },
   {
@@ -53,9 +58,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中工经联人才服务有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '李慧敏',
     createTime: '2026-07-31 17:55:57',
-    updaterName: '系统管理员9995',
+    updaterName: '李慧敏',
     updateTime: '2026-07-31 17:56:16'
   },
   {
@@ -67,9 +72,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中工经联人才服务有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '陈杰',
     createTime: '2026-07-31 17:54:01',
-    updaterName: '系统管理员9995',
+    updaterName: '陈杰',
     updateTime: '2026-07-31 17:54:01'
   },
   {
@@ -81,9 +86,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中工经联人才服务有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '王建国',
     createTime: '2026-07-31 17:52:20',
-    updaterName: '系统管理员9995',
+    updaterName: '王建国',
     updateTime: '2026-07-31 17:52:20'
   },
   {
@@ -95,9 +100,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中城工联信息技术有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '李慧敏',
     createTime: '2026-07-31 16:40:38',
-    updaterName: '系统管理员9995',
+    updaterName: '李慧敏',
     updateTime: '2026-07-31 16:40:38'
   },
   {
@@ -109,9 +114,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中城工联信息技术有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '陈杰',
     createTime: '2026-07-31 16:39:45',
-    updaterName: '系统管理员9995',
+    updaterName: '陈杰',
     updateTime: '2026-07-31 16:39:45'
   },
   {
@@ -123,9 +128,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中城工联信息技术有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '王建国',
     createTime: '2026-07-31 16:06:53',
-    updaterName: '系统管理员9995',
+    updaterName: '王建国',
     updateTime: '2026-07-31 16:06:53'
   },
   {
@@ -137,9 +142,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中城工联信息技术有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '李慧敏',
     createTime: '2026-07-31 13:35:49',
-    updaterName: '系统管理员9995',
+    updaterName: '李慧敏',
     updateTime: '2026-07-31 13:35:49'
   },
   {
@@ -151,9 +156,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中工经联人才服务有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '陈杰',
     createTime: '2026-07-31 08:50:21',
-    updaterName: '系统管理员9995',
+    updaterName: '陈杰',
     updateTime: '2026-07-31 08:50:21'
   },
   {
@@ -165,9 +170,9 @@ const mockContractSubjects = [
     financeCode: '',
     remark: '中工经联人才服务有限公司',
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    creatorName: '王建国',
     createTime: '2026-07-29 15:23:56',
-    updaterName: '系统管理员9995',
+    updaterName: '王建国',
     updateTime: '2026-07-29 15:23:56'
   }
 ]
@@ -200,9 +205,10 @@ mockContractSubjects.push(
     financeCode: '',
     remark,
     extAttr: '0',
-    creatorName: '系统管理员9995',
+    // 演示种子创建人轮流取档案内启用的唯一姓名人员（D88）
+    creatorName: seedCreatorName(index),
     createTime: `2026-07-${String(28 - index).padStart(2, '0')} 10:00:00`,
-    updaterName: '系统管理员9995',
+    updaterName: seedCreatorName(index),
     updateTime: `2026-07-${String(28 - index).padStart(2, '0')} 10:00:00`
   }))
 )
@@ -214,6 +220,8 @@ mockContractSubjects.forEach((s, i) => {
 
 // 业务编号补齐（ZT-年月-流水-校验位）
 stampBizCode(mockContractSubjects, 'subject')
+// 创建人档案编号（D82/D85/D88）：种子只记姓名，按唯一姓名回填；重名或不在档案中的姓名保持 null
+backfillPersonIdsByUniqueName(mockContractSubjects, [['creatorId', 'creatorName']])
 
 /**
  * 按主体 ID 取业务编号（供合同「我方合同主体」配套展示编号）
@@ -250,7 +258,7 @@ export function getContractSubjectListMock(params = {}) {
     registerPlace,
     dataCode,
     financeCode,
-    creatorName,
+    creatorId,
     startTime,
     endTime,
     page = 1,
@@ -280,8 +288,10 @@ export function getContractSubjectListMock(params = {}) {
   if (financeCode) {
     filtered = filtered.filter((s) => (s.financeCode || '').includes(financeCode))
   }
-  if (creatorName) {
-    filtered = filtered.filter((s) => (s.creatorName || '').includes(creatorName))
+  // 创建人按档案编号精确匹配（D82），同名两人可区分；非法编号按未选处理，编号为空的记录不命中
+  const wantedCreator = parsePersonIdParam(creatorId)
+  if (wantedCreator != null) {
+    filtered = filtered.filter((s) => samePersonId(s.creatorId, wantedCreator))
   }
   if (startTime) {
     filtered = filtered.filter((s) => s.createTime >= startTime)
@@ -298,23 +308,46 @@ export function getContractSubjectListMock(params = {}) {
   }
 }
 
+/**
+ * 名称与注册地服务端校验（新增、编辑、批量导入共用，与页面表单规则同口径）
+ * - 名称必填、2-100 字符、全系统唯一（收入合同批量导入按名称匹配主体，重名会匹配歧义）
+ * - 注册地必填
+ * @param subjectName 已去首尾空格的名称
+ * @param registerPlace 注册地
+ * @param selfId 编辑时排除自身
+ */
+function assertSubjectFields(subjectName, registerPlace, selfId = null) {
+  if (!subjectName) throw new Error('请输入合同主体名称')
+  if (subjectName.length < 2 || subjectName.length > 100)
+    throw new Error('合同主体名称长度为2-100个字符')
+  if (!String(registerPlace ?? '').trim()) throw new Error('请输入注册地')
+  if (mockContractSubjects.some((s) => s.id !== selfId && s.subjectName === subjectName))
+    throw new Error('合同主体名称已存在')
+}
+
 /** 新增合同主体 */
-export function addContractSubjectMock(data) {
+export function addContractSubjectMock(data = {}) {
+  const subjectName = String(data.subjectName ?? '').trim()
+  assertSubjectFields(subjectName, data.registerPlace)
   const time = now()
   const subjectId = nextSubjectId++
+  // 创建人/修改人记实际操作人
+  const operator = currentUser().name
   const newSubject = {
     id: subjectId,
     code: nextBizCode('subject', subjectId, time),
-    subjectName: data.subjectName || '',
-    registerPlace: data.registerPlace || '',
-    dataCode: data.dataCode || '',
+    subjectName,
+    registerPlace: String(data.registerPlace).trim(),
+    // 数据项代码不填时保存为主体名称：表单与批量导入同口径
+    dataCode: String(data.dataCode ?? '').trim() || subjectName,
     status: data.status ?? 1,
     financeCode: data.financeCode || '',
     remark: data.remark || '',
     extAttr: data.extAttr || '',
-    creatorName: '当前用户',
+    creatorName: operator,
+    creatorId: currentUser().id,
     createTime: time,
-    updaterName: '当前用户',
+    updaterName: operator,
     updateTime: time
   }
   mockContractSubjects.unshift(newSubject)
@@ -334,20 +367,33 @@ export function addContractSubjectMock(data) {
 export function updateContractSubjectMock(id, data) {
   const index = mockContractSubjects.findIndex((s) => s.id === id)
   if (index === -1) throw new Error('合同主体不存在')
-  const { id: _ignore, creatorName, createTime, ...editable } = data || {}
+  // 创建人（含档案编号）不随编辑改变
+  const { id: _ignore, creatorName, creatorId, createTime, code: _code, ...editable } = data || {}
   const before = { ...mockContractSubjects[index] }
-  // 招投标按名称引用主体（投标单位存的是名称）：被招投标引用时改名会让引用断开，删除守卫也随之失效
-  const renamed =
-    'subjectName' in editable &&
-    String(editable.subjectName ?? '').trim() !== String(before.subjectName ?? '').trim()
-  if (renamed) {
-    const byName = subjectUsageCounters.find((c) => c.byName)
-    const count = byName ? Number(byName.counter(before)) || 0 : 0
-    if (count > 0) throw new Error(`该主体已被 ${count}${byName.label}按名称引用，不可改名`)
+  const subjectName =
+    'subjectName' in editable ? String(editable.subjectName ?? '').trim() : before.subjectName
+  const registerPlace = 'registerPlace' in editable ? editable.registerPlace : before.registerPlace
+  assertSubjectFields(subjectName, registerPlace, before.id)
+  // 改名保护：只有按名称引用主体的引用方（byName）才拦改名；
+  // 收入合同按主体 ID 引用，改名不断开引用，故不拦
+  if (subjectName !== String(before.subjectName ?? '').trim()) {
+    subjectUsageCounters
+      .filter((c) => c.byName)
+      .forEach(({ label, counter }) => {
+        const count = Number(counter(before)) || 0
+        if (count > 0) throw new Error(`该主体已被 ${count} ${label}按名称引用，不可改名`)
+      })
   }
+  // 回写去空格后的值：日志 diff 按 editable 计算，未去空格会记出假变化
+  if ('subjectName' in editable) editable.subjectName = subjectName
+  if ('registerPlace' in editable) editable.registerPlace = String(registerPlace).trim()
+  // 数据项代码清空时保存为主体名称，与新增同口径
+  if ('dataCode' in editable)
+    editable.dataCode = String(editable.dataCode ?? '').trim() || subjectName
   const merged = {
     ...mockContractSubjects[index],
     ...editable,
+    subjectName,
     updaterName: currentUser().name,
     updateTime: now()
   }
@@ -365,6 +411,8 @@ export function updateContractSubjectStatusMock(id, status) {
   const before = { ...mockContractSubjects[index] }
   mockContractSubjects[index].status = newStatus
   mockContractSubjects[index].updateTime = now()
+  // 修改人记实际登录人，与投标单位主体启停同口径
+  mockContractSubjects[index].updaterName = currentUser().name
   recordAudit({
     entityType: 'contractSubject',
     entityId: id,

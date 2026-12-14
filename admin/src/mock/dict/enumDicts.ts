@@ -12,7 +12,17 @@ const T = '2026-12-01 09:00:00'
 
 /** 生成一条枚举字典定义 */
 function e(id, enumCode, enumName, module, valueType = 'string', remark = '') {
-  return { id, enumCode, enumName, module, valueType, status: 1, remark, createTime: T, updateTime: T }
+  return {
+    id,
+    enumCode,
+    enumName,
+    module,
+    valueType,
+    status: 1,
+    remark,
+    createTime: T,
+    updateTime: T
+  }
 }
 
 const CUSTOMER = '客户档案'
@@ -29,7 +39,14 @@ const VISIT = '拜访'
 
 export const mockEnumDicts = [
   // —— 客户档案 ——
-  e(1, 'customer_category', '所属类别', CUSTOMER, 'string', '「国企」为系统预置，决定是否填写非国企补充信息'),
+  e(
+    1,
+    'customer_category',
+    '所属类别',
+    CUSTOMER,
+    'string',
+    '「国企」为系统预置，决定是否填写非国企补充信息'
+  ),
   e(2, 'customer_status', '客户状态', CUSTOMER, 'number'),
   e(3, 'customer_source', '客户来源', CUSTOMER, 'number'),
   e(4, 'customer_grade', '客户等级', CUSTOMER, 'string', '等级值被等级联动规则引用，均为系统预置'),
@@ -45,8 +62,15 @@ export const mockEnumDicts = [
   // —— 业务单元 ——
   e(21, 'unit_type', '单元类型', UNIT),
   // —— 商机 ——
-  e(31, 'opportunity_source', '商机来源', OPPO, 'number', '「线索转化」为系统生成来源，录入表单不可选'),
-  e(32, 'lead_level', '线索等级', OPPO),
+  e(
+    31,
+    'opportunity_source',
+    '商机来源',
+    OPPO,
+    'number',
+    '「线索转化」为系统生成来源，录入表单不可选'
+  ),
+  e(32, 'lead_level', '商机等级', OPPO),
   e(33, 'business_type', '项目类型', OPPO, 'number', '支撑型/自营型、紧密型决定专属字段，系统预置'),
   e(34, 'labor_service_type', '人力资源服务类型', OPPO, 'number'),
   e(35, 'service_post_type', '服务岗位类型', OPPO, 'number'),
@@ -68,7 +92,14 @@ export const mockEnumDicts = [
   e(52, 'fee_payee_type', '收款对象', FEE),
   e(53, 'fee_business_type', '业务类型', FEE),
   // —— 合同 ——
-  e(61, 'contract_type', '合同类型', CONTRACT, 'string', '上下级合同规则与可开票规则依赖，系统预置'),
+  e(
+    61,
+    'contract_type',
+    '合同类型',
+    CONTRACT,
+    'string',
+    '上下级合同规则与可开票规则依赖，系统预置'
+  ),
   e(62, 'renew_flag', '合同新续', CONTRACT),
   e(63, 'renew_mode', '续签方式', CONTRACT),
   e(64, 'delivery_category', '交付类别', CONTRACT, 'string', '决定交付信息子模块，系统预置'),

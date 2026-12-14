@@ -14,6 +14,7 @@ import {
   canAccessBiddingData,
   assertBiddingDataAccess,
   getBiddingOwner,
+  registerBiddingHandlerResolver,
   VOID_BIDDING_IDS
 } from './biddingEditGuard'
 import { currentUser } from './currentUser'
@@ -31,7 +32,9 @@ import {
   voidReminderBySourceTodoMock,
   registerReminderScanner
 } from './reminder'
-import { getUserIdByNameMock, getUserNameByIdMock, uniqueUserIdByName } from './organization'
+import { getUserNameByIdMock, isUserActiveMock, uniqueUserIdByName } from './organization'
+// 按人员判定按钮权限（超管放行、只认启用角色），与接口守卫 apiPerms 同一判定；access 不反向 import 业务模块，不成环
+import { personHasPerm } from './permission/access'
 
 // 注册投标复盘审计字段中文名
 registerEntityFields('biddingReview', {
@@ -257,7 +260,7 @@ function syncChallengeReminders() {
   mockChallenges.forEach((challenge) => {
     if (challenge.status !== '待审核') return
     const reviewerId =
-      challenge.reviewerId ?? getUserIdByNameMock(challenge.reviewer) ?? currentUser().id
+      challenge.reviewerId ?? uniqueUserIdByName(challenge.reviewer) ?? currentUser().id
     challenge.reviewerId = reviewerId
     addReminderMock({
       type: '质疑回复',
@@ -553,6 +556,48 @@ for (const status of CHALLENGE_STATUS_COVERAGE) {
   }
 }
 
+// 已回复样例：挂到只有「未回复」质疑的正常项目上，同一项目里可对照未回复与已回复两种展示
+const REPLIED_CHALLENGE_SAMPLES = [
+  {
+    biddingId: 29,
+    biddingName: '国网陕西电能质量监测治理项目',
+    content: '对技术评审中谐波治理方案的扣分理由存在疑问，申请提供评审意见原文。',
+    submitTime: '2026-06-10 09:30:00',
+    replyDeadline: '2026-06-13 17:00:00',
+    replyContent: '已向评标委员会调取评审意见，扣分依据为方案未提供现场实测数据，原文已书面送达。',
+    replyTime: '2026-06-12 16:20:00'
+  },
+  {
+    biddingId: 26,
+    biddingName: '国网湖南输电线路在线监测系统',
+    content: '对资格审查阶段我司业绩证明被认定无效提出质疑，申请复核。',
+    submitTime: '2026-07-12 10:00:00',
+    replyDeadline: '2026-07-16 17:00:00',
+    replyContent:
+      '经复核，所附业绩合同缺少验收证明页，认定无效的结论维持，已电话告知我司投标负责人。',
+    replyTime: '2026-07-15 11:05:00'
+  },
+  {
+    biddingId: 16,
+    biddingName: '华电湖北水电站群集中监控系统',
+    content: '对中标候选人公示中我司排名的计算过程申请说明。',
+    submitTime: '2026-06-25 14:00:00',
+    replyDeadline: '2026-06-28 17:00:00',
+    replyContent: '招标代理已提供综合得分计算明细，我司排名第二，计算过程无误。',
+    replyTime: '2026-06-27 10:40:00'
+  }
+]
+for (const sample of REPLIED_CHALLENGE_SAMPLES) {
+  mockChallenges.push({
+    ...sample,
+    id: Math.max(...mockChallenges.map((challenge) => challenge.id)) + 1,
+    reviewer: '李娜',
+    status: '已回复',
+    createTime: sample.submitTime,
+    updateTime: sample.replyTime
+  })
+}
+
 mockReviews.push(
   ...Array.from({ length: 7 }, (_, index) => ({
     ...mockReviews[index % 8],
@@ -621,7 +666,8 @@ mockChallenges.forEach((c) => {
   }
 })
 
-let nextChallengeId = 21
+// 新登记质疑的编号接在种子之后：种子与补充样例已用到 21 以上，写死 21 会和已有记录撞号
+let nextChallengeId = Math.max(...mockChallenges.map((challenge) => challenge.id)) + 1
 let nextReviewId = 22
 let nextImprovementId =
   Math.max(0, ...mockReviews.flatMap((review) => review.improvements.map((item) => item.id || 0))) +
@@ -634,7 +680,7 @@ let nextImprovementId =
  */
 function normalizeImprovements(items = [], previous = null) {
   return items.map((item) => {
-    const ownerId = item.ownerId ?? getUserIdByNameMock(item.owner) ?? null
+    const ownerId = item.ownerId ?? uniqueUserIdByName(item.owner) ?? null
     const archiveName = ownerId == null ? '' : getUserNameByIdMock(ownerId)
     const stored = previous?.find((prev) => prev.id != null && prev.id === item.id)
     if (
@@ -645,8 +691,24 @@ function normalizeImprovements(items = [], previous = null) {
     ) {
       throw new Error(`改进措施「${item.action || ''}」的责任人不存在`)
     }
+    // 计划完成必填（决定待办截止时间）：新增措施与原本有值的措施都要填；
+    // 存量措施原本就没填的放行，否则整张复盘无法保存
+    if (previous && !String(item.deadline || '').trim() && (!stored || stored.deadline)) {
+      throw new Error(`请填写改进措施「${item.action || ''}」的计划完成时间`)
+    }
+    // 完成情况只能走「登记完成情况」接口写入：编辑复盘时以已存值为准、新增措施一律未完成，
+    // 避免前端带回的完成标记被清掉后又能重复登记，或新措施带着残留的完成标记入库。种子归一化不处理
+    const completion = previous
+      ? {
+          completed: !!stored?.completed,
+          completionNote: stored?.completionNote ?? '',
+          completedTime: stored?.completedTime ?? '',
+          completionAttachments: stored?.completionAttachments ?? []
+        }
+      : {}
     return {
       ...item,
+      ...completion,
       id: item.id ?? nextImprovementId++,
       ownerId: ownerId == null ? null : Number(ownerId),
       owner: archiveName || stored?.owner || item.owner || ''
@@ -687,6 +749,47 @@ mockReviews.forEach((review) => {
   dispatchImprovementReminders(review)
 })
 
+/** 两个人员档案编号是否同一人（任一为空视为不同） */
+function samePerson(a, b) {
+  return a != null && b != null && Number(a) === Number(b)
+}
+
+/**
+ * D78 / D81 / D86 经办人判定（质疑审核人 / 措施负责人）：按人员档案编号认定是当前用户本人，且该人员仍为启用状态。
+ * 经办人已停用的不再享受经办人放行（用户决议），登记与范围外只读可见都回到数据范围 + 写权限校验
+ * @param {unknown} handlerId 记录上的经办人档案编号
+ * @param {unknown} me 当前用户档案编号，缺省取 currentUser().id
+ */
+function isActiveHandler(handlerId, me = currentUser().id) {
+  return samePerson(handlerId, me) && isUserActiveMock(handlerId)
+}
+
+/**
+ * D78 / D86 登记身份校验：对项目有写权限（开标复盘写权限 bidding:list:review，超管随该判定放行），
+ * 或本条记录的经办人（质疑审核人 / 措施负责人，调用方按人员档案编号以 samePerson 判定，当前用户为空不算），其余拒绝
+ * @param {boolean} isHandler 当前用户是否本条记录的经办人
+ * @param {string} message 拒绝提示
+ */
+function assertHandlerOrReviewWriter(isHandler, message) {
+  if (isHandler) return
+  if (!personHasPerm(currentUser().id, 'bidding:list:review')) throw new Error(message)
+}
+
+// D81：当前用户是否该项目任一质疑的审核人或任一改进措施的负责人（不限状态），
+// 供 bidding.ts 详情接口判定只读最小可见；经叶子模块注册，避免 bidding.ts 反向 import 本模块
+registerBiddingHandlerResolver((biddingId) => {
+  const me = currentUser().id
+  if (me == null) return false
+  const ofProject = (r) => Number(r.biddingId) === biddingId
+  return (
+    mockChallenges.some((c) => ofProject(c) && isActiveHandler(c.reviewerId, me)) ||
+    mockReviews.some(
+      (r) =>
+        ofProject(r) && (r.improvements || []).some((item) => isActiveHandler(item.ownerId, me))
+    )
+  )
+})
+
 function paginate(list, page = 1, pageSize = 20) {
   const start = (page - 1) * pageSize
   return {
@@ -698,8 +801,10 @@ function paginate(list, page = 1, pageSize = 20) {
 /** 开标质疑列表 */
 export function getChallengeListMock(params = {}) {
   const { biddingId, biddingName, status, page = 1, pageSize = 20 } = params || {}
+  // D81：数据范围内照旧；范围外只放行本人审核的质疑
+  const me = currentUser().id
   let list = mockChallenges
-    .filter((c) => canAccessBiddingData(c.biddingId))
+    .filter((c) => canAccessBiddingData(c.biddingId) || isActiveHandler(c.reviewerId, me))
     .sort((a, b) => (a.submitTime < b.submitTime ? 1 : -1))
   if (biddingId) list = list.filter((c) => c.biddingId === Number(biddingId))
   if (biddingName) list = list.filter((c) => c.biddingName.includes(biddingName))
@@ -764,25 +869,35 @@ export function addChallengeMock(data) {
 export function replyChallengeMock(data) {
   const index = mockChallenges.findIndex((c) => c.id === data.id)
   if (index === -1) throw new Error('质疑记录不存在')
-  assertBiddingDataAccess(mockChallenges[index].biddingId, '质疑记录')
-  assertBiddingWritable(mockChallenges[index].biddingId)
+  // D81：本条质疑的审核人不受项目数据范围限制（按人员档案编号认人），其余人先校验数据范围
+  // 审核人已停用时不再按审核人放行（用户决议，与 D86 停用负责人同口径），只剩写权限一条路
+  const isReviewer = isActiveHandler(mockChallenges[index].reviewerId)
+  if (!isReviewer) assertBiddingDataAccess(mockChallenges[index].biddingId, '质疑记录')
+  assertBiddingWritable(mockChallenges[index].biddingId, { skipDataAccess: isReviewer })
   // 作废审批中 / 已作废的质疑不可再登记回复
   const { voidStatus } = deriveVoidState('challenge', data.id)
   if (voidStatus !== '正常') throw new Error(`该质疑记录${voidStatus}，不可登记回复`)
+  // 只有待审核的质疑可登记回复：已回复/已关闭的不可重复提交
+  if (mockChallenges[index].status !== '待审核') {
+    throw new Error(`该质疑${mockChallenges[index].status}，不可重复登记回复`)
+  }
+  // 身份校验（D78）：对项目有写权限，或本条质疑的审核人（复用上方的 isReviewer），其余拒绝
+  assertHandlerOrReviewWriter(isReviewer, '无权登记该质疑回复')
+  // 回复内容必填：登记一次即转为已回复且不可再登记，空回复会把质疑锁成「已回复却没有内容」
+  const replyContent = String(data.replyContent || '').trim()
+  if (!replyContent) throw new Error('请填写回复内容')
   const before = challengeLogView(mockChallenges[index])
   mockChallenges[index] = {
     ...mockChallenges[index],
-    replyContent: data.replyContent || '',
-    // 登记回复时写入回复时间；回复内容为空则视为未回复，时间置空
-    replyTime: data.replyContent ? nowDateTime() : null,
-    reviewer: data.reviewer || mockChallenges[index].reviewer,
-    reviewerId: data.reviewerId ?? mockChallenges[index].reviewerId ?? null,
-    status: data.status || '已回复',
+    replyContent,
+    replyTime: nowDateTime(),
+    // 审核人保留原值：不接受请求体传入的 reviewer / reviewerId，避免借登记回复改写审核人
+    // 登记回复只做「待审核 → 已回复」一种流转，不接受前端传入的其他状态
+    status: '已回复',
     updateTime: nowDateTime()
   }
-  if (mockChallenges[index].status === '已回复' || mockChallenges[index].status === '已关闭') {
-    completeReminderBySourceMock('biddingChallenge', mockChallenges[index].id)
-  }
+  // 状态已固定流转为已回复，直接关闭对应的质疑提醒
+  completeReminderBySourceMock('biddingChallenge', mockChallenges[index].id)
   // 质疑回复挂到所属招投标项目的开标复盘模块
   recordAudit({
     entityType: 'biddingReview',
@@ -802,8 +917,12 @@ export function completeImprovementMock(data) {
     (r.improvements || []).some((item) => Number(item.id) === Number(data.id))
   )
   if (!review) throw new Error('改进措施不存在')
-  assertBiddingDataAccess(review.biddingId, '改进措施')
-  assertBiddingWritable(review.biddingId)
+  // D81：本条措施的负责人不受项目数据范围限制（按人员档案编号认人），其余人先校验数据范围
+  const target = review.improvements.find((item) => Number(item.id) === Number(data.id))
+  // 责任人已停用时不再按负责人放行（用户决议），只剩写权限一条路
+  const isOwner = isActiveHandler(target?.ownerId)
+  if (!isOwner) assertBiddingDataAccess(review.biddingId, '改进措施')
+  assertBiddingWritable(review.biddingId, { skipDataAccess: isOwner })
   // 所属复盘或措施本身作废审批中 / 已作废时不可再登记
   const reviewVoid = deriveVoidState('review', review.id).voidStatus
   if (reviewVoid !== '正常') throw new Error(`所属复盘${reviewVoid}，不可登记完成情况`)
@@ -812,6 +931,8 @@ export function completeImprovementMock(data) {
   const index = review.improvements.findIndex((item) => Number(item.id) === Number(data.id))
   const before = review.improvements[index]
   if (before.completed) throw new Error('该改进措施已登记完成')
+  // 身份校验（D86，与 D78 同口径）：对项目有写权限，或本条措施的负责人（复用上方的 isOwner），其余拒绝
+  assertHandlerOrReviewWriter(isOwner, '无权登记该改进措施完成情况')
   review.improvements[index] = {
     ...before,
     completed: true,
@@ -833,7 +954,16 @@ export function completeImprovementMock(data) {
 /** 投标复盘列表 */
 export function getReviewListMock(params = {}) {
   const { biddingId, biddingName, reviewType, page = 1, pageSize = 20 } = params || {}
-  let list = mockReviews.filter((r) => canAccessBiddingData(r.biddingId))
+  // D81：数据范围内照旧；范围外只返回含本人措施的复盘，且措施只保留本人负责的（责任人已停用的不再放行）
+  const me = currentUser().id
+  const ownItems = (r) => (r.improvements || []).filter((item) => isActiveHandler(item.ownerId, me))
+  let list = mockReviews
+    .map((r) => {
+      if (canAccessBiddingData(r.biddingId)) return r
+      const mine = ownItems(r)
+      return mine.length ? { ...r, improvements: mine } : null
+    })
+    .filter(Boolean)
   if (biddingId) list = list.filter((r) => r.biddingId === Number(biddingId))
   if (biddingName) list = list.filter((r) => r.biddingName.includes(biddingName))
   if (reviewType) list = list.filter((r) => r.reviewType === reviewType)
@@ -958,7 +1088,8 @@ export function updateReviewMock(id, data) {
   return true
 }
 
-// 开标质疑同样统一走作废审批（无删除）；日志与质疑其余埋点一致挂 biddingReview、按项目聚合
+// 开标质疑同样统一走作废审批（无删除）；日志与质疑其余埋点一致挂 biddingReview、按项目聚合。
+// 质疑作废后不可再登记回复，审批通过时一并作废未处理的「质疑回复」待办，避免待办无法关闭。
 registerVoidTarget('challenge', {
   find: (id) => mockChallenges.find((c) => c.id === id),
   biddingIdOf: (r) => r.biddingId,
@@ -967,16 +1098,43 @@ registerVoidTarget('challenge', {
     return `质疑「${text.length > 20 ? `${text.slice(0, 20)}…` : text}」`
   },
   auditType: 'biddingReview',
-  notFound: '质疑记录不存在'
+  notFound: '质疑记录不存在',
+  onApproved: (r) =>
+    voidReminderBySourceTodoMock(
+      'biddingChallenge',
+      r.id,
+      '关联开标质疑已作废，待办状态变更为「已作废」'
+    )
 })
 
-// 投标复盘不提供删除：统一走作废审批（申请/审批端点在 bidding.ts，配置在此登记）
+// 投标复盘不提供删除：统一走作废审批（申请/审批端点在 bidding.ts，配置在此登记）。
+// 复盘作废后名下措施不可再登记完成情况，审批通过时作废各措施未处理的「改进措施」待办。
 registerVoidTarget('review', {
   find: (id) => mockReviews.find((r) => r.id === id),
   biddingIdOf: (r) => r.biddingId,
   labelOf: (r) => `复盘「${r.name || r.biddingName}」`,
   auditType: 'biddingReview',
-  notFound: '复盘记录不存在'
+  notFound: '复盘记录不存在',
+  // 名下措施有在途作废申请时不允许作废复盘：否则复盘先通过后，措施申请只能驳回（措施 guard 会拦「通过」）
+  guard: (r) => {
+    const itemIds = new Set((r.improvements || []).map((item) => Number(item.id)))
+    const hasPendingItemApply = mockVoidApplies.some(
+      (a) =>
+        a.targetType === 'improvement' && a.status === '审批中' && itemIds.has(Number(a.targetId))
+    )
+    if (hasPendingItemApply) {
+      throw new Error('名下改进措施有作废申请正在审批，请先处理该申请后再作废复盘')
+    }
+  },
+  onApproved: (r) => {
+    ;(r.improvements || []).forEach((item) =>
+      voidReminderBySourceTodoMock(
+        'biddingReviewImprovement',
+        item.id,
+        '所属复盘已作废，待办状态变更为「已作废」'
+      )
+    )
+  }
 })
 
 // 改进措施按自身子项 ID 作废，关联所属复盘和项目；审批通过后保留留痕并关闭对应待办。
@@ -1106,6 +1264,68 @@ seededImprovementItems
       `2026-11-${day} 10:30`,
       `复盘措施已调整，申请作废旧行动项并保留项目历史记录（批次${index + 1}）`
     )
+  })
+
+// 开标质疑作废审批样例：工作台审批列表可查看、审批；作废项目上的质疑不生成（理由同改进措施）
+const CHALLENGE_VOID_SAMPLES = [
+  {
+    applicant: '张伟',
+    time: '2026-11-14 09:40',
+    reason: '质疑已由招标方书面答复撤销，记录登记有误',
+    status: '审批中'
+  },
+  {
+    applicant: '李娜',
+    time: '2026-11-15 15:10',
+    reason: '重复登记同一质疑事项，保留首条记录',
+    status: '审批中'
+  },
+  {
+    applicant: '王建国',
+    time: '2026-11-16 11:25',
+    reason: '质疑对象填写错误，已重新登记',
+    status: '已通过',
+    comment: '同意作废'
+  },
+  {
+    applicant: '张伟',
+    time: '2026-11-17 16:05',
+    reason: '质疑仍在处理中，暂不作废',
+    status: '已驳回',
+    comment: '质疑尚未关闭，驳回'
+  }
+]
+mockChallenges
+  .filter((c) => !VOID_BIDDING_IDS.includes(Number(c.biddingId)))
+  .filter(
+    (c) =>
+      !mockVoidApplies.some(
+        (a) => a.targetType === 'challenge' && Number(a.targetId) === Number(c.id)
+      )
+  )
+  .slice(0, CHALLENGE_VOID_SAMPLES.length)
+  .forEach((challenge, index) => {
+    const s = CHALLENGE_VOID_SAMPLES[index]
+    const text = String(challenge.content || '')
+    mockVoidApplies.push({
+      id: allocVoidApplyId(),
+      biddingId: challenge.biddingId,
+      targetType: 'challenge',
+      targetId: challenge.id,
+      targetLabel: `质疑「${text.length > 20 ? `${text.slice(0, 20)}…` : text}」`,
+      reason: s.reason,
+      // 申请人编号与姓名成对写入：applicant 须是档案里唯一的姓名（作废撤回只按编号认人）
+      applicant: s.applicant,
+      applicantId: uniqueUserIdByName(s.applicant),
+      applyTime: s.time,
+      approver: VOID_APPROVER,
+      approverId: 1,
+      handler: s.status === '审批中' ? '' : VOID_APPROVER,
+      handlerId: s.status === '审批中' ? null : 1,
+      status: s.status,
+      comment: s.comment || '',
+      handleTime: s.status === '审批中' ? null : s.time
+    })
   })
 
 // ==================== 操作日志基线登记 ====================

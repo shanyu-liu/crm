@@ -125,7 +125,7 @@ export const biddingPlacementBackfillFields = [
   bf(84058, biddingAssignListColumn, 'biddingAssignStatus', '立项分配状态', 'select'),
   bf(84059, biddingAssignListColumn, 'biddingName', '立项名称', 'text'),
   bf(84060, biddingAssignListColumn, 'biddingCode', '项目编号', 'text'),
-  bf(84061, biddingAssignListColumn, 'updateTime', '更新时间', 'datetime'),
+  bf(84061, biddingAssignListColumn, 'biddingConvertTime', '转化时间', 'datetime'),
   bf(84062, biddingDetailCompetitorColumn, 'company', '投标公司', 'text'),
   bf(84063, biddingDetailCompetitorColumn, 'quote', '报价(万元)', 'text'),
   bf(84064, biddingDetailCompetitorColumn, 'score', '我司得分', 'text'),
@@ -196,6 +196,7 @@ export const biddingPlacementBackfillFields = [
   bf(84119, biddingCreditLicenseListColumn, 'subjectCode', '归属主体编号', 'text'),
   bf(84120, biddingCreditLicenseListColumn, 'validEnd', '有效期截止', 'date'),
   bf(84121, biddingCreditLicenseListColumn, 'licenseStatus', '证照状态', 'input'),
+  bf(86109, biddingCreditLicenseListColumn, 'ownerName', '负责人', 'text'),
   bf(84122, biddingCreditLicenseListColumn, 'createTime', '创建时间', 'datetime'),
   bf(84123, biddingCreditLicenseListColumn, 'updateTime', '更新时间', 'datetime'),
   bf(84124, biddingDetailChallengeColumn, 'challengeContent', '质疑内容', 'text', {
@@ -308,6 +309,15 @@ export const biddingPlacementBackfillFields = [
   bf(84182, biddingCreditCreditBasicFinanceColumn, 'totalLiabilities', '负债总额', 'number'),
   bf(84183, biddingCreditCreditBasicFinanceColumn, 'revenue', '营业收入', 'number'),
   bf(84184, biddingCreditCreditBasicFinanceColumn, 'netProfit', '净利润', 'number'),
+  // 财务信息列补齐其余 8 个录入项（详情展示全部 13 项），本位置自带定义，不降级借用录入表单定义
+  bf(84950, biddingCreditCreditBasicFinanceColumn, 'currentAssets', '流动资产', 'number'),
+  bf(84951, biddingCreditCreditBasicFinanceColumn, 'nonCurrentAssets', '非流动资产', 'number'),
+  bf(84952, biddingCreditCreditBasicFinanceColumn, 'currentLiabilities', '流动负债', 'number'),
+  bf(84953, biddingCreditCreditBasicFinanceColumn, 'nonCurrentLiabilities', '非流动负债', 'number'),
+  bf(84954, biddingCreditCreditBasicFinanceColumn, 'totalProfit', '利润总额', 'number'),
+  bf(84955, biddingCreditCreditBasicFinanceColumn, 'operatingCashFlow', '经营现金流净额', 'number'),
+  bf(84956, biddingCreditCreditBasicFinanceColumn, 'auditReportFile', '近三年审计报告', 'file'),
+  bf(84957, biddingCreditCreditBasicFinanceColumn, 'taxCertFile', '完税证明', 'file'),
   bf(84185, biddingCreditCreditLicenseDetail, 'licenseName', '证照名称', 'text', {
     placeholder: '请输入证照名称',
     validation: { maxLength: 100 }

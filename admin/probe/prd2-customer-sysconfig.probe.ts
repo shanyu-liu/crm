@@ -47,9 +47,12 @@ async function probePanorama() {
       .reduce((n: number, p: any) => n + (p.actualAmount ?? p.planAmount), 0)
     eq(s.opportunityCount, opps.length, `客户${id} 商机数`)
     eq(s.contractCount, cs.length, `客户${id} 合同数`)
+    // 签约额只算已生效合同（审批通过、扫描件已归档），合同数仍排除草稿/作废
     eq(
       s.totalAmount,
-      cs.reduce((n: number, c: any) => n + (Number(c.amount) || 0), 0),
+      cs
+        .filter((c: any) => ['审批通过', '扫描件已归档'].includes(c.status))
+        .reduce((n: number, c: any) => n + (Number(c.amount) || 0), 0),
       `客户${id} 签约额`
     )
     eq(s.receivedAmount, received, `客户${id} 回款`)
@@ -106,8 +109,15 @@ async function probeKeyPerson() {
   eq(kp?.creatorDept, '总公司', '录入部门取登录人档案部门')
 }
 // ==================== 客户 6：拜访人/待办负责人不能选停用人员 ====================
-function probeVisit() {
-  const base = { visitDate: '2026-11-01', customerId: 2, customerName: '探针客户' }
+async function probeVisit() {
+  // 被测模块一律动态导入（探针约束，见 entry.ts）
+  const { uniqueUserIdByName } = await import('../src/mock/organization')
+  // 拜访日期服务端限制不早于今天往前 14 天，取当天，避免写死日期随时间失效
+  const base = {
+    visitDate: new Date().toISOString().slice(0, 10),
+    customerId: 2,
+    customerName: '探针客户'
+  }
   // 拜访人改为一律取当前登录人、忽略请求体：传停用人员姓名也不会落成拜访人
   const forged = call('POST', '/admin/crm/visit/add', { data: { ...base, applicant: '周八' } })
   ok(
@@ -117,7 +127,14 @@ function probeVisit() {
   throws(
     () =>
       call('POST', '/admin/crm/visit/add', {
-        data: { ...base, applicant: '张伟', todoList: [{ content: 'x', assignee: '周八' }] }
+        // 认人只按编号：传停用人员「周八」的人员编号
+        data: {
+          ...base,
+          applicant: '张伟',
+          todoList: [
+            { content: 'x', assigneeId: uniqueUserIdByName('周八'), dueDate: '2026-12-31' }
+          ]
+        }
       }),
     /已停用/,
     '停用人员不能做待办负责人'

@@ -17,6 +17,8 @@ export interface SeaPoolFilterForm {
   source: number | undefined
   /** 客户名称（模糊匹配） */
   customerName?: string
+  /** 所在区域省市路径，空数组表示不限 */
+  regionPath?: string[]
   /** 线索级别 */
   leadLevel?: string | undefined
   /** 创建时间区间 [起, 止] */
@@ -39,6 +41,7 @@ export function useSeaPoolExport(
           code: filterForm.code || undefined,
           name: filterForm.name || undefined,
           customerName: filterForm.customerName || undefined,
+          regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
           source: filterForm.source,
           leadLevel: filterForm.leadLevel,
           startTime: filterForm.dateRange?.[0],

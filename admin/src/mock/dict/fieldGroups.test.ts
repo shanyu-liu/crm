@@ -96,12 +96,56 @@ test('编辑交付类别主定义 1163 只改自身，组内其它位置定义�
 })
 
 test('全量导航和列表字段身份一致，且保留每条位置定义', () => {
-  const nodes = getDictFieldTreeMock(mockDictDefinitions)
+  const nodes = getDictFieldTreeMock(mockDictDefinitions, mockFieldPlacements)
   assert.deepEqual(new Set(nodes.map((n) => n.groupKey)), new Set(groups.map((g) => g.groupKey)))
   assert.deepEqual(
     groups.flatMap((g) => g.positions.map((p) => p.definitionId)).sort(),
     mockDictDefinitions.map((d) => d.id).sort()
   )
+})
+
+test('使用范围按位置绑定数计，未编排的定义不计入，导航与摘要同口径', () => {
+  for (const g of groups) {
+    assert.equal(g.placementCount, g.positions.filter((p) => p.placementId !== null).length)
+  }
+  const nodes = getDictFieldTreeMock(mockDictDefinitions, mockFieldPlacements)
+  const countByKey = new Map(nodes.map((n) => [n.groupKey, n.positionCount]))
+  for (const g of groups) assert.equal(countByKey.get(g.groupKey), g.placementCount)
+  const { summary } = getDictFieldGroupListMock(mockDictDefinitions, mockFieldPlacements, [], {
+    pageSize: 100000
+  })
+  assert.equal(
+    summary.positionCount,
+    groups.reduce((s, g) => s + g.placementCount, 0)
+  )
+  assert.equal(summary.multiPositionCount, groups.filter((g) => g.placementCount > 1).length)
+})
+
+test('所属模块与跨模块提示只看已绑定位置，未编排字段回落到主定义模块', () => {
+  const nodes = getDictFieldTreeMock(mockDictDefinitions, mockFieldPlacements)
+  const menuCountByKey = new Map(nodes.map((n) => [n.groupKey, n.menuCount]))
+  for (const g of groups) {
+    const placed = g.positions.filter((p) => p.placementId !== null)
+    const expected = placed.length
+      ? [...new Map(placed.map((p) => [p.menu, p.menuName])).values()]
+      : [g.menuName]
+    assert.deepEqual([...g.menuNames].sort(), [...expected].sort())
+    // 跨模块提示只列除基准模块外的其他已绑定模块，单模块字段不提示
+    assert.equal(g.crossMenus.length, g.menuNames.length - 1)
+    for (const name of g.crossMenus) assert.ok(g.menuNames.includes(name))
+    assert.equal(menuCountByKey.get(g.groupKey), g.menuNames.length)
+  }
+})
+
+test('字段与列绑定都能按编码和完整位置命中本位置定义，不存在孤儿绑定', () => {
+  // 分组容器的编码只作显隐键（如 nonSoeGroup），本身没有字段定义，不参与比对
+  const key = (x: { dictCode?: string; menu?: string; subPage?: string; subModule?: string }) =>
+    `${x.dictCode ?? ''}|${x.menu ?? ''}|${x.subPage ?? ''}|${x.subModule ?? ''}`
+  const defKeys = new Set(mockDictDefinitions.map(key))
+  const orphans = mockFieldPlacements
+    .filter((p) => p.dictCode && p.nodeType !== 'group' && !defKeys.has(key(p)))
+    .map((p) => `${p.id}:${p.dictCode}@${p.menu}/${p.subPage}/${p.subModule}`)
+  assert.deepEqual(orphans, [])
 })
 
 test('按位置与别名可找到统一字段，且只能由同一个位置命中位置条件', () => {

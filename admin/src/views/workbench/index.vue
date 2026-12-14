@@ -34,7 +34,6 @@
             :current-user-id="currentUserId"
             @go="handleGo"
             @complete="(ids) => runBatch(ids, completeReminder, '完成')"
-            @ignore="(ids) => runBatch(ids, ignoreReminder, '忽略')"
           />
         </section>
       </div>
@@ -52,7 +51,8 @@
   import { useNow } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
-  import { completeReminder, getReminderList, ignoreReminder, type Reminder } from '@/api/reminder'
+  import { completeReminder, getReminderList, type Reminder } from '@/api/reminder'
+  import { getCurrentPerson } from '@/api/organization'
   import { getApprovalCenterList } from '@/api/approvalCenter'
   import { fetchAllRecords } from '@/utils/http/pagination'
   import {
@@ -75,7 +75,27 @@
   const userStore = useUserStore()
   const now = useNow({ interval: 60_000 })
   const todayKey = computed(() => formatDateKey(now.value))
-  const currentUserId = computed(() => userStore.info.id ?? null)
+  // 当前登录人的人员档案编号：待办的处理人/派发人/抄送人存的是档案编号，
+  // 不能用 userStore.info.id（登录账号编号，两套编号不同源，只有超管碰巧都是 1）
+  const currentUserId = ref<number | null>(null)
+  async function loadCurrentPerson() {
+    // 登出时账号编号已清空、令牌已失效，不再请求档案接口
+    if (userStore.info.id == null) {
+      currentUserId.value = null
+      return
+    }
+    try {
+      const { data } = await getCurrentPerson()
+      // 接口未声明返回类型，先收窄成档案记录再取编号
+      const rawId = (data as { id?: unknown } | null | undefined)?.id
+      const id = Number(rawId)
+      currentUserId.value = rawId != null && Number.isFinite(id) ? id : null
+    } catch {
+      currentUserId.value = null
+    }
+  }
+  // 登录账号切换时重新认定档案
+  watch(() => userStore.info.id, loadCurrentPerson, { immediate: true })
 
   // 页签：从 URL 读取初值（非法值回落审批），切换时写回 URL 便于刷新与外部直达
   type TabKey = 'approval' | 'todo'
@@ -156,8 +176,15 @@
     todos.value.map((todo) => ({ ...todo, overdue: isTodoOverdue(todo, now.value) }))
   )
 
-  // 概览指标：待办与逾期都按「我负责」口径，与待办页签默认筛选一致
-  const myTodos = computed(() => filterByRelation(allTodos.value, 'assignee', currentUserId.value))
+  // 概览指标：待办与逾期与待办页签默认筛选同口径——超管（档案编号 1）算全部，其他账号算「我负责」
+  const isSuperAdminPerson = computed(() => currentUserId.value === 1)
+  const myTodos = computed(() =>
+    filterByRelation(
+      allTodos.value,
+      isSuperAdminPerson.value ? 'all' : 'assignee',
+      currentUserId.value
+    )
+  )
   const overdueCount = computed(() => myTodos.value.filter((todo) => todo.overdue).length)
 
   // 页签：计数为该页签核心数字（悬停显示口径），逾期单独以警示小标签提示
@@ -175,7 +202,7 @@
       label: '待办',
       icon: Tickets,
       count: myTodos.value.length,
-      sub: '我负责的待办',
+      sub: isSuperAdminPerson.value ? '全部待办' : '我负责的待办',
       alert: overdueCount.value ? `已逾期 ${overdueCount.value}` : ''
     }
   ])
@@ -194,7 +221,7 @@
     approvalRef.value?.reload()
   }
 
-  // 批量完成/忽略：逐条落库，全部结束后统一刷新与提示
+  // 批量完成：逐条落库，全部结束后统一刷新与提示
   async function runBatch(ids: number[], action: (id: number) => Promise<unknown>, label: string) {
     if (!ids.length) return
     const results = await Promise.allSettled(ids.map((id) => action(id)))

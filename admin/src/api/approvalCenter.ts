@@ -18,6 +18,8 @@ export type ApprovalSourceType =
   | 'bidDocReview'
   | 'blankDraft'
   | 'biddingFee'
+  | 'feeExtension'
+  | 'feeOverdue'
   | 'biddingVoid'
   | 'biddingResultSubmit'
   | 'materialAudit'

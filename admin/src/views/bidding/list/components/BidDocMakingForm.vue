@@ -43,7 +43,12 @@
           </ElCol>
           <ElCol :span="8">
             <ElFormItem label="制作负责人" prop="owner">
-              <ElSelect v-model="form.owner" filterable placeholder="请选择组织架构人员" style="width: 100%">
+              <ElSelect
+                v-model="form.owner"
+                filterable
+                placeholder="请选择组织架构人员"
+                style="width: 100%"
+              >
                 <ElOption
                   v-for="user in personOptions"
                   :key="user.value"
@@ -185,7 +190,7 @@
 <script setup lang="ts">
   import { ref, reactive, computed, watch } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { Plus, Lock } from '@element-plus/icons-vue'
+  import { Plus } from '@element-plus/icons-vue'
   import {
     addMaking,
     updateMaking,
@@ -290,7 +295,7 @@
         }
       }
     ],
-    owner: [{ required: true, message: '请选择制作负责人', trigger: 'change' }],
+    owner: [{ required: true, message: '请选择制作负责人', trigger: 'change' }]
   }
 
   // 章节子表：二级弹窗新增/编辑

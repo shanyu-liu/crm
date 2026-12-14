@@ -1,6 +1,8 @@
 import { canAccessUserData } from './dataScope'
 import { currentUser, isSuperAdmin } from './currentUser'
-import { isUserSubordinateMock } from './organization'
+import { getUserListMock, isUserSubordinateMock } from './organization'
+// customerAssignee 只依赖 organization，不 import 业务模块，不会引入 TDZ
+import { isCustomerManagedBy } from './customerAssignee'
 
 type PersonId = number | string | null | undefined
 
@@ -21,6 +23,24 @@ export function currentUserCanAccessData(ownerId: PersonId) {
 /** 断言当前登录人能访问 ownerId 名下的业务数据，否则抛「无权访问该××」 */
 export function assertCurrentUserCanAccessData(ownerId: PersonId, label = '数据') {
   if (!currentUserCanAccessData(ownerId)) throw new Error(`无权访问该${label}`)
+}
+
+/**
+ * 当前登录人能否查看该客户：主客户经理在本人数据范围内（本人、所有层级下属、超管），
+ * 或本人是该客户的协同人员，或本人属于该客户的协同部门（含下级部门）。认人只按人员档案编号
+ * 只管查看（列表/导出/详情及各分区）；删除仍按主客户经理的数据范围判定，协同身份不带删除权
+ * @param customer 客户记录（需含 ownerId、assignees）
+ */
+export function currentUserCanAccessCustomer(customer: any) {
+  if (!customer) return false
+  if (currentUserCanAccessData(customer.ownerId)) return true
+  const me = currentUser().id
+  return me != null && isCustomerManagedBy(customer, me)
+}
+
+/** 断言当前登录人能查看该客户，否则抛「无权访问该××」（label 缺省为「客户」） */
+export function assertCurrentUserCanAccessCustomer(customer: any, label = '客户') {
+  if (!currentUserCanAccessCustomer(customer)) throw new Error(`无权访问该${label}`)
 }
 
 /**
@@ -50,4 +70,25 @@ export function runAsApproverOf<T>(approverIds: PersonId[], fn: () => T): T {
   } finally {
     approverGrantDepth--
   }
+}
+
+/**
+ * GET /admin/sys/user/visible-options
+ * 当前登录人可见的人员选项（负责人、创建人筛选共用）：超管返回全部人员；
+ * 非超管返回本人及所有层级下属（isUserSubordinateMock 判定）；认不出人员档案时返回空列表
+ * @returns { isSuperAdmin, hasSubordinate, list }：hasSubordinate 表示列表里有本人以外的人员
+ */
+export function getVisibleUserOptionsMock() {
+  const superAdmin = isSuperAdmin()
+  const me = currentUser().id
+  const all: any[] = getUserListMock({ page: 1, pageSize: Number.MAX_SAFE_INTEGER }).list || []
+  const list = all
+    .filter(
+      (u) =>
+        superAdmin ||
+        (me != null && (Number(u.id) === Number(me) || isUserSubordinateMock(me, u.id)))
+    )
+    .map((u) => ({ id: Number(u.id), name: String(u.name ?? '') }))
+  const hasSubordinate = me != null && list.some((u) => u.id !== Number(me))
+  return { isSuperAdmin: superAdmin, hasSubordinate, list }
 }

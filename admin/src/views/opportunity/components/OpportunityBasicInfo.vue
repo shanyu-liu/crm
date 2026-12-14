@@ -19,12 +19,14 @@
     }}</template>
     <template #detail:relatedTenderUrl>
       <ElButton
-        v-if="relatedBiddingLink"
+        v-if="relatedBiddingLink && hasAuth('bidding:list:detail')"
         link
         type="primary"
         @click="viewRelatedBidding(relatedBiddingLink.id)"
         >{{ relatedBiddingLink.label }}</ElButton
       >
+      <!-- 无招投标详情权限时降级为纯文本 -->
+      <span v-else-if="relatedBiddingLink">{{ relatedBiddingLink.label }}</span>
       <span v-else>{{ detail.relatedTenderUrl || '-' }}</span>
     </template>
     <template #detail:leadLevel="{ entity }">
@@ -102,7 +104,7 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue'
-  import { businessStatusTagColor, getBusinessStatusTagStyle } from '@/utils/businessStatusTag'
+  import { getBusinessStatusTagStyle } from '@/utils/businessStatusTag'
   import {
     sourceMap,
     leadLevelTagMap,
@@ -116,6 +118,7 @@
   import AttachmentListView from '@/components/AttachmentListView/index.vue'
   import BiddingDetail from '@/views/bidding/list/components/BiddingDetail.vue'
   import { getOpportunityBiddingLink } from './opportunityBiddingLink'
+  import { useAuth } from '@/composables/useAuth'
   import {
     hasOpportunitySourceClue,
     sourceClueDisplay,
@@ -126,6 +129,9 @@
 
   const props = defineProps<{ detail: Opportunity }>()
 
+  // 跨模块打开招投标详情按招投标列表的 detail 权限判定
+  const { hasAuth } = useAuth()
+
   // 配置驱动详情：编码→文案映射(商机来源)，与详情页取值口径一致
   const detailValueMaps = computed(() => ({ source: sourceMap }))
 
@@ -134,6 +140,8 @@
   const relatedBiddingLink = computed(() => getOpportunityBiddingLink(props.detail))
 
   function viewRelatedBidding(biddingId: number) {
+    // 无招投标详情权限时兜底不打开
+    if (!hasAuth('bidding:list:detail')) return
     biddingDetailId.value = biddingId
     biddingDetailVisible.value = true
   }

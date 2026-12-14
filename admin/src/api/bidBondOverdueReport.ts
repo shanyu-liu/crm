@@ -21,6 +21,10 @@ export interface BondOverdueReportRow {
   code: string
   project: string
   applicant: string
+  /** 申请人的人员档案编号（D84：申请人选项按编号去重，缺编号为 null） */
+  applicantId: number | null
+  /** 申请人工号（选项显示「姓名（工号）」，无工号为空串） */
+  applicantCode: string
   due: string
   overdueDays: number
   balance: number
@@ -40,6 +44,10 @@ export interface BondExtensionReportRow {
   code: string
   project: string
   applicant: string
+  /** 申请人的人员档案编号（D84：申请人选项按编号去重，缺编号为 null） */
+  applicantId: number | null
+  /** 申请人工号（选项显示「姓名（工号）」，无工号为空串） */
+  applicantCode: string
   oldDueDate: string
   newDueDate: string
   extensionDays: number | null

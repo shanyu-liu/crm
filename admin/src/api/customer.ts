@@ -31,8 +31,6 @@ export interface Customer {
   name: string
   /** 客户简称 */
   shortName: string
-  /** 客户编码：由客户简称拼音首字母拼装，唯一 */
-  customerCode: string
   /** 客户税号：唯一 */
   taxNumber: string
   /** 所属类别：国企 / 民营上市 / 民营非上市 / 非法人 */
@@ -179,7 +177,14 @@ export interface CustomerListParams {
   source?: number
   /** 客户经理：主客户经理或协同归属（含协同部门下的在职人员）命中即算 */
   ownerId?: number
+  /**
+   * 客户经理多选：命中其中任一人即匹配（每人按 ownerId 同一口径判定）；
+   * 空数组或不传时不按客户经理过滤；与 ownerId 同传时取交集
+   */
+  ownerIds?: number[]
   parentName?: string
+  /** 客户所在地省市路径（与省市字典 CHINA_REGIONS 同源；只选省时命中该省全部客户，选到市时精确到市） */
+  regionPath?: string[]
   startTime?: string
   endTime?: string
   page?: number
@@ -295,8 +300,10 @@ export function getCustomerPanoramaStats(id: number) {
 /**
  * 获取客户下拉选项（供商机/合同/招投标引用）
  * GET /admin/crm/customer/options
+ * @param params.keyword 客户名称关键字（模糊匹配），不传返回全部
+ * @param params.limit 最多返回条数，不传不限制
  */
-export function getCustomerOptions() {
+export function getCustomerOptions(params?: { keyword?: string; limit?: number }) {
   return request.get<
     {
       id: number
@@ -306,7 +313,8 @@ export function getCustomerOptions() {
       industryLine: string
     }[]
   >({
-    url: '/admin/crm/customer/options'
+    url: '/admin/crm/customer/options',
+    params
   })
 }
 
@@ -358,9 +366,11 @@ export interface RelatedBidding {
   name: string
   ownerName: string
   bidDeadline: string
-  /** 投标状态（含标书审核派生），列内经招投标 statusTagMap 渲染带色标签 */
-  status: string
-  /** 投标结果（已中标/未中标/已流标/已废标，未出结果为空串；作废项目保留作废前结果） */
+  /** 项目状态（立项审批）：待提交/已提交/审批中/审批通过/已驳回 */
+  approvalStatus: string
+  /** 是否已作废：作废时项目状态列显示「项目作废」 */
+  voided: boolean
+  /** 投标结果（已中标/未中标/已流标/已废标，未出结果为空串；作废不影响投标结果） */
   bidResult: string
   createTime: string
 }
@@ -376,6 +386,8 @@ export interface RelatedVisit {
   visibility?: VisitVisibility
   /** 当前登录人是否为可调整范围的申请人 */
   canChangeVisibility?: boolean
+  /** 当前登录人能否编辑/删除该拜访：仅申请人本人 */
+  canEdit?: boolean
   keyContact: string
   visitMethod: string
   communication: string
@@ -391,10 +403,13 @@ export interface SubCustomer {
   code: string
   name: string
   industryLine: string
-  customerStatus: number
+  /** 不在当前用户数据范围内时为 null（只返回名称） */
+  customerStatus: number | null
   ownerName: string
   /** 负责人工号（GH-），与 ownerName 成对，服务端按 ownerId 实时反查 */
   ownerCode?: string
+  /** 当前用户能否打开该客户详情；false 时只显示名称，其余字段置空 */
+  accessible?: boolean
 }
 
 /**
@@ -459,6 +474,8 @@ export function getCustomerDeptTree() {
 export interface ManagerOption {
   id: number
   name: string
+  /** 工号：同名人员按工号区分 */
+  code?: string
   departmentId: number | null
   /** 账号状态：1 启用 / 0 停用（协同归属只能新加在职人员） */
   status?: number

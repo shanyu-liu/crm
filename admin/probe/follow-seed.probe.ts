@@ -2,7 +2,8 @@
 //
 // 校验 opportunity.ts / clue.ts 末尾补全的跟进种子：
 //   1) 商机按阶段补 3/4/5 条；阶段被招投标对齐推进后（转招投标/已赢单）条数随之续齐
-//   2) 时间线连贯：中间条的下次跟进时间即下一条的时间，末条为空；跟进阶段不倒退
+//   2) 时间线连贯：中间条的下次跟进时间即下一条的时间；末条在跟进中/谈判中预设下一次计划，
+//      转招投标及结果态为空；跟进阶段不倒退
 
 //   4) 线索按 id 奇偶补 2/3 条；人工新增 id 越过种子号段
 
@@ -16,11 +17,22 @@ function ok(cond: boolean, label: string) {
   if (!cond) failures.push(label)
 }
 
-/** 按时间排序后校验下次跟进时间链，返回升序列表 */
-function checkChain(list: any[], tag: string) {
+/** 补全种子节奏：上一条之后 6 天的 10:00（与 mock seedFollowTimeOf 同口径） */
+function nextSeedSlot(createTime: string) {
+  const at = new Date(Date.parse(createTime.replace(' ', 'T')) + 6 * 86400000)
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} 10:00:00`
+}
+
+/**
+ * 按时间排序后校验下次跟进时间链，返回升序列表
+ * @param presetLast 末条是否预设下一次计划（商机跟进中/谈判中仍在跟进，末条带下次跟进时间）
+ */
+function checkChain(list: any[], tag: string, presetLast = false) {
   const asc = [...list].sort((a, b) => (a.createTime < b.createTime ? -1 : 1))
   asc.forEach((f, i) => {
-    const expect = i === asc.length - 1 ? null : asc[i + 1].createTime
+    const last = i === asc.length - 1
+    const expect = !last ? asc[i + 1].createTime : presetLast ? nextSeedSlot(f.createTime) : null
     ok(
       f.nextFollowTime === expect,
       `${tag} 跟进 #${f.id} 下次跟进时间应为 ${expect}，实为 ${f.nextFollowTime}`
@@ -47,7 +59,10 @@ function probeOpportunities(opp: any) {
       ok(!oppIds.has(f.id), `商机跟进 id ${f.id} 重复`)
       oppIds.add(f.id)
     })
-    const seeded = own.filter((f: any) => f.id >= 100 && f.followType !== '状态调整')
+    // 线索转化首条跟进由种子转化补写，不属于补全种子
+    const seeded = own.filter(
+      (f: any) => f.id >= 100 && f.followType !== '状态调整' && f.followType !== '线索转化'
+    )
     if (seeded.length === 0) continue
     seededOpps++
     const expectCount = o.preVoidStage ? null : o.stage === 2 ? 3 : o.stage === 3 ? 4 : 5
@@ -56,7 +71,9 @@ function probeOpportunities(opp: any) {
         seeded.length === expectCount,
         `商机 #${id} 阶段 ${o.stage} 应补 ${expectCount} 条，实为 ${seeded.length}`
       )
-    const asc = checkChain(seeded, `商机 #${id}`)
+    // 与 mock buildSeedFollow 同口径：跟进中/谈判中（阶段 ≤3）末条预设下一次计划，转招投标及结果态为空
+    const presetLast = Number(o.preVoidStage ?? o.stage) <= 3
+    const asc = checkChain(seeded, `商机 #${id}`, presetLast)
     const ownerExempt = !!o.preVoidStage
     asc.forEach((f: any, i: number) => {
       if (i > 0) ok(f.stage >= asc[i - 1].stage, `商机 #${id} 跟进阶段倒退`)

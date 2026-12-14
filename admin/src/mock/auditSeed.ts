@@ -28,7 +28,7 @@ const ACTION_LABELS = {
   delete: '删除',
   status: '状态变更',
   assign: '分配',
-  action: '操作'
+  action: '其他操作'
 }
 
 /**
@@ -448,10 +448,6 @@ export const SEED_AUDIT_LOGS = [
     summary: '为角色「分公司管理员」分配数据权限'
   }),
   // ---------- 权限-菜单 menu ----------
-  log(56, 'menu', 2, '报表中心', 'update', '超级管理员', '2026-06-12 10:20:00', {
-    // after 必须与 mockMenus 里 id=2 的现值 orderNum:2 一致，否则日志与记录自相矛盾
-    changes: [{ field: 'orderNum', label: '显示排序', before: '1', after: '2' }]
-  }),
   log(57, 'menu', 8, '组织管理', 'status', '超级管理员', '2026-06-22 11:15:00', {
     summary: '菜单「组织管理」状态变更为「显示」'
   }),
@@ -523,7 +519,7 @@ export const SEED_AUDIT_LOGS = [
   }),
   // ---------- 企业资信-资质证照 creditLicense ----------
   log(77, 'creditLicense', 2, '营业执照', 'update', '李娜', '2026-06-15 14:30:00', {
-    changes: [{ field: 'validEnd', label: '有效期止', before: '2026-12-31', after: '2027-12-31' }]
+    changes: [{ field: 'validEnd', label: '有效期截止', before: '2026-12-31', after: '2027-12-31' }]
   }),
   // ---------- 商机 opportunity 部分补齐（原仅覆盖 id 1、8）----------
   // 时间须晚于商机 id=3 的 createTime(2026-06-18 08:45)，否则「编辑」早于「新增」时间线倒流

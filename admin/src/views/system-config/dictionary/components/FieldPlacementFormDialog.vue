@@ -51,6 +51,7 @@
     type PlacementNode
   } from '@/api/dictionary'
   import { supportsPlacementField } from '@/config/placementFieldSupport'
+  import { errorText } from '@/utils/errorText'
 
   const props = defineProps<{
     open: boolean
@@ -72,18 +73,26 @@
   const cascaderProps = { value: 'value', label: 'label', children: 'children' } as const
 
   // PlacementNode 结构与 CascaderOption 一致，断言以满足级联组件类型
-  const cascaderOptions = computed(() => props.catalog.map((menu) => ({
-    ...menu,
-    children: menu.children?.map((page) => ({
-      ...page,
-      children: page.children?.map((position) => ({
-        ...position,
-        disabled: !supportsPlacementField({
-          menu: menu.value, subPage: page.value, subModule: position.value
-        }, props.dictCode)
-      }))
-    }))
-  })) as CascaderOption[])
+  const cascaderOptions = computed(
+    () =>
+      props.catalog.map((menu) => ({
+        ...menu,
+        children: menu.children?.map((page) => ({
+          ...page,
+          children: page.children?.map((position) => ({
+            ...position,
+            disabled: !supportsPlacementField(
+              {
+                menu: menu.value,
+                subPage: page.value,
+                subModule: position.value
+              },
+              props.dictCode
+            )
+          }))
+        }))
+      })) as CascaderOption[]
+  )
 
   const formRef = ref<FormInstance>()
   const submitLoading = ref(false)
@@ -172,8 +181,10 @@
       }
       emit('update:open', false)
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 表单校验失败抛的是字段对象（无 message），不额外提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitLoading.value = false
     }

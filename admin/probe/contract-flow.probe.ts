@@ -491,9 +491,169 @@ function checkBlankDraft() {
   eq(node?.approver, '李四', '审批记录写处理人')
 }
 
+// ==================== 6. 关联招投标项目「无」（新增/编辑/送审/批量起拟同口径） ====================
+async function checkBiddingNone() {
+  // 选「无」：表单哨兵值经 toPayload 转为 null，服务端新增可提交，送审完整性不判缺项
+  const { toPayload } = await import('@/views/contract/shared/contractFormModel')
+  const { NO_BIDDING_VALUE } = await import('@/views/contract/shared/contractBiddingOptions')
+  const extra = { customerName: '', signSubjectName: '', ownerId: 1, ownerName: '超级管理员' }
+  const payload = toPayload({ biddingId: NO_BIDDING_VALUE as any }, extra, {})
+  eq(payload.biddingId, null, '[无] 表单选「无」提交负载 biddingId=null')
+  const id = create({ biddingId: payload.biddingId })
+  eq(detail(id).biddingId ?? null, null, '[无] 选「无」新增成功且不关联项目')
+  POST(`/admin/crm/contract/submit-approval/${id}`)
+  eq(detail(id).status, '已提交', '[无] 选「无」送审不被完整性拦截')
+  // 编辑：已关联项目的草稿改选「无」可保存；「无」文案/哨兵值直传服务端也归一为 null
+  const id2 = create()
+  ok(detail(id2).biddingId != null, '[无] 基线草稿已关联项目')
+  call('PUT', '/admin/crm/contract/update', { data: { id: id2, biddingId: NO_BIDDING_VALUE } })
+  eq(detail(id2).biddingId ?? null, null, '[无] 编辑改选「无」保存为不关联')
+  eq(
+    detail(create({ biddingId: '无' })).biddingId ?? null,
+    null,
+    '[无] 服务端「无」文案归一为 null'
+  )
+  throws(() => create({ biddingId: 'abc' }), '[无] 非法项目取值被拒', '取值非法')
+  // 选具体项目仍须「未作废且已中标」：把基线已中标项目经真实作废入口作废（结果仍为已中标），测完恢复
+  const { getBiddingState } = await import('@/mock/biddingEditGuard')
+  const wonId = completeBase.biddingId as number
+  POST(`/admin/crm/bidding/void/${wonId}`)
+  const st: any = getBiddingState(wonId)
+  ok(st?.voided === true && st?.bidResult === '已中标', '[无] 样本项目已作废且结果仍为已中标')
+  throws(() => create({ biddingId: wonId }), '[无] 新增选已作废中标项目被拒', '已作废')
+  const id3 = create({ biddingId: null })
+  throws(
+    () => call('PUT', '/admin/crm/contract/update', { data: { id: id3, biddingId: wonId } }),
+    '[无] 编辑改选已作废中标项目被拒',
+    '已作废'
+  )
+  POST(`/admin/crm/bidding/restore/${wonId}`)
+  eq((getBiddingState(wonId) as any)?.voided, false, '[无] 样本项目已恢复')
+  // 批量起拟：该列必填，填「无」通过且不关联；空值仍报必填
+  const imp: any = await import('@/views/contract/draft/importConfig')
+  const field = (await imp.loadContractImportFields()).find((f: any) => f.prop === 'biddingRef')
+  eq(field?.required, true, '[无] 批量起拟关联招投标项目列必填')
+  await imp.preloadContractRefs([])
+  const rowErrors = (ref: string) => {
+    const p: Record<string, unknown> = { biddingRef: ref, contractType: '单项合同' }
+    const errs: string[] = imp.enrichContractRow(p, {}) as string[]
+    return { p, bidErrs: errs.filter((e) => e.includes('招投标')) }
+  }
+  const none = rowErrors('无')
+  eq(none.bidErrs.join('；'), '', '[无] 批量起拟填「无」无招投标错误')
+  eq(none.p.biddingId, null, '[无] 批量起拟填「无」biddingId=null')
+  ok(
+    rowErrors('').bidErrs.some((e) => e.includes('请填写关联招投标项目')),
+    '[无] 批量起拟空值报必填'
+  )
+}
+
+// ==================== 7. 归档审批在途锁定合同 ====================
+const ALL_PAGE = { page: 1, pageSize: 9999 }
+const EXT_DATE = '2099-12-31'
+const listAll = () => call('GET', '/admin/crm/contract/list', { params: ALL_PAGE }).list
+function checkArchivePendingLock() {
+  const { canApplyVoid, canApplyTerminate, contractEditMode, pendingActionHint } = rules
+  const effective = () => {
+    const id = create()
+    POST(`/admin/crm/contract/submit-approval/${id}`)
+    runApproval(id)
+    return id
+  }
+  const assertLocked = (id: number, tag: string) => {
+    const d = detail(id)
+    eq(d.pendingAction, '归档审批中', `[归档锁] ${tag} 详情挂在审标记`)
+    const row = listAll().find((c: any) => c.id === id)
+    eq(row?.pendingAction, '归档审批中', `[归档锁] ${tag} 列表行带在审标记`)
+    // 界面判据（与列表/详情按钮同源）：作废、终止、编辑不可用，提示文案带「归档审批中」
+    ok(!canApplyVoid(d) && !canApplyTerminate(d), `[归档锁] ${tag} 作废/终止入口不可用`)
+    eq(contractEditMode(d), null, `[归档锁] ${tag} 编辑入口不可用`)
+    eq(
+      pendingActionHint(d.pendingAction),
+      '合同归档审批中，审批完成前不可操作',
+      `[归档锁] ${tag} 提示文案`
+    )
+    // 服务端原有拦截保留
+    throws(
+      () => POST(`/admin/crm/contract/apply-void/${id}`, { voidReason: 1 }),
+      `[归档锁] ${tag} 作废被拒`
+    )
+    throws(
+      () => POST(`/admin/crm/contract/apply-terminate/${id}`, { terminateReason: 'x' }),
+      `[归档锁] ${tag} 终止被拒`
+    )
+    throws(
+      () => POST('/admin/crm/contract/renewal/extend', { contractId: id, newExpiryDate: EXT_DATE }),
+      `[归档锁] ${tag} 顺延被拒`,
+      '审批中'
+    )
+    throws(
+      () => POST(`/admin/crm/contract/apply-change/${id}`, { ...detail(id), name: '探针改名' }),
+      `[归档锁] ${tag} 编辑（变更）被拒`
+    )
+  }
+  const archiveApply = (id: number, archiveType: '原件' | '扫描件') =>
+    POST('/admin/crm/contract/archive/apply', {
+      contractId: id,
+      archiveType,
+      paperCount: 1,
+      archivistId: 1
+    })
+  // 原件归档在途 → 锁定；驳回后解锁
+  const a = effective()
+  archiveApply(a, '原件')
+  assertLocked(a, '原件归档')
+  runApproval(a, '驳回')
+  eq(detail(a).pendingAction ?? null, null, '[归档锁] 原件归档驳回后解锁')
+  // 扫描件归档在途 → 锁定；通过后解锁
+  const b = effective()
+  archiveApply(b, '扫描件')
+  assertLocked(b, '扫描件归档')
+  runApproval(b)
+  eq(detail(b).pendingAction ?? null, null, '[归档锁] 扫描件归档通过后解锁')
+  // 归档作废在途 → 锁定；撤回后解锁
+  const archives = call('GET', '/admin/crm/contract/archive/list', { params: ALL_PAGE })
+  const rec = (archives?.list || []).find((r: any) => r.contractId === b && r.status === '已通过')
+  ok(!!rec, '[归档锁] 扫描件归档记录已通过')
+  POST(`/admin/crm/contract/archive/void/${rec.id}`)
+  assertLocked(b, '归档作废')
+  const task = current(b)
+  flowMock.withdrawContractApprovalMock(task.id)
+  eq(detail(b).pendingAction ?? null, null, '[归档锁] 归档作废撤回后解锁')
+  // 已终止合同可发起原件归档（ARCHIVABLE_STATUSES 含合同终止），在途期间同样挂归档锁
+  const t = effective()
+  POST(`/admin/crm/contract/apply-terminate/${t}`, { terminateReason: '探针终止后归档' })
+  runApproval(t)
+  eq(detail(t).status, '合同终止', '[归档锁] 样本合同已终止')
+  archiveApply(t, '原件')
+  eq(current(t)?.flowType, '合同归档', '[归档锁] 已终止合同可发起原件归档')
+  eq(detail(t).pendingAction, '归档审批中', '[归档锁] 已终止合同原件归档在途挂标记')
+  runApproval(t)
+  eq(detail(t).archiveOriginal, '是', '[归档锁] 已终止合同原件归档通过回写')
+  eq(detail(t).pendingAction ?? null, null, '[归档锁] 已终止合同原件归档通过后解锁')
+  // 种子：有归档类在途单的合同必须带在审标记（处于锁定）。
+  // 部分种子同时挂着变更/顺延/作废/终止在途单，标记保留那一项，不被「归档审批中」覆盖
+  const seeds = listAll()
+  const archiveFlows = ['合同归档', '归档作废', '恢复归档有效']
+  let archiveSeeds = 0
+  for (const c of seeds) {
+    const t = current(c.id)
+    if (t && archiveFlows.includes(t.flowType)) {
+      archiveSeeds++
+      ok(!!c.pendingAction, `[归档锁] 种子#${c.id} 归档类在途单挂在审标记`)
+    }
+  }
+  ok(archiveSeeds > 0, '[归档锁] 种子含归档类在途单样本')
+  ok(
+    seeds.some((c: any) => c.pendingAction === '归档审批中'),
+    '[归档锁] 种子含「归档审批中」标记样本'
+  )
+}
+
 const stats = { seeds: 0, seedTypes: 0, seedStatuses: 0 }
 let rules: any
 let contractMock: any
+let flowMock: any
 
 async function main() {
   reg = await boot()
@@ -503,6 +663,7 @@ async function main() {
   contractMock = await import('@/mock/contract')
   auditMock = await import('@/mock/auditLog')
   approverMock = await import('@/mock/approverConfig')
+  flowMock = await import('@/mock/contractFlow')
   for (const [name, fn] of [
     ['种子', checkSeeds],
     ['审批主流程', checkApprovalFlow],
@@ -510,10 +671,12 @@ async function main() {
     ['挂靠与派生', checkParentAndDerived],
     ['审批人配置', checkApproverConfig],
     ['归档待办与批量归档', checkArchiveFixes],
-    ['报备审批人', checkBlankDraft]
+    ['报备审批人', checkBlankDraft],
+    ['关联招投标项目无', checkBiddingNone],
+    ['归档审批在途锁定', checkArchivePendingLock]
   ] as const) {
     try {
-      fn()
+      await fn()
     } catch (e: any) {
       failures.push(`[${name}段崩溃] ${e?.message || e}`)
     }

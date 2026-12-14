@@ -48,7 +48,8 @@
     get: () => props.modelValue,
     set: (value: boolean) => emit('update:modelValue', value)
   })
+  // 按关键人编号筛审批单：重名关键人不串，改名前的审批单仍可见
   function filterKeyPersonFlows(flows: ApprovalFlowInstance[]) {
-    return getKeyPersonApprovalFlows(flows, props.person?.name || '')
+    return getKeyPersonApprovalFlows(flows, props.person?.id)
   }
 </script>

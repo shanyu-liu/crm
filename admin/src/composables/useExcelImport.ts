@@ -40,7 +40,12 @@ export interface SubmitResultRow {
   raw: ParsedRow
   success: boolean
   message: string
+  /** 该行未直接入库，而是转为提交审批（如命中重复商机），审批通过后才生效 */
+  approval?: boolean
 }
+
+/** submitRow 返回此标记表示该行已转为提交审批，结果页单独计数 */
+export const IMPORT_APPROVAL_SUBMITTED = Symbol('importApprovalSubmitted')
 
 /** useExcelImport 配置 */
 export interface UseExcelImportOptions {
@@ -57,6 +62,11 @@ export interface UseExcelImportOptions {
   enrich?: (payload: Record<string, unknown>, raw: ParsedRow) => string[] | Promise<string[]>
   /** 提交单条数据的函数（复用页面单条创建接口），抛错即视为该行失败 */
   submitRow: (payload: Record<string, unknown>) => Promise<unknown>
+  /**
+   * 提交前批量预检（可选）：在逐行提交前调用一次，可做批量确认并记下每行的处理方式
+   * 抛错时提示并按原逻辑逐行提交
+   */
+  beforeSubmit?: (rows: ValidatedRow[]) => Promise<void>
   /** 提交并发批大小，缺省 5 */
   batchSize?: number
   /**
@@ -198,7 +208,16 @@ export function validateField(
 }
 
 export function useExcelImport(options: UseExcelImportOptions) {
-  const { objectName, fields, notice, enrich, submitRow, batchSize = 5, preload } = options
+  const {
+    objectName,
+    fields,
+    notice,
+    enrich,
+    submitRow,
+    beforeSubmit,
+    batchSize = 5,
+    preload
+  } = options
 
   // 已解析并校验的全部行
   const validatedRows = ref<ValidatedRow[]>([])
@@ -269,8 +288,7 @@ export function useExcelImport(options: UseExcelImportOptions) {
           if (error) {
             errors.push(error)
             issues.push(createImportIssue(f.label, raw[f.label] ?? '', error))
-          }
-          else if (value !== undefined) payload[f.prop] = value
+          } else if (value !== undefined) payload[f.prop] = value
           // 唯一字段查重
           if (f.unique && !error && value !== undefined) {
             const key = String(value)
@@ -278,8 +296,7 @@ export function useExcelImport(options: UseExcelImportOptions) {
               const message = `「${f.label}」值「${key}」在文件内重复`
               errors.push(message)
               issues.push(createImportIssue(f.label, raw[f.label] ?? '', message))
-            }
-            else uniqueSeen[f.prop].add(key)
+            } else uniqueSeen[f.prop].add(key)
           }
         }
         // 额外富化/关联反查（仅在基础校验通过时执行，避免脏数据反查）
@@ -287,9 +304,13 @@ export function useExcelImport(options: UseExcelImportOptions) {
           const extra = await enrich(payload, raw)
           for (const message of extra) {
             errors.push(message)
-            const matchedField = fields.find((field) => message.includes(field.label))
+            // 文案里出现多个列名时取最长的：一个列名包含另一个（如「区域」与「区域负责人」）时不归错列；
+            // 等长时 sort 稳定，仍取字段顺序靠前的，与原先取第一个命中的行为一致
+            const matchedField = fields
+              .filter((field) => message.includes(field.label))
+              .sort((a, b) => b.label.length - a.label.length)[0]
             const fieldLabel = matchedField?.label || '业务关联'
-            const value = matchedField ? raw[matchedField.label] ?? '' : ''
+            const value = matchedField ? (raw[matchedField.label] ?? '') : ''
             issues.push(createImportIssue(fieldLabel, value, message))
           }
         }
@@ -321,6 +342,14 @@ export function useExcelImport(options: UseExcelImportOptions) {
     submitting.value = true
     submitProgress.value = ''
     const results: SubmitResultRow[] = []
+    // 批量预检（如重复商机统一确认）失败时不阻断导入，按原逻辑逐行提交
+    if (beforeSubmit) {
+      try {
+        await beforeSubmit(rows)
+      } catch (error: unknown) {
+        ElMessage.warning(error instanceof Error ? error.message : '提交前预检失败')
+      }
+    }
     // 导入期间逐条新增的日志标注「批量导入」来源，与手工新增区分
     setMockRequestSource('批量导入')
     try {
@@ -329,8 +358,15 @@ export function useExcelImport(options: UseExcelImportOptions) {
         batchSize,
         async (row) => {
           try {
-            await submitRow(row.payload)
-            results.push({ index: row.index, raw: row.raw, success: true, message: '导入成功' })
+            const outcome = await submitRow(row.payload)
+            const approval = outcome === IMPORT_APPROVAL_SUBMITTED
+            results.push({
+              index: row.index,
+              raw: row.raw,
+              success: true,
+              approval,
+              message: approval ? '已提交审批' : '导入成功'
+            })
           } catch (error: unknown) {
             // 单行失败不阻断其余行
             const msg = error instanceof Error ? error.message : '提交失败'
@@ -342,10 +378,13 @@ export function useExcelImport(options: UseExcelImportOptions) {
         }
       )
       submitResults.value = results.sort((a, b) => a.index - b.index)
-      const okCount = results.filter((r) => r.success).length
-      const failCount = invalidRows.value.length + results.length - okCount
-      if (failCount === 0) ElMessage.success(`成功导入 ${okCount} 条`)
-      else ElMessage.warning(`导入完成：成功 ${okCount} 条，失败 ${failCount} 条`)
+      // 成功只计直接入库的行；转审批的行单独计数，不计入成功也不计入失败
+      const okCount = results.filter((r) => r.success && !r.approval).length
+      const approvalCount = results.filter((r) => r.approval).length
+      const failCount = invalidRows.value.length + results.filter((r) => !r.success).length
+      const approvalText = approvalCount ? `，已提交审批 ${approvalCount} 条` : ''
+      if (failCount === 0) ElMessage.success(`成功导入 ${okCount} 条${approvalText}`)
+      else ElMessage.warning(`导入完成：成功 ${okCount} 条${approvalText}，失败 ${failCount} 条`)
       // 汇总日志须在清除来源标记之后上报，否则摘要会被重复标注
       setMockRequestSource('')
       // 失败 = 校验未通过（未提交）+ 提交失败，与导入弹窗展示的口径一致

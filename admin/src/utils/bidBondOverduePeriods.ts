@@ -1,3 +1,5 @@
+import { personOptionLabel } from './importPerson'
+
 export interface BondPeriod {
   key: string
   kind: 'month' | 'quarter'
@@ -55,4 +57,31 @@ export function summarizeBondBalances(rows: { overdueDays: number; balance: numb
     within90: within90 / 100,
     over90: over90 / 100
   }
+}
+
+/** 汇总抽屉的申请人下拉选项 */
+export interface BondApplicantOption {
+  /** 人员档案编号 */
+  value: number
+  /** 显示名「姓名（工号）」 */
+  label: string
+}
+
+/**
+ * 汇总行的申请人选项：按人员档案编号去重（D84），同名两人各占一项；缺编号的行不进选项（不按姓名兜底）
+ * @param rows 汇总行（申请人姓名、编号、工号）
+ * @returns 按显示名排序的选项
+ */
+export function bondApplicantOptions(
+  rows: { applicant: string; applicantId: number | null; applicantCode: string }[]
+): BondApplicantOption[] {
+  const byId = new Map<number, BondApplicantOption>()
+  for (const row of rows) {
+    if (row.applicantId == null || byId.has(row.applicantId)) continue
+    byId.set(row.applicantId, {
+      value: row.applicantId,
+      label: personOptionLabel({ name: row.applicant, code: row.applicantCode })
+    })
+  }
+  return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
 }

@@ -34,7 +34,7 @@
           />
         </ElSelect>
       </ElFormItem>
-      <ElFormItem label="计划完成">
+      <ElFormItem label="计划完成" prop="deadline">
         <ElDatePicker
           v-model="form.deadline"
           type="date"
@@ -67,7 +67,9 @@
   const formRef = ref<FormInstance>()
   const userOptions = ref<{ id: number; name: string }[]>([])
   const isEditing = ref(false)
+  // id 显式置空：Object.assign 不删已有键，不写这一行，编辑过的措施 id 会残留到下一次「添加」
   const initialForm = (): ImprovementItem => ({
+    id: undefined,
     action: '',
     owner: '',
     ownerId: undefined,
@@ -76,7 +78,9 @@
   const form = reactive<ImprovementItem>(initialForm())
   const rules: FormRules = {
     action: [{ required: true, message: '请输入改进措施内容', trigger: 'blur' }],
-    ownerId: [{ required: true, message: '请选择责任人', trigger: 'change' }]
+    ownerId: [{ required: true, message: '请选择责任人', trigger: 'change' }],
+    // 计划完成决定改进措施待办的截止时间，必须填写
+    deadline: [{ required: true, message: '请选择计划完成时间', trigger: 'change' }]
   }
 
   function onOwnerChange(id: number) {
@@ -92,8 +96,9 @@
         .then((users) => {
           userOptions.value = users
           if (props.improvement?.ownerId == null && props.improvement?.owner) {
-            const match = users.find((user) => user.name === props.improvement?.owner)
-            if (match) form.ownerId = match.id
+            // 历史数据只记了姓名：仅在姓名唯一时回填责任人，同名时留空由用户重选，不猜人
+            const named = users.filter((user) => user.name === props.improvement?.owner)
+            if (named.length === 1) form.ownerId = named[0].id
           }
         })
         .catch(() => {

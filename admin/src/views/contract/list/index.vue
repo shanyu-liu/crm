@@ -8,13 +8,18 @@
           <ElInput v-model="filterForm.code" placeholder="输入合同编号" clearable />
         </ElFormItem>
         <ElFormItem label="合同名称">
-          <ElInput v-model="filterForm.name" placeholder="输入合同名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.name"
+            :fetcher="searchContractNames"
+            placeholder="请选择合同名称"
+          />
         </ElFormItem>
-        <ElFormItem label="客户名称">
-          <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
+        <ElFormItem label="所属客户">
+          <CustomerNameSelect v-model="filterForm.customerName" />
         </ElFormItem>
         <ElFormItem label="合同经办人">
-          <ElInput v-model="filterForm.ownerName" placeholder="输入经办人姓名" clearable />
+          <!-- 显示「姓名（工号）」，选中值为人员档案编号（D1） -->
+          <RemotePersonSelect v-model="filterForm.ownerId" placeholder="请选择合同经办人" />
         </ElFormItem>
         <ElFormItem label="合同类型">
           <ElSelect
@@ -57,12 +62,19 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ElButton :icon="Upload" @click="handleOpenImport">批量起拟</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同</ElButton>
+        <!-- 工具栏按钮按 contract:list:* 按钮权限显隐 -->
+        <ElButton
+          v-if="can('export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ElButton v-if="can('import')" :icon="Upload" @click="handleOpenImport">批量起拟</ElButton>
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd"
+          >新增合同</ElButton
+        >
       </div>
 
       <div class="table-container">
@@ -82,19 +94,35 @@
         >
           <!-- name 列：可点跳合同详情（链接非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Contract)">{{
-              row.name
-            }}</ElButton>
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Contract)"
+              >{{ row.name }}</ElButton
+            >
+            <span v-else>{{ row.name }}</span>
           </template>
           <!-- status 列：合同流程状态；归档信息由紧邻的独立列展示 -->
           <template #col:status="{ row }">
             <div class="contract-status-tags">
-              <ElTag :type="statusTagMap[getContractStatusDisplay(row.status)]" :style="{ color: statusColorMap[getContractStatusDisplay(row.status)], borderColor: `color-mix(in srgb, ${statusColorMap[getContractStatusDisplay(row.status)]} 28%, white)`, backgroundColor: `color-mix(in srgb, ${statusColorMap[getContractStatusDisplay(row.status)]} 10%, white)` }" size="small" disable-transitions>{{ getContractStatusDisplay(row.status) }}</ElTag>
-              <ApprovalStatusBadge
-                v-if="row.pendingAction"
-                :status="row.pendingAction"
-              />
+              <ElTag
+                :type="statusTagMap[getContractStatusDisplay(row.status)]"
+                :style="{
+                  color: statusColorMap[getContractStatusDisplay(row.status)],
+                  borderColor: `color-mix(in srgb, ${statusColorMap[getContractStatusDisplay(row.status)]} 28%, white)`,
+                  backgroundColor: `color-mix(in srgb, ${statusColorMap[getContractStatusDisplay(row.status)]} 10%, white)`
+                }"
+                size="small"
+                disable-transitions
+                >{{ getContractStatusDisplay(row.status) }}</ElTag
+              >
+              <ApprovalStatusBadge v-if="row.pendingAction" :status="row.pendingAction" />
             </div>
+          </template>
+          <!-- 到期日期列：取有效到期日（顺延审批通过后为顺延到期日期），与筛选、导出同口径 -->
+          <template #col:expiryDate="{ row }">
+            {{ contractDueDate(row as Contract) || '-' }}
           </template>
           <template #col:archiveStatus="{ row }">
             <div class="archive-status-tags">
@@ -117,35 +145,14 @@
               </ElTag>
             </div>
           </template>
-          <!-- 尾部操作列：按合同状态显示可执行动作，不参与编排 -->
-          <template #actions="{ row }">
-            <!-- 「详情」每行常驻，作为整组行内操作的标注锚点 -->
-            <ElButton link type="primary" @click="handleViewDetail(row as Contract)">详情</ElButton>
-            <!-- 未提交/已驳回：直接流程作废，无需审批 -->
-            <ElButton
-              v-if="canProcessVoid(row.status)"
-              link
-              type="danger"
-              @click="openVoid(row as Contract, 'process')"
-              >流程作废</ElButton
-            >
-            <!-- 审批通过且未归档：发起合同作废审批 -->
-            <ElButton
-              v-if="canApplyVoid(row as Contract)"
-              link
-              type="danger"
-              @click="openVoid(row as Contract, 'apply')"
-              >合同作废</ElButton
-            >
-            <!-- 已生效（含已归档）：发起合同终止审批 -->
-            <ElButton
-              v-if="canApplyTerminate(row as Contract)"
-              link
-              type="warning"
-              @click="openTerminate(row as Contract)"
-              >合同终止</ElButton
-            >
-            <AuditLogButton entity-type="contract" :entity-id="(row as Contract).id" />
+          <!-- 尾部操作列：按合同状态与按钮权限显示可执行动作，不参与编排；全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ContractRowActions
+              :row="row as Contract"
+              @detail="handleViewDetail"
+              @void="openVoid"
+              @terminate="openTerminate"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -203,11 +210,9 @@
   import { getContractList, type Contract } from '@/api/contract'
   import {
     CONTRACT_TYPES,
-    canProcessVoid,
-    canApplyVoid,
-    canApplyTerminate,
     getContractArchiveLabels,
-    getContractStatusDisplay
+    getContractStatusDisplay,
+    contractDueDate
   } from '@/config/contractRules'
   import ContractDetail from './components/ContractDetail.vue'
   import ContractVoidDrawer from './components/ContractVoidDrawer.vue'
@@ -221,10 +226,15 @@
     submitContractRow
   } from '@/views/contract/draft/importConfig'
   import type { ImportFieldDef } from '@/utils/importExcel'
-  import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import ContractRowActions from './components/ContractRowActions.vue'
+  import { useAuth } from '@/composables/useAuth'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
+  import { searchContractNames } from '@/components/business/RemoteNameSelect/sources'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useContractExport, buildContractQuery, createContractFilterForm } from './exportConfig'
@@ -232,6 +242,13 @@
   import { STATUS_OPTIONS, statusTagMap, statusColorMap } from './constants'
 
   defineOptions({ name: 'ContractList' })
+
+  // 按钮权限：行内操作全部无权限时整列隐藏；详情抽屉内的按钮由 ContractDetail 按同一组权限判定
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`contract:list:${action}`)
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'process-void', 'void', 'terminate', 'audit-log'].some((a) => can(a))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('contract-list')
@@ -352,8 +369,11 @@
   onActivated(() => {
     const detailId = Number(route.query.detailId)
     if (!detailId) return
-    currentId.value = detailId
-    detailVisible.value = true
+    // 无详情权限时只消费 query，不打开详情
+    if (can('detail')) {
+      currentId.value = detailId
+      detailVisible.value = true
+    }
     // 消费后清除 query，避免刷新页面重复弹出详情
     router.replace({ query: {} })
   })

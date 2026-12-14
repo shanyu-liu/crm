@@ -28,7 +28,7 @@ test('开标结果提交后保持原值，工作台通过审批后才生效', as
 
     const projects = bidding.getBiddingListMock({ page: 1, pageSize: 1000 }).list
     const candidate = projects
-      .filter((item: any) => item.status !== '项目作废')
+      .filter((item: any) => !item.voided)
       .flatMap((item: any) =>
         (bidding.getBiddingDetailMock(item.id).openResults || []).map((result: any) => ({
           project: item,

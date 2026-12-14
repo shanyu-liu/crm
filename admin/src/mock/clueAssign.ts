@@ -10,6 +10,7 @@ import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import {
   createRegionAssignRule,
+  regionRuleActiveUserIds,
   regionRuleBaseline,
   REGION_RULE_FIELD_LABELS,
   REGION_RULE_ENUM_MAPS
@@ -20,22 +21,24 @@ registerEntityFields('clueAssignRule', REGION_RULE_FIELD_LABELS, {
   enumMaps: REGION_RULE_ENUM_MAPS
 })
 
+// 种子沿用拆分前商机/线索共用规则的地域映射：clue.seed 的分配结果注释按此口径书写；
+// 上海、浙江两组由原爬虫线索分配规则并入（江苏保留本规则原配置）
+const CLUE_RULE_SEED = {
+  enabled: true,
+  regionAssignments: [
+    { regionPaths: [['江苏省']], userIds: [3, 4] },
+    { regionPaths: [['广东省', '广州市']], userIds: [5] },
+    { regionPaths: [['北京市']], userIds: [6, 7] },
+    { regionPaths: [['上海市']], userIds: [4] },
+    { regionPaths: [['浙江省']], userIds: [5, 6] }
+  ],
+  remark: '线索按地域分配'
+}
+
 const clueRule = createRegionAssignRule({
   entityType: 'clueAssignRule',
   ruleName: '线索分配规则',
-  // 种子沿用拆分前商机/线索共用规则的地域映射：clue.seed 的分配结果注释按此口径书写；
-  // 上海、浙江两组由原爬虫线索分配规则并入（江苏保留本规则原配置）
-  seed: {
-    enabled: true,
-    regionAssignments: [
-      { regionPaths: [['江苏省']], userIds: [3, 4] },
-      { regionPaths: [['广东省', '广州市']], userIds: [5] },
-      { regionPaths: [['北京市']], userIds: [6, 7] },
-      { regionPaths: [['上海市']], userIds: [4] },
-      { regionPaths: [['浙江省']], userIds: [5, 6] }
-    ],
-    remark: '线索按地域分配'
-  }
+  seed: CLUE_RULE_SEED
 })
 
 registerAuditBaseline('clueAssignRule', {
@@ -58,3 +61,19 @@ export const matchClueRegionOwner = clueRule.matchOwner
 
 /** 推荐负责人只读预览：与 matchClueRegionOwner 同口径，不推进轮流计数 */
 export const previewClueRegionOwner = clueRule.previewOwner
+
+/**
+ * 种子负责人是否可由初始规则推出（派生日志用：取代已删除的 manualAssigned 标记）
+ * 规则行按种子配置取而非当前配置：运行时改分配规则不影响判定。但命中行里的人员按其
+ * 当前启用状态筛选（regionRuleActiveUserIds → isUserActiveMock），运行时停用某人后，
+ * 由种子线索派生出的历史日志会随之变化
+ * @param {string[]} regionPath 线索地区路径
+ * @param {number} ownerId 负责人编号
+ * @returns {boolean} 负责人在命中行的启用人员中返回 true
+ */
+export function isClueSeedRuleOwner(regionPath, ownerId) {
+  if (!Array.isArray(regionPath) || !regionPath.length || ownerId == null) return false
+  return regionRuleActiveUserIds(CLUE_RULE_SEED.regionAssignments, [regionPath]).includes(
+    Number(ownerId)
+  )
+}

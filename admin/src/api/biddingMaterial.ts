@@ -6,11 +6,11 @@ import request from '@/utils/http'
  * - 借阅接口仅服务资质证照（借阅限制下载，预览不受限）
  */
 
-/** 审核状态 */
-export type MaterialAuditStatus = '待审核' | '已通过' | '已驳回'
+/** 审核状态（已撤回：上传人在工作台撤回审核） */
+export type MaterialAuditStatus = '待审核' | '已通过' | '已驳回' | '已撤回'
 
-/** 借阅状态 */
-export type BorrowStatus = '待审批' | '已借出' | '已驳回'
+/** 借阅状态（已撤回：申请人在工作台撤回申请） */
+export type BorrowStatus = '待审批' | '已借出' | '已驳回' | '已撤回'
 
 /** 分类节点 */
 export interface MaterialCategory {
@@ -46,11 +46,17 @@ export interface BiddingMaterial {
   fileSize: number
   description: string
   uploader: string
+  /** 上传人人员档案编号（撤回、重新提交只认此编号） */
+  uploaderId?: number | null
   uploadTime: string
   auditStatus: MaterialAuditStatus
   auditor: string
   auditTime: string
   auditRemark: string
+  /** 审核人人员档案编号（「我已审批」按此认人；重新提交后清空） */
+  auditorId?: number | null
+  /** 最近一次提交审核的时间（重新提交时更新；首次提交为空，取上传时间） */
+  submitTime?: string
   deleted: boolean
   /** 删除人（移入回收站的实际操作人） */
   deleter?: string
@@ -157,7 +163,7 @@ export function deleteCategory(id: number) {
 }
 
 /**
- * 获取正式材料库列表（仅已通过、未删除，分页）
+ * 获取知识库列表（仅已通过、未删除，分页）
  * GET /admin/crm/bidding/material/list
  */
 export function getMaterialList(params?: {
@@ -204,7 +210,7 @@ export function updateMaterial(
 }
 
 /**
- * 获取上传审核记录（待审核、已通过、已驳回，分页）
+ * 获取上传审核记录（待审核、已通过、已驳回、已撤回，未删除，分页）
  * GET /admin/crm/bidding/material/audit/list
  */
 export function getAuditList(params?: {
@@ -228,6 +234,22 @@ export function auditMaterial(id: number, data: { pass: boolean; auditRemark?: s
     url: `/admin/crm/bidding/material/audit/${id}`,
     data
   })
+}
+
+/**
+ * 上传人撤回待审核的材料
+ * POST /admin/crm/bidding/material/withdraw/:id
+ */
+export function withdrawMaterialAudit(id: number) {
+  return request.post({ url: `/admin/crm/bidding/material/withdraw/${id}` })
+}
+
+/**
+ * 上传人重新提交已驳回、已撤回的材料审核（材料编号不变）
+ * POST /admin/crm/bidding/material/resubmit/:id
+ */
+export function resubmitMaterialAudit(id: number) {
+  return request.post<BiddingMaterial>({ url: `/admin/crm/bidding/material/resubmit/${id}` })
 }
 
 /**

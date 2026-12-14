@@ -107,7 +107,7 @@ test('待办类型导航按分组汇总，组外类型单独成项', () => {
   assert.equal(bidding?.count, 3)
   assert.deepEqual(
     bidding?.children?.map((c) => c.key),
-    ['费用处理', '标书制作', '标书审核', '质疑回复', '改进措施']
+    ['费用处理', '质疑回复', '改进措施']
   )
   const keys = items.map((item) => item.key)
   assert.deepEqual(keys.slice(0, 5), [
@@ -183,8 +183,9 @@ test('到期预警按来源细分小类，未登记来源归其他预警', () =>
   assert.equal(at('biddingOpen'), '开标提醒')
   assert.equal(at('biddingFeeRefund'), '费用回款')
   assert.equal(at('blankDraftApproval'), '无合同报备')
-  assert.equal(at('bidDocMaking'), '标书制作')
-  assert.equal(at('bidDocReview'), '标书审核')
+  // 标书制作/审核计划提醒已下线，残留来源归其他预警
+  assert.equal(at('bidDocMaking'), '其他预警')
+  assert.equal(at('bidDocReview'), '其他预警')
   assert.equal(at('licenseBorrow'), '借阅到期')
   assert.equal(at(undefined), '其他预警')
   // 跟进提醒按来源分到线索 / 商机两个大类

@@ -13,6 +13,7 @@
   import { ElMessage } from 'element-plus'
   import { submitApproval } from '@/api/contractFlow'
   import { canSubmitContract } from '@/config/contractRules'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'ContractApprovalPanel' })
 
@@ -25,7 +26,11 @@
 
   const handling = ref(false)
 
-  const canSubmit = computed(() => canSubmitContract(props.status))
+  // 按钮权限：提交审批按 contract:list:submit 判定（各入口打开的合同详情同一口径）
+  const { hasAuth } = useAuth()
+  const canSubmit = computed(
+    () => canSubmitContract(props.status) && hasAuth('contract:list:submit')
+  )
 
   /** 提交审批（未提交 / 已驳回） */
   async function submit() {

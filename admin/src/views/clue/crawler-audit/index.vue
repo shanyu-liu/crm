@@ -4,68 +4,40 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="线索编号">
-          <ElInput v-model="filterForm.code" placeholder="输入线索编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerUnitName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="联系人姓名"
-          ><ElInput v-model="filterForm.contactName" placeholder="输入联系人姓名" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人电话"
-          ><ElInput v-model="filterForm.contactPhone" placeholder="输入联系人电话" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人地址"
-          ><ElInput v-model="filterForm.contactAddress" placeholder="输入联系人地址" clearable
-        /></ElFormItem>
-        <ElFormItem label="命中关键词">
-          <ElInput v-model="filterForm.keywords" placeholder="输入关键词" clearable />
-        </ElFormItem>
-        <ElFormItem label="审核状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.auditStatus"
-            placeholder="全部状态"
-            clearable
-            style="width: 140px"
-            @change="handleSearch"
-          >
-            <ElOption
-              v-for="s in CLUE_AUDIT_STATUS_OPTIONS"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="抓取时间">
-          <ElDatePicker
-            v-model="filterForm.dateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
+        <!-- 筛选项及命中关键词候选加载见 ClueCrawlerFilterFields -->
+        <ClueCrawlerFilterFields :form="filterForm" @search="handleSearch" />
       </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton type="primary" plain :disabled="!selectedIds.length" @click="handleBatchValid">
-          批量标记有效
-        </ElButton>
-        <ElButton type="warning" plain :disabled="!selectedIds.length" @click="handleBatchInvalid">
-          批量标记无效
-        </ElButton>
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
+        <!-- 工具栏按钮按 clue:crawler-audit:* 按钮权限显隐，两个批量按钮共用 batch-audit -->
+        <template v-if="hasAuth('clue:crawler-audit:batch-audit')">
+          <ElButton type="primary" plain :disabled="!selectedIds.length" @click="handleBatchValid">
+            批量标记有效
+          </ElButton>
+          <ElButton
+            type="warning"
+            plain
+            :disabled="!selectedIds.length"
+            @click="handleBatchInvalid"
+          >
+            批量标记无效
+          </ElButton>
+        </template>
+        <ElButton
+          v-if="hasAuth('clue:crawler-audit:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('clue:crawler-audit:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「爬虫线索审核/列表列」编排决定；多选带selectable，customerUnitName链接/地区派生走插槽，auditStatus走tagMaps -->
@@ -86,18 +58,29 @@
           @selection-change="handleSelectionChange"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 客户单位：链接跳详情 -->
+          <!-- 客户单位：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:customerUnitName="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">{{
-              row.customerUnitName || '-'
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('clue:crawler-audit:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >{{ row.customerUnitName || '-' }}</ElButton
+            >
+            <span v-else>{{ row.customerUnitName || '-' }}</span>
           </template>
           <!-- 地区：regionPath 数组 → 省市文本 -->
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
-            <template v-if="(row as Clue).auditStatus === 1">
+          <!-- 操作列：行内按钮全无权限时不提供插槽，整列隐藏；三个审核按钮共用 audit -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('clue:crawler-audit:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >详情</ElButton
+            >
+            <template v-if="(row as Clue).auditStatus === 1 && hasAuth('clue:crawler-audit:audit')">
               <ElButton link type="success" @click="handleMarkValid(row as Clue)"
                 >标记有效</ElButton
               >
@@ -106,13 +89,17 @@
               >
             </template>
             <ElButton
-              v-if="(row as Clue).auditStatus === 3"
+              v-if="(row as Clue).auditStatus === 3 && hasAuth('clue:crawler-audit:audit')"
               link
               type="success"
               @click="handleRemarkValid(row as Clue)"
               >重新标记有效</ElButton
             >
-            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
+            <AuditLogButton
+              v-if="hasAuth('clue:crawler-audit:audit-log')"
+              entity-type="clue"
+              :entity-id="(row as Clue).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -157,7 +144,12 @@
     </ElDrawer>
 
     <!-- 线索详情抽屉 -->
-    <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
+    <ClueDetailDrawer
+      v-model:open="detailVisible"
+      :clue-id="currentId"
+      hide-convert
+      @converted="fetchList"
+    />
   </div>
 </template>
 
@@ -171,7 +163,6 @@
     markClueInvalid,
     remarkClueValid,
     batchClueAudit,
-    CLUE_AUDIT_STATUS_OPTIONS,
     clueAuditStatusMap,
     clueValidStatusMap,
     clueAssignStatusMap,
@@ -182,15 +173,26 @@
   import { fetchAllPages } from '@/utils/http/pagination'
   import { useClueDerivedExport } from '../list/exportConfig'
   import { showClueBatchResult } from '../list/clueBatchResult'
+  import { createClueCrawlerFilterForm, buildClueCrawlerQuery } from './filterQuery'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import ClueCrawlerFilterFields from './components/ClueCrawlerFilterFields.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'ClueCrawlerAudit' })
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 clue:crawler-audit:* 判定
+  const { hasAuth } = useAuth()
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'audit', 'audit-log'].some((a) => hasAuth(`clue:crawler-audit:${a}`))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -222,16 +224,7 @@
   const loading = ref(false)
   const tableData = ref<Clue[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({
-    code: '',
-    customerUnitName: '',
-    contactName: '',
-    contactPhone: '',
-    contactAddress: '',
-    keywords: '',
-    auditStatus: undefined as number | undefined,
-    dateRange: [] as string[]
-  })
+  const filterForm = reactive(createClueCrawlerFilterForm())
   const selectedIds = ref<number[]>([])
 
   // 详情抽屉
@@ -257,15 +250,7 @@
     loading.value = true
     try {
       const { data } = await getClueCrawlerAuditList({
-        code: filterForm.code || undefined,
-        customerUnitName: filterForm.customerUnitName || undefined,
-        contactName: filterForm.contactName || undefined,
-        contactPhone: filterForm.contactPhone || undefined,
-        contactAddress: filterForm.contactAddress || undefined,
-        keywords: filterForm.keywords || undefined,
-        auditStatus: filterForm.auditStatus,
-        startTime: filterForm.dateRange?.[0],
-        endTime: filterForm.dateRange?.[1],
+        ...buildClueCrawlerQuery(filterForm),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -281,20 +266,7 @@
   // 导出：主表列与列表列一模一样（字段/顺序/表头/显隐），复用线索模块统一导出工厂
   const { exporting, progressText, handleExport } = useClueDerivedExport({
     fetchAll: () =>
-      fetchAllPages((p) =>
-        getClueCrawlerAuditList({
-          code: filterForm.code || undefined,
-          customerUnitName: filterForm.customerUnitName || undefined,
-          contactName: filterForm.contactName || undefined,
-          contactPhone: filterForm.contactPhone || undefined,
-          contactAddress: filterForm.contactAddress || undefined,
-          keywords: filterForm.keywords || undefined,
-          auditStatus: filterForm.auditStatus,
-          startTime: filterForm.dateRange?.[0],
-          endTime: filterForm.dateRange?.[1],
-          ...p
-        })
-      ),
+      fetchAllPages((p) => getClueCrawlerAuditList({ ...buildClueCrawlerQuery(filterForm), ...p })),
     fileName: '爬虫线索审核',
     source: { listColumns, hiddenCodes, tagMaps: auditTagMaps, rawSource: true }
   })
@@ -305,16 +277,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      customerUnitName: '',
-      contactName: '',
-      contactPhone: '',
-      contactAddress: '',
-      keywords: '',
-      auditStatus: undefined,
-      dateRange: []
-    })
+    Object.assign(filterForm, createClueCrawlerFilterForm())
     handleSearch()
   }
 
@@ -335,7 +298,7 @@
   async function handleMarkValid(row: Clue) {
     try {
       await ElMessageBox.confirm(
-        '确认该线索有效吗？系统将按地区省份自动分配负责人，未命中分配规则的转入公海池。',
+        '确认该线索有效吗？系统将按线索分配规则的地域配置自动分配负责人，未命中的转入公海池。',
         '提示',
         {
           type: 'warning'
@@ -360,7 +323,7 @@
   async function handleRemarkValid(row: Clue) {
     try {
       await ElMessageBox.confirm(
-        `确认将线索「${row.customerUnitName || '-'}」重新标记为有效吗？系统将按地区省份自动分配负责人，未命中分配规则的转入公海池。`,
+        `确认将线索「${row.customerUnitName || '-'}」重新标记为有效吗？系统将按线索分配规则的地域配置自动分配负责人，未命中的转入公海池。`,
         '提示',
         { type: 'warning' }
       )
@@ -417,7 +380,7 @@
     if (!selectedIds.value.length) return
     try {
       await ElMessageBox.confirm(
-        `确认将选中的 ${selectedIds.value.length} 条线索标记为有效吗？`,
+        `确认将选中的 ${selectedIds.value.length} 条线索标记为有效吗？系统将按线索分配规则的地域配置自动分配负责人，未命中的转入公海池。`,
         '提示',
         { type: 'warning' }
       )
@@ -429,9 +392,7 @@
     }
   }
 
-  onMounted(() => {
-    fetchList()
-  })
+  onMounted(fetchList)
 </script>
 
 <style lang="scss" scoped>

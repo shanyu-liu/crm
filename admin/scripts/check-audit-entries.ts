@@ -642,7 +642,8 @@ for (const groupKey of groupKeys) {
 
 // 校验 12：每个写接口都必须落日志（调用图可达性，实现与豁免表见 audit-route-coverage.ts）
 const routeCoverage = checkRouteCoverage(
-  MOCK_FILES.map((m) => ({ path: m.file, src: m.src })),
+  // 排除测试文件：测试里的桩方法（如 classList.remove() {}）会与 mock 同名函数一起参与解析，造成误报
+  MOCK_FILES.filter((m) => !m.file.endsWith('.test.ts')).map((m) => ({ path: m.file, src: m.src })),
   'src/mock/index.ts'
 )
 errors.push(...routeCoverage.errors)

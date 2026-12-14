@@ -16,7 +16,7 @@
           v-model="keywordInput"
           class="wb-search"
           clearable
-          placeholder="搜索名称 / 申请人"
+          placeholder="搜索名称 / 申请人 / 摘要"
           :prefix-icon="Search"
           @keyup.enter="applyKeyword"
           @clear="applyKeyword"
@@ -236,14 +236,20 @@
         'biddingCost',
         'bidDocReview',
         'biddingFee',
+        'feeExtension',
+        'feeOverdue',
         'biddingResultSubmit',
         'biddingVoid'
       ]
     },
-    { key: 'group:material', label: '标书材料', types: ['materialAudit', 'materialBorrow'] },
+    { key: 'group:material', label: '标书材料', types: ['materialAudit', 'materialBorrow'] }
   ]
-  // 客户分组下「客户」类型改称「客户信息」，避免与分组同名
-  const CHILD_LABEL: Partial<Record<ApprovalSourceType, string>> = { customer: '客户信息' }
+  // 客户分组下三类导航名与列表行类型名同口径（行内为「客户新增」「客户变更」等）
+  const CHILD_LABEL: Partial<Record<ApprovalSourceType, string>> = {
+    customer: '客户新增/变更',
+    keyPerson: '关键人新增/变更',
+    businessUnit: '经营单元新增/变更'
+  }
 
   const typeItems = computed<TypeNavItem[]>(() => {
     const byType = new Map(typeCounts.value.map((t) => [t.sourceType, t]))
@@ -308,9 +314,14 @@
     keyword.value = keywordInput.value.trim()
   }
 
-  // 批量：仅待我审批 + 选中具体二级类型时开启勾选列（一级分组混合多来源，不开）
+  // 批量：仅待我审批 + 选中具体二级类型时开启勾选列（一级分组混合多来源，不开）；
+  // 标书审核须逐条录入校验结论，不支持批量通过，不出勾选列
   const batchEnabled = computed(
-    () => view.value === 'pending' && !!activeType.value && !activeGroup.value
+    () =>
+      view.value === 'pending' &&
+      !!activeType.value &&
+      !activeGroup.value &&
+      activeType.value !== 'bidDocReview'
   )
   const checked = ref<ApprovalTask[]>([])
   const batching = ref(false)

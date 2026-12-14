@@ -15,15 +15,16 @@
         <template #actions>
           <template v-if="!editMode">
             <ElButton
-              v-if="!readOnly && context !== 'workbench'"
+              v-if="canManage && context !== 'workbench'"
               link
               type="primary"
               @click="editMode = true"
             >
               编辑
             </ElButton>
+            <!-- 可见范围切换与编辑同属 customer:visit:edit -->
             <ElButton
-              v-if="current.canChangeVisibility"
+              v-if="shouldShowVisibilityToggle(current, context) && canVisit('edit')"
               link
               type="primary"
               :loading="savingVisibility"
@@ -31,7 +32,11 @@
             >
               {{ current.visibility === 'private' ? '恢复本人及上级可见' : '设为仅自己可见' }}
             </ElButton>
-            <AuditLogButton entity-type="visit" :entity-id="current?.id ?? null" />
+            <AuditLogButton
+              v-if="canVisit('audit-log')"
+              entity-type="visit"
+              :entity-id="current?.id ?? null"
+            />
           </template>
           <template v-else>
             <ElButton link @click="editMode = false">取消</ElButton>
@@ -97,7 +102,7 @@
         <!-- 头部新增待办 -->
         <template #actions>
           <ElButton
-            v-if="!readOnly && context !== 'workbench'"
+            v-if="canManage && context !== 'workbench'"
             link
             type="primary"
             :icon="Plus"
@@ -112,14 +117,13 @@
           sub-page="visit_record"
           sub-module="todo_column"
           :data="(current.todoList || []) as unknown as Record<string, unknown>[]"
-          :row-class-name="({ row }) => (row.overdue ? 'timeout-row' : '')"
           size="small"
           :stripe="false"
           :action-width="180"
           empty-text="暂无待办任务"
         >
           <template #col:dueDate="{ row }"
-            ><span :class="{ 'timeout-text': row.overdue }">{{ row.dueDate || '-' }}</span
+            ><span>{{ row.dueDate || '-' }}</span
             ><ElTag v-if="row.overdue" type="danger" size="small" class="timeout-tag"
               >已超时</ElTag
             ></template
@@ -145,13 +149,22 @@
             <span v-else class="feedback-empty">未反馈</span>
           </template>
           <template #actions="{ row }">
-            <!-- 待反馈：可填写反馈；废弃操作仅拜访记录管理页提供 -->
-            <template v-if="!readOnly && row.status === 'pending' && row.id">
-              <ElButton link type="primary" @click="openFeedback(row as VisitTodo)"
+            <!-- 待反馈：该待办负责人可填写反馈，超级管理员可代填他人非私密拜访的待办；废弃只有申请人本人、且仅拜访记录管理页提供 -->
+            <template
+              v-if="
+                canFeedbackVisitTodo(row as VisitTodo) ||
+                (canManage && showDiscardAction && row.status === 'pending' && row.id)
+              "
+            >
+              <ElButton
+                v-if="canFeedbackVisitTodo(row as VisitTodo)"
+                link
+                type="primary"
+                @click="openFeedback(row as VisitTodo)"
                 >填写反馈</ElButton
               >
               <ElButton
-                v-if="showDiscardAction"
+                v-if="canManage && showDiscardAction && row.status === 'pending' && row.id"
                 link
                 type="danger"
                 :loading="discardingId === row.id"
@@ -190,7 +203,8 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Plus } from '@element-plus/icons-vue'
   import { discardVisitTodo, updateVisitVisibility, type Visit, type VisitTodo } from '@/api/visit'
-  import { getVisitVisibilityLabel, isVisitReadOnly } from '@/utils/visitVisibility'
+  import { getVisitVisibilityLabel } from '@/utils/visitVisibility'
+  import { errorText } from '@/utils/errorText'
   import { gradeTagMap } from '@/api/customer'
   import { useDictOptions } from '@/composables/useDictOptions'
   import VisitInfoEdit from './VisitInfoEdit.vue'
@@ -202,9 +216,13 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import AttachmentListView from '@/components/AttachmentListView/index.vue'
   import {
+    canFeedbackVisitTodo,
+    canManageVisitRecord,
     shouldShowDiscardVisitTodoAction,
+    shouldShowVisibilityToggle,
     type VisitTodoActionContext
   } from '../visitTodoPermissions'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'VisitDetailDrawer' })
 
@@ -224,7 +242,11 @@
   const editRef = ref<InstanceType<typeof VisitInfoEdit>>()
   // 本地记录副本：保存后就地刷新只读展示，不依赖父级重新传入
   const current = ref<Visit | null>(null)
-  const readOnly = computed(() => isVisitReadOnly(current.value))
+  // 按钮权限：编辑 / 可见范围 / 待办新增与废弃同属 customer:visit:edit，操作日志按 customer:visit:audit-log
+  const { hasAuth } = useAuth()
+  const canVisit = (action: string) => hasAuth(`customer:visit:${action}`)
+  // 编辑/布置/废弃只给申请人本人且须有 customer:visit:edit；上级与待办负责人只读（反馈按每条待办的 canFeedback 单独判定）
+  const canManage = computed(() => canManageVisitRecord(current.value) && canVisit('edit'))
   const savingVisibility = ref(false)
 
   /** 申请人确认后切换可见范围，成功后刷新父页面。 */
@@ -247,9 +269,9 @@
       if (current.value?.id === record.id) Object.assign(current.value, data)
       ElMessage.success(`已设为${label}`)
       emit('success')
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (error !== 'cancel' && error !== 'close') {
-        ElMessage.error(error?.message || '修改可见范围失败')
+        ElMessage.error(errorText(error, '修改可见范围失败'))
       }
     } finally {
       savingVisibility.value = false
@@ -328,8 +350,10 @@
       if (target) Object.assign(target, data)
       ElMessage.success('待办已废弃')
       emit('success')
-    } catch (error: any) {
-      if (error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 仅在服务端返回明确原因时提示，保持原有行为
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       discardingId.value = null
     }
@@ -365,16 +389,6 @@
 </script>
 
 <style lang="scss" scoped>
-  .detail-wrap :deep(.el-table__row.timeout-row > td .cell),
-  .detail-wrap :deep(.el-table__row.timeout-row > td .cell *) {
-    color: var(--el-color-danger) !important;
-  }
-
-  .timeout-text {
-    font-weight: 600;
-    color: var(--el-color-danger);
-  }
-
   .timeout-tag {
     margin-left: 6px;
   }

@@ -32,12 +32,12 @@ const LIST_SUB_MODULES = (() => {
 })()
 
 /** 判定某定义落在表单位置还是列表列位置 */
-function resolveNodeKind(subModule) {
+export function resolveNodeKind(subModule) {
   return LIST_SUB_MODULES.has(subModule) ? 'list' : 'form'
 }
 
 /** 已登记的业务字段允许跨位置、跨编码复用，其余字段在各自业务页面内聚合。 */
-function groupKeyOf(d) {
+export function groupKeyOf(d) {
   const primaryId = primaryDefinitionFor(d.id)
   return primaryId === undefined
     ? JSON.stringify([d.menu, d.subPage, d.dictCode, d.dictName])
@@ -45,8 +45,9 @@ function groupKeyOf(d) {
 }
 
 /** 四元组关联键：definitions 与 placements 的精确关联依据（定义侧实测唯一） */
-function quadKeyOf(d) {
-  return `${d.dictCode}|${d.menu}|${d.subPage}|${d.subModule}`
+export function quadKeyOf(d) {
+  // 缺省层级统一按空串拼接，避免 null 与 undefined 拼出不同的键而关联不上
+  return `${d.dictCode ?? ''}|${d.menu ?? ''}|${d.subPage ?? ''}|${d.subModule ?? ''}`
 }
 
 // ==================== 聚合主逻辑 ====================
@@ -150,19 +151,28 @@ export function buildDictFieldGroups(defs, placements, items) {
 
   // 位置矩阵内排序：表单位置在前，再按绑定顺序号，未绑定的排末尾
   for (const g of groups.values()) {
-    const menus = new Map(g.positions.map((p) => [p.menu, p.menuName]))
-    g.menuNames = [...menus.values()]
-    g.crossMenus = [...menus].filter(([menu]) => menu !== g.menu).map(([, name]) => name)
-    const ownNames = new Set(
-      g.positions.filter((p) => p.dictCode === g.dictCode).map((p) => p.dictName)
-    )
-    g.codeAliases = [...meaningsByCode.get(g.dictCode)].filter((name) => !ownNames.has(name))
+    // 先排序再派生模块口径：基准模块回落到首个已绑定位置时，结果不随定义录入顺序漂移
     g.positions.sort((a, b) => {
       if (a.nodeKind !== b.nodeKind) return a.nodeKind === 'form' ? -1 : 1
       const ao = a.orderNum ?? Number.MAX_SAFE_INTEGER
       const bo = b.orderNum ?? Number.MAX_SAFE_INTEGER
-      return ao - bo
+      return ao - bo || a.definitionId - b.definitionId
     })
+    // 使用范围按位置绑定数计：没有编排的定义不在任何页面生效，不计入
+    const placed = g.positions.filter((p) => p.placementId !== null)
+    g.placementCount = placed.length
+    // 模块口径与使用范围一致，只看已绑定位置；尚未编排的字段回落到主定义所属模块，避免整列显示「-」
+    const menus = new Map(
+      placed.length ? placed.map((p) => [p.menu, p.menuName]) : [[g.menu, g.menuName]]
+    )
+    g.menuNames = [...menus.values()]
+    // 跨模块须真正落在两个以上模块；主定义未编排时以首个已绑定模块为基准，避免单模块也提示「还出现在」
+    const baseMenu = menus.has(g.menu) ? g.menu : [...menus.keys()][0]
+    g.crossMenus = [...menus].filter(([menu]) => menu !== baseMenu).map(([, name]) => name)
+    const ownNames = new Set(
+      g.positions.filter((p) => p.dictCode === g.dictCode).map((p) => p.dictName)
+    )
+    g.codeAliases = [...meaningsByCode.get(g.dictCode)].filter((name) => !ownNames.has(name))
   }
 
   return [...groups.values()]
@@ -220,6 +230,8 @@ export function getDictFieldGroupListMock(defs, placements, items, params = {}) 
   }
   if (Number(onlyUnplaced) === 1) list = list.filter(isUnplacedGroup)
   // 所有位置条件须由同一条位置满足，返回时保留完整位置列表。
+  // 位置筛选按定义命中（含未编排的定义），与位置树计数同口径；所属模块列按已绑定位置统计，两者有意不同：
+  // 改成只看绑定会让仅有未编排定义的位置在树上消失，字段就没有入口去编排
   list = list.filter((g) =>
     g.positions.some(
       (p) =>
@@ -227,19 +239,22 @@ export function getDictFieldGroupListMock(defs, placements, items, params = {}) 
         (!subPage || p.subPage === subPage) &&
         (!subModule || p.subModule === subModule) &&
         (!fieldType || p.fieldType === fieldType) &&
-        (required === undefined || required === '' || Number(p.required) === Number(required)) &&
+        // 必填只对表单录入位置有意义：列表列位置（出现位置显示「-」）不参与必填/选填筛选
+        (required === undefined ||
+          required === '' ||
+          (p.nodeKind === 'form' && Number(p.required) === Number(required))) &&
         (status === undefined || status === '' || Number(p.status) === Number(status))
     )
   )
-  if (Number(onlyMultiPosition) === 1) list = list.filter((g) => g.positions.length > 1)
+  if (Number(onlyMultiPosition) === 1) list = list.filter((g) => g.placementCount > 1)
   if (Number(onlyCrossMenu) === 1) list = list.filter((g) => g.crossMenus.length > 0)
 
   // 摘要按筛选后结果统计，与用户所见一致
   // 不含未编排数：那是左侧导航入口的计数，须与树上各节点同为全局口径，由位置树接口给出
   const summary = {
     fieldCount: list.length,
-    positionCount: list.reduce((s, g) => s + g.positions.length, 0),
-    multiPositionCount: list.filter((g) => g.positions.length > 1).length,
+    positionCount: list.reduce((s, g) => s + g.placementCount, 0),
+    multiPositionCount: list.filter((g) => g.placementCount > 1).length,
     crossMenuCount: list.filter((g) => g.crossMenus.length > 0).length
   }
 
@@ -343,14 +358,18 @@ export function getDictLocationTreeMock(defs, placements) {
 
 // ==================== 字段维度树 ====================
 
-/** 左侧字段导航与字段表共用聚合口径。 */
-export function getDictFieldTreeMock(defs) {
-  const list = buildDictFieldGroups(defs, [], []).map((g) => ({
+/**
+ * 左侧字段导航与字段表共用聚合口径
+ * @param defs 字典定义数组
+ * @param placements 位置绑定数组，位置数按绑定计（与字段表「使用范围」同口径）
+ */
+export function getDictFieldTreeMock(defs, placements) {
+  const list = buildDictFieldGroups(defs, placements, []).map((g) => ({
     groupKey: g.groupKey,
     dictCode: g.dictCode,
     dictName: g.dictName,
     fieldType: g.fieldType,
-    positionCount: g.positions.length,
+    positionCount: g.placementCount,
     menuCount: g.menuNames.length,
     menuNames: g.menuNames,
     scope: g.positions.find((p) => p.definitionId === g.primaryId)?.subPageName || g.menuName,

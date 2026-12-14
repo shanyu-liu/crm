@@ -30,7 +30,9 @@
         </ElSelect>
       </div>
       <div class="toolbar-actions">
+        <!-- 导出沿用 customer:archive:export；新增 / 变更 / 删除分别按 key-person-add / -edit / -delete -->
         <ElButton
+          v-if="canCustomer('export')"
           :icon="Download"
           :loading="exporting"
           :disabled="!list.length"
@@ -38,7 +40,7 @@
           >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
         >
         <ElButton
-          v-if="!readonly"
+          v-if="canAdd"
           type="primary"
           :icon="Plus"
           :disabled="!customerId"
@@ -99,17 +101,20 @@
           :label="approvalStatusTag(row as KeyPersonListItem).label"
         />
       </template>
-      <template #actions="{ row }">
+      <!-- 行内操作按按钮权限显示；变更/删除/操作日志全部无权限时整列隐藏 -->
+      <template v-if="hasAnyRowAction" #actions="{ row }">
         <!-- 审批中（新增或变更）锁定变更与删除 -->
         <ElButton
-          v-if="!readonly"
+          v-if="canEdit"
           link
           type="primary"
           :disabled="isApprovalLocked(row as KeyPersonListItem)"
           @click="handleEdit(row as KeyPerson)"
           >变更</ElButton
         >
+        <!-- 只读打开（工作台）与「变更」一样不提供删除 -->
         <ElButton
+          v-if="canDelete"
           link
           type="danger"
           :disabled="isApprovalLocked(row as KeyPersonListItem)"
@@ -117,6 +122,7 @@
           >删除</ElButton
         >
         <AuditLogButton
+          v-if="canCustomer('audit-log')"
           entity-type="customerKeyPerson"
           :entity-id="(row as KeyPersonListItem).id"
         />
@@ -163,7 +169,7 @@
 
 <script setup lang="ts">
   import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
-  import { ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { useDebounceFn } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Plus, Search, Download } from '@element-plus/icons-vue'
@@ -191,10 +197,23 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import { isApprovalLocked } from '@/api/customerApproval'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'KeyPersonTab' })
 
   const props = defineProps<{ customerId: number | null; readonly?: boolean }>()
+
+  // 按钮权限：导出 / 操作日志按 customer:archive:*；新增、变更、删除分别按 key-person-add / -edit / -delete，
+  // 且只读打开（工作台）时三者都不提供
+  const { hasAuth } = useAuth()
+  const canCustomer = (action: string) => hasAuth(`customer:archive:${action}`)
+  const canWrite = (action: string) => !props.readonly && canCustomer(action)
+  const canAdd = computed(() => canWrite('key-person-add'))
+  const canEdit = computed(() => canWrite('key-person-edit'))
+  const canDelete = computed(() => canWrite('key-person-delete'))
+  const hasAnyRowAction = computed(
+    () => canEdit.value || canDelete.value || canCustomer('audit-log')
+  )
   // count-change：关键人条数（Tab 标题括号数字）；submitted：提交了审批，父级刷新审批流程 Tab
   const emit = defineEmits<{ 'count-change': [count: number]; submitted: [] }>()
 
@@ -293,6 +312,20 @@
     }
   }
 
+  /**
+   * 刷新分区标题计数：取不带筛选的总数（与经营单元同口径），不随姓名/状态筛选变化。
+   * 计数结果不写进 list，与列表取数解耦
+   */
+  async function refreshCount() {
+    if (!props.customerId) return emit('count-change', 0)
+    try {
+      const { data } = await getKeyPersonList({ customerId: props.customerId })
+      emit('count-change', (data || []).length)
+    } catch {
+      // 计数失败不打扰用户，保留上一次的数字
+    }
+  }
+
   const handleFilter = useDebounceFn(fetchList, 300)
 
   // 弹窗与表单（字段配置驱动，校验规则由字段编排 required/validation 生成）
@@ -348,12 +381,13 @@
 
   async function handleDelete(row: KeyPerson) {
     try {
-      await ElMessageBox.confirm(`确定删除关键人"${row.name}"吗？删除后将无法恢复`, '提示', {
+      await ElMessageBox.confirm(`确定删除关键人「${row.name}」吗？删除后将无法恢复`, '提示', {
         type: 'warning'
       })
       await deleteKeyPerson(row.id)
       ElMessage.success('删除成功')
       fetchList()
+      refreshCount()
     } catch (error: any) {
       if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
     }
@@ -371,13 +405,21 @@
       // 审批人由服务端取默认值；变更时仅切换状态直接生效，其余改动转变更审批
       if (isEditing.value && editingId.value) {
         const { data } = await updateKeyPerson({ ...model, id: editingId.value })
-        ElMessage.success(data?.pending ? '已提交变更审批，审批通过后生效' : '保存成功')
+        // 三种结果：转变更审批 / 仅切换状态已直接生效 / 无改动
+        ElMessage.success(
+          data?.pending
+            ? '已提交变更审批，审批通过后生效'
+            : data?.applied
+              ? '保存成功'
+              : '未修改任何内容'
+        )
       } else {
         await addKeyPerson({ ...model, customerId: props.customerId })
         ElMessage.success('已提交新增审批，审批通过后生效')
       }
       dialogVisible.value = false
       fetchList()
+      refreshCount()
       emit('submitted')
     } catch (error: any) {
       if (error !== false && error?.message) ElMessage.error(error.message)
@@ -398,14 +440,8 @@
       filterName.value = ''
       filterStatus.value = ''
       fetchList()
+      refreshCount()
     },
-    { immediate: true }
-  )
-
-  // 列表条数变化时上报父级（Tab 标题括号数字）
-  watch(
-    () => list.value.length,
-    (count) => emit('count-change', count),
     { immediate: true }
   )
 </script>

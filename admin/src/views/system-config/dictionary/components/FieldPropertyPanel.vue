@@ -24,7 +24,7 @@
             v-model="containerTitle"
             maxlength="30"
             placeholder="请输入分组标题"
-            @blur="applyContainer"
+            @blur="saveContainerIfDirty"
           />
         </ElFormItem>
         <div class="field-tip">分组标题用于把画布字段分节，仅承载排版，不产生业务字段</div>
@@ -34,17 +34,17 @@
     <div v-else class="panel-body">
       <ElForm label-position="top">
         <!-- 字段标题 -->
-        <ElFormItem label="字段标题">
+        <ElFormItem label="字段名称">
           <ElInput
             v-model="draft.dictName"
             maxlength="50"
-            placeholder="请输入字段标题"
-            @blur="applyField"
+            placeholder="请输入字段名称"
+            @blur="saveFieldIfDirty"
           />
         </ElFormItem>
 
         <!-- 字段类型：创建后不可改，只读展示 -->
-        <ElFormItem label="字段类型">
+        <ElFormItem label="控件类型">
           <div class="readonly-type">
             <ElIcon v-if="typeMeta" class="type-icon"><component :is="typeIcon" /></ElIcon>
             <span>{{ typeMeta?.label || field.fieldType }}</span>
@@ -53,7 +53,7 @@
         </ElFormItem>
 
         <!-- 字典编码：只读 -->
-        <ElFormItem label="字典编码">
+        <ElFormItem label="字段编码">
           <ElInput :model-value="field.dictCode" disabled />
         </ElFormItem>
 
@@ -71,7 +71,7 @@
             v-model="draft.placeholder"
             maxlength="50"
             placeholder="业务表单录入框的占位提示"
-            @blur="applyField"
+            @blur="saveFieldIfDirty"
           />
         </ElFormItem>
 
@@ -86,7 +86,7 @@
             v-else
             v-model="draft.defaultText"
             :placeholder="defaultValueKind === 'number' ? '默认数值' : '默认文本'"
-            @blur="applyField"
+            @blur="saveFieldIfDirty"
           />
         </ElFormItem>
 
@@ -141,6 +141,15 @@
   } from '@/api/dictionary'
   import FieldTypePreview from './FieldTypePreview.vue'
   import FieldValidationEditor from './FieldValidationEditor.vue'
+  import {
+    SYNCED_INVALID,
+    defaultValueKindOf,
+    isFieldDraftDirty,
+    isTitleDirty,
+    resolveDefaultValue as resolveDraftDefault,
+    snapshotOf,
+    type FieldSyncedSnapshot
+  } from './fieldDraftDirty'
 
   const props = defineProps<{
     /** 当前选中的画布字段，null 表示未选中 */
@@ -189,6 +198,17 @@
     validation: null as FieldValidation | null
   })
 
+  // 最近一次回填或已上抛的文本类取值（已归一化）：flush 与它比较判断是否还有未保存草稿。
+  // 不与 props.field 比较，因为父组件要等保存请求返回才回写，比 props 会在请求途中重复保存
+  const lastSynced: FieldSyncedSnapshot = { dictName: '', placeholder: '', defaultValue: null }
+  // 容器分组标题的「已同步」取值（已去首尾空格）
+  let syncedTitle = ''
+
+  /** 记录当前草稿的归一化取值为「已同步」 */
+  function markFieldSynced() {
+    Object.assign(lastSynced, snapshotOf(defaultValueKind.value, draft))
+  }
+
   // 当前类型的控件元数据（取显示名与图标）
   const typeMeta = computed(() =>
     props.field ? FIELD_WIDGET_METAS.find((w) => w.value === props.field!.fieldType) : undefined
@@ -201,13 +221,7 @@
   )
 
   // 默认值控件形态：开关类为 switch，文本/数字类为文本框，其余类型一期不提供默认值
-  const defaultValueKind = computed(() => {
-    const t = props.field?.fieldType
-    if (t === 'switch') return 'switch'
-    if (t === 'number' || t === 'amount') return 'number'
-    if (t === 'text' || t === 'textarea' || t === 'phone' || t === 'email') return 'text'
-    return 'none'
-  })
+  const defaultValueKind = computed(() => defaultValueKindOf(props.field?.fieldType))
 
   // 选中字段变化时，用其值回填草稿
   watch(
@@ -217,6 +231,7 @@
       // 容器节点：只回填分组标题
       if (f.nodeType && f.nodeType !== 'field') {
         containerTitle.value = f.title || ''
+        syncedTitle = containerTitle.value.trim()
         return
       }
       draft.dictName = f.dictName || ''
@@ -231,20 +246,10 @@
         !Array.isArray(f.defaultValue)
           ? String(f.defaultValue)
           : ''
+      markFieldSynced()
     },
     { immediate: true }
   )
-
-  /** 归并草稿的默认值为落库形态（按控件类型取对应草稿字段） */
-  function resolveDefaultValue(): PlacementFieldItem['defaultValue'] {
-    if (defaultValueKind.value === 'switch') return draft.defaultBool
-    if (defaultValueKind.value === 'number') {
-      const n = Number(draft.defaultText)
-      return draft.defaultText === '' || Number.isNaN(n) ? null : n
-    }
-    if (defaultValueKind.value === 'text') return draft.defaultText || null
-    return null
-  }
 
   /** 上抛字典分类层属性变更（标题/提示语/默认值/校验规则） */
   function applyField() {
@@ -254,9 +259,10 @@
       dictCode: props.field.dictCode,
       dictName: draft.dictName.trim(),
       placeholder: draft.placeholder.trim(),
-      defaultValue: resolveDefaultValue(),
+      defaultValue: resolveDraftDefault(defaultValueKind.value, draft),
       validation: draft.validation
     })
+    markFieldSynced()
   }
 
   /** 子组件校验配置变更：暂存后走同一条定义层保存路径 */
@@ -278,8 +284,44 @@
   /** 上抛容器节点属性变更（分组标题） */
   function applyContainer() {
     if (!props.field) return
-    emit('save-container', { id: props.field.id, title: containerTitle.value.trim() })
+    syncedTitle = containerTitle.value.trim()
+    emit('save-container', { id: props.field.id, title: syncedTitle })
   }
+
+  // 失焦与 flush 共用的判脏保存：与「已同步」快照比较（两边同样归一化），没改过不发请求，
+  // 也避免失焦保存请求未返回时重复保存、种子数据的数字字符串/空串/首尾空格造成误判
+  /** 字段草稿有改动才上抛保存 */
+  function saveFieldIfDirty() {
+    if (!props.field || isContainer.value) return
+    if (isFieldDraftDirty(defaultValueKind.value, draft, lastSynced)) applyField()
+  }
+
+  /** 分组标题有改动才上抛保存 */
+  function saveContainerIfDirty() {
+    if (!props.field || !isContainer.value) return
+    if (isTitleDirty(containerTitle.value, syncedTitle)) applyContainer()
+  }
+
+  /**
+   * 立即上抛尚未保存的文本草稿：文本框只在失焦时保存，而键盘/侧键后退离开页面时不保证触发失焦，
+   * 由父组件在离开路由前调用，避免再次进入时整页重拉把草稿冲掉
+   */
+  function flush() {
+    if (isContainer.value) saveContainerIfDirty()
+    else saveFieldIfDirty()
+  }
+
+  /** 父组件保存失败时调用：让快照失效，离开页面前 flush 必定重发一次 */
+  function invalidateSynced() {
+    // 用输入框不可能出现的哨兵值，避免失败后直接离开时被判为无草稿而丢失。
+    // 局限：快照只跟随当前选中节点。失败回调到达时若已切到别的节点 B，
+    // 失效的是 B 的快照：原失败节点 A 的改动不会在离开时重试；
+    // B 若缺字段定义关联（defId），离开时 flush 会再报一次「无法保存」
+    lastSynced.dictName = SYNCED_INVALID
+    syncedTitle = SYNCED_INVALID
+  }
+
+  defineExpose({ flush, invalidateSynced })
 </script>
 
 <style lang="scss" scoped>

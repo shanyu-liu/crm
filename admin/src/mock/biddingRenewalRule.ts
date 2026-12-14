@@ -50,6 +50,10 @@ export function saveRenewalWindowRuleMock(data: Partial<RenewalWindowRule>): boo
   if (!Number.isInteger(nextMonths) || nextMonths < 1 || nextMonths > 60) {
     throw new Error('续标认定窗口需为 1-60 之间的整数（月）')
   }
+  // 规则说明与页面同口径限 200 字（与未中标线索、开标提醒规则一致）
+  if (data.remark != null && String(data.remark).length > 200) {
+    throw new Error('规则说明不能超过 200 字')
+  }
   // 改动前快照必须在赋值之前取：单例是同一对象引用，赋值后再取就拿不到旧值了
   const before = { ...mockRenewalWindowRule }
   mockRenewalWindowRule.windowMonths = nextMonths

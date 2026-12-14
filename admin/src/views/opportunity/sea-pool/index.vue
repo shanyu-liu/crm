@@ -8,10 +8,25 @@
           <ElInput v-model="filterForm.code" placeholder="输入商机编号" clearable />
         </ElFormItem>
         <ElFormItem label="商机名称">
-          <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.name"
+            :fetcher="searchSeaPoolOpportunityNames"
+            placeholder="请选择商机名称"
+          />
         </ElFormItem>
         <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerName" placeholder="输入所属客户" clearable />
+          <CustomerNameSelect v-model="filterForm.customerName" />
+        </ElFormItem>
+        <ElFormItem label="所在区域">
+          <!-- 按业务区域筛选，与线索、区域市场人员映射共用省市字典；可只选到省 -->
+          <ElCascader
+            v-model="filterForm.regionPath"
+            :options="CHINA_REGIONS"
+            :props="{ checkStrictly: true }"
+            placeholder="请选择省份/城市"
+            clearable
+            filterable
+          />
         </ElFormItem>
         <ElFormItem label="商机来源">
           <ElSelect
@@ -22,7 +37,7 @@
             clearable
           >
             <ElOption
-              v-for="s in SOURCE_OPTIONS"
+              v-for="s in SOURCE_FILTER_OPTIONS"
               :key="s.value"
               :label="s.label"
               :value="s.value"
@@ -61,13 +76,21 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
+        <ElButton
+          v-if="hasAuth('opportunity:sea-pool:export')"
+          :icon="Document"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('opportunity:sea-pool:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
       </div>
       <div class="table-container">
-        <!-- 配置驱动列表：列由「商机公海/列表列」编排决定；name/source映射/convertStatus/leadLevel/relatedTenderUrl/businessTypes/budget(0→-)走插槽 -->
+        <!-- 配置驱动列表：列由「商机公海/列表列」编排决定；name/source映射/convertStatus/leadLevel/relatedTenderUrl/businessTypes/budget(0→0、空→-)走插槽 -->
         <DynamicTable
           menu="opportunity"
           sub-page="opportunity_sea"
@@ -81,11 +104,16 @@
           :action-width="210"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 商机名称：链接跳详情 -->
+          <!-- 商机名称：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)">{{
-              row.name
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('opportunity:sea-pool:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Opportunity)"
+              >{{ row.name }}</ElButton
+            >
+            <span v-else>{{ row.name }}</span>
           </template>
           <!-- 商机来源：sourceMap 映射 -->
           <template #col:source="{ row }">{{ sourceMap[row.source] || '-' }}</template>
@@ -130,17 +158,31 @@
           <template #col:businessTypes="{ row }">{{
             mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes)
           }}</template>
-          <!-- 商机金额：0 视作未填显示 '-'（保留原逻辑） -->
+          <!-- 商机金额：0 显示「0」，空值显示「-」，其余千分位 -->
           <template #col:budget="{ row }">{{
-            row.budget ? row.budget.toLocaleString() : '-'
+            row.budget != null ? row.budget.toLocaleString() : '-'
           }}</template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Opportunity)"
+          <!-- 操作列：行内按钮全部无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('opportunity:sea-pool:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Opportunity)"
               >详情</ElButton
             >
-            <ElButton link type="success" @click="handleClaim(row as Opportunity)">认领</ElButton>
-            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
+            <ElButton
+              v-if="hasAuth('opportunity:sea-pool:claim')"
+              link
+              type="success"
+              @click="handleClaim(row as Opportunity)"
+              >认领</ElButton
+            >
+            <AuditLogButton
+              v-if="hasAuth('opportunity:sea-pool:audit-log')"
+              entity-type="opportunity"
+              :entity-id="(row as Opportunity).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -158,8 +200,8 @@
       </div>
     </ElCard>
 
-    <!-- 线索详情抽屉（只读） -->
-    <SeaPoolDetailDrawer v-model:open="detailVisible" :detail="currentRow" />
+    <!-- 公海商机详情抽屉（只读：完整商机详情 + 只读跟进记录；超管可编辑基本信息，保存后刷新列表） -->
+    <SeaPoolDetailDrawer v-model:open="detailVisible" :detail="currentRow" @refresh="fetchList" />
   </div>
 </template>
 
@@ -170,7 +212,7 @@
   import {
     getSeaPoolList,
     claimOpportunity,
-    SOURCE_OPTIONS,
+    SOURCE_FILTER_OPTIONS,
     LEAD_LEVEL_OPTIONS,
     sourceMap,
     stageTagMap,
@@ -182,16 +224,27 @@
     type Opportunity
   } from '@/api/opportunity'
   import { businessStatusTagColor, getBusinessStatusTagStyle } from '@/utils/businessStatusTag'
+  import { CHINA_REGIONS } from '@/utils/constants/chinaRegion'
   import { useSeaPoolExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchSeaPoolOpportunityNames } from '@/components/business/RemoteNameSelect/sources'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import SeaPoolDetailDrawer from './components/SeaPoolDetailDrawer.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'OpportunitySeaPool' })
+
+  // 按钮权限：超管恒有全部权限；行内按钮全部无权限时隐藏整个操作列
+  const { hasAuth } = useAuth()
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'claim', 'audit-log'].some((a) => hasAuth(`opportunity:sea-pool:${a}`))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -225,13 +278,15 @@
     code: '',
     name: '',
     customerName: '',
+    // 所在区域省市路径（可只选到省，空数组不限）
+    regionPath: [] as string[],
     source: undefined as number | undefined,
     leadLevel: undefined as string | undefined,
     // 创建时间范围 [开始, 结束]，YYYY-MM-DD
     dateRange: undefined as [string, string] | undefined
   })
 
-  // 线索详情抽屉：列表已返回完整商机数据，直接展示当前行，无需额外请求
+  // 公海商机详情抽屉：按当前行 id 加载完整商机详情与跟进记录（只读）
   const detailVisible = ref(false)
   const currentRow = ref<Opportunity | null>(null)
 
@@ -242,6 +297,7 @@
         code: filterForm.code || undefined,
         name: filterForm.name || undefined,
         customerName: filterForm.customerName || undefined,
+        regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
         source: filterForm.source,
         leadLevel: filterForm.leadLevel,
         startTime: filterForm.dateRange?.[0],
@@ -284,6 +340,7 @@
       code: '',
       name: '',
       customerName: '',
+      regionPath: [],
       source: undefined,
       leadLevel: undefined,
       dateRange: undefined
@@ -299,7 +356,7 @@
 
   async function handleClaim(row: Opportunity) {
     try {
-      await ElMessageBox.confirm(`确认认领商机"${row.name}"吗？认领后将成为您的商机`, '提示', {
+      await ElMessageBox.confirm(`确认认领商机「${row.name}」吗？认领后将成为您的商机`, '提示', {
         type: 'warning'
       })
       await claimOpportunity(row.id)

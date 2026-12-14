@@ -39,6 +39,27 @@ export const systemConfigRoutes: AppRouteRecord = {
       meta: { title: '区域与市场人员映射关系', keepAlive: true }
     },
     {
+      // 招投标立项分配接收人：按商机业务区域派发「待指定投标负责人」待办的接收人
+      path: 'bidding-assign-receiver',
+      name: 'BiddingAssignReceiver',
+      component: () => import('@/views/system-config/bidding-assign-receiver/index.vue'),
+      meta: { title: '招投标立项分配接收人', keepAlive: true }
+    },
+    {
+      // 线索分配查看范围：按线索所属区域配置线索分配页的查看人，未匹配由默认查看人查看
+      path: 'clue-view-scope',
+      name: 'ClueViewScope',
+      component: () => import('@/views/system-config/clue-view-scope/index.vue'),
+      meta: { title: '线索分配查看范围', keepAlive: true }
+    },
+    {
+      // 商机分配查看范围：按商机业务区域配置商机分配页的查看人，未匹配由默认查看人查看
+      path: 'opportunity-view-scope',
+      name: 'OpportunityViewScope',
+      component: () => import('@/views/system-config/opportunity-view-scope/index.vue'),
+      meta: { title: '商机分配查看范围', keepAlive: true }
+    },
+    {
       // 线索分配规则：手工录入、系统衍生及审核有效的爬虫线索统一按此规则自动分配
       path: 'assign-rule',
       name: 'AssignRule',
@@ -105,7 +126,7 @@ export const systemConfigRoutes: AppRouteRecord = {
       }
     },
     {
-      // 证照到期提醒规则：按证照类型配置提前提醒天数，到期待办派给证照创建人
+      // 证照到期提醒规则：按证照类型配置提前提醒天数，到期待办派给证照创建人与负责人
       path: 'license-expiry-rule',
       name: 'LicenseExpiryRule',
       component: () => import('@/views/system-config/license-expiry-rule/index.vue'),

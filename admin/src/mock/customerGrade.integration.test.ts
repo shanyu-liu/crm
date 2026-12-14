@@ -165,9 +165,14 @@ test('历史线索、商机、招投标列表和详情带出客户档案当前�
     const anotherCustomer = approvedCustomers.find(
       (item: { id: number }) => item.id !== platform.customerId
     )
+    // 平台URL、抓取关键词为服务端必填，用例统一带上，只验证客户单位口径
+    const platformFields = { url: 'https://example.com', keywords: '测试关键词' }
     // 客户单位选填：不传客户单位可正常新增且客户为空；传入不存在的客户档案仍须报错
-    assert.throws(() => crawler.addCrawlerPlatformMock({ customerId: 99999999 }), /客户档案/)
-    const withoutCustomer = crawler.addCrawlerPlatformMock({ url: 'https://example.com' })
+    assert.throws(
+      () => crawler.addCrawlerPlatformMock({ ...platformFields, customerId: 99999999 }),
+      /客户档案/
+    )
+    const withoutCustomer = crawler.addCrawlerPlatformMock({ ...platformFields })
     try {
       assert.equal(withoutCustomer.customerId, null)
       assert.equal(withoutCustomer.customerUnitName, '')
@@ -179,7 +184,10 @@ test('历史线索、商机、招投标列表和详情带出客户档案当前�
       () => crawler.updateCrawlerPlatformMock(platform.id, { customerId: 99999999 }),
       /客户档案/
     )
-    const created = crawler.addCrawlerPlatformMock({ customerId: anotherCustomer.id })
+    const created = crawler.addCrawlerPlatformMock({
+      ...platformFields,
+      customerId: anotherCustomer.id
+    })
     assert.equal(created.customerId, anotherCustomer.id)
     assert.equal(created.customerUnitName, anotherCustomer.name)
     try {
@@ -188,19 +196,22 @@ test('历史线索、商机、招投标列表和详情带出客户档案当前�
       })
       assert.equal(updated.customerUnitName, anotherCustomer.name)
       assert.equal(updated.customerGrade, anotherCustomer.customerGrade)
-      assert.equal(updated.name, platform.name)
-      // 清空客户单位：显式传 null 后解除关联，客户名称与等级一并清空
+      // 编辑客户单位后平台名称按新增同口径重记为新客户名称
+      assert.equal(updated.name, anotherCustomer.name)
+      // 清空客户单位：显式传 null 后解除关联，客户名称与等级一并清空，平台名称回落为平台URL
       const cleared = crawler.updateCrawlerPlatformMock(platform.id, { customerId: null })
       assert.equal(cleared.customerId, null)
       assert.equal(cleared.customerUnitName, '')
       assert.equal(cleared.customerGrade, '')
+      assert.equal(cleared.name, platform.url)
       const ingested = clue.ingestCrawlerClueMock({
         platformId: platform.id,
         customerName: anotherCustomer.name
       })
       assert.equal(ingested.customerId, anotherCustomer.id)
       assert.equal(ingested.customerGrade, anotherCustomer.customerGrade)
-      assert.equal(ingested.source, platform.name)
+      // 线索来源取平台入库时的名称：此时客户单位已清空，平台名称为平台URL
+      assert.equal(ingested.source, cleared.name)
       const unmatched = clue.ingestCrawlerClueMock({
         platformId: platform.id,
         customerName: '尚未建档的公告发布单位'

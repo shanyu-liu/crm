@@ -1,4 +1,5 @@
 import request from '@/utils/http'
+import type { AuditFixedOperator } from '@/config/auditOperators'
 
 /** 操作类型 */
 export type AuditAction = 'create' | 'update' | 'delete' | 'status' | 'assign' | 'action'
@@ -22,7 +23,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   delete: '删除',
   status: '状态变更',
   assign: '分配',
-  action: '操作'
+  action: '其他操作'
 }
 
 /** 操作类型对应标签颜色 */
@@ -53,6 +54,8 @@ export interface AuditLog {
   actionLabel: string
   /** 操作人 */
   operator: string
+  /** 操作人人员档案编号（D82）；「系统」「未登录」等非人员为 null */
+  operatorId?: number | null
   /**
    * 字段级明细。编辑为变更前后对比；新增为创建时各字段的值（仅变更后列有值）；
    * 删除为删除前留档（仅变更前列有值）
@@ -95,8 +98,13 @@ export interface SystemAuditLogParams {
   entityType?: string
   /** 操作类型 */
   action?: AuditAction | ''
-  /** 操作人（模糊） */
-  operator?: string
+  /** 操作人人员档案编号（精确匹配，D82）；非法值按未选处理，编号为空的日志不命中 */
+  operatorId?: number
+  /**
+   * 固定操作人（D87）：system=「系统」、anonymous=「未登录」，按操作人名称等于该值且档案编号为空匹配；
+   * 不在固定项内的取值按未选处理。与 operatorId 同时传时两条件同时生效（结果恒为空），页面只传其一
+   */
+  operatorFixed?: AuditFixedOperator
   /** 记录名称或摘要关键字（模糊） */
   keyword?: string
   /** 开始日期 YYYY-MM-DD */

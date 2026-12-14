@@ -71,7 +71,8 @@ test('拜访记录可见范围适用于列表、详情和关联数据', async ()
     audit.setAuditOperator('张伟', owner)
     const record = visits.addVisitMock({
       customerId: 2,
-      todoList: [{ content: '私密拜访待办', assignee: '张伟', dueDate: '2026-12-01' }]
+      // 认人只按编号：待办负责人传人员编号，姓名由服务端取档案
+      todoList: [{ content: '私密拜访待办', assigneeId: owner, dueDate: '2026-12-01' }]
     })
     const list = (visibility: string) =>
       visits

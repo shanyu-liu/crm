@@ -159,7 +159,8 @@ expectMinimum('企业证照', enterpriseCredit.mockCreditLicenses, 30)
 expectMinimum('部门', departments, 18)
 expectMinimum('用户', users, 24)
 expectMinimum('角色', roles, 15)
-expectMinimum('菜单', menus, 30)
+// 菜单树已与路由一一对应（目录 + 页面 + 按钮），节点数远超旧下限，收紧以防整块菜单被误删
+expectMinimum('菜单', menus, 50)
 expectMinimum('岗位', positions, 16)
 expectMinimum('拜访记录', visits, 30)
 
@@ -173,22 +174,14 @@ expectNoUnexpectedValues('商机主列表', opportunities, 'stage', [1, 2, 3, 4,
 expectValues('商机全部场景', allOpportunities, 'source', [1, 3, 4, 5], 3)
 expectValues('商机全部场景', allOpportunities, 'auditStatus', [1, 2, 3], 3)
 
-// stage/result 已合并为单字段 status（枚举见 views/bidding/list/constants.ts）；
-// 「项目作废」不进入默认列表，故不在覆盖要求内
-const BIDDING_STATUSES = [
-  '待审核',
-  '已立项',
-  '编标中',
-  '标书审核中',
-  '标书定稿',
-  '已投标',
-  '已中标',
-  '未中标',
-  '已流标',
-  '已废标'
-]
-expectValues('招投标项目', biddings, 'status', BIDDING_STATUSES, 3)
-expectNoUnexpectedValues('招投标项目', biddings, 'status', [...BIDDING_STATUSES, '项目作废'])
+// 招投标只保留两类状态：立项审批状态 approvalStatus 与投标结果 bidResult（空串=未出结果）；
+// 作废由独立布尔 voided 表示，作废项目不进入默认列表，故不在覆盖要求内
+const BIDDING_APPROVAL_STATUSES = ['待提交', '已提交', '审批中', '审批通过', '已驳回']
+const BIDDING_RESULTS = ['已中标', '未中标', '已流标', '已废标', '']
+expectValues('招投标项目', biddings, 'approvalStatus', BIDDING_APPROVAL_STATUSES, 1)
+expectNoUnexpectedValues('招投标项目', biddings, 'approvalStatus', BIDDING_APPROVAL_STATUSES)
+expectValues('招投标项目', biddings, 'bidResult', BIDDING_RESULTS, 3)
+expectNoUnexpectedValues('招投标项目', biddings, 'bidResult', BIDDING_RESULTS)
 expectValues('招投标项目', biddings, 'createType', ['独立新建', '商机转化'], 3)
 
 expectValues(
@@ -263,6 +256,22 @@ const mockSourceFiles = [
   'clue.ts',
   'organization.ts',
   'permission.ts',
+  // 角色种子、菜单树、菜单增删改、按钮/接口/字段权限均在 permission/ 子目录，同样要求数据固定可复现
+  'permission/access.ts',
+  'permission/apiPerms.ts',
+  'permission/fieldAccess.ts',
+  'permission/menuCrud.ts',
+  'permission/menuIdScheme.ts',
+  'permission/menus.business.ts',
+  'permission/menus.clue.ts',
+  'permission/menus.opportunity.ts',
+  'permission/menus.system.ts',
+  'permission/menus.ts',
+  'permission/menuTree.ts',
+  'permission/roleFieldPerms.ts',
+  'permission/roleGrants.ts',
+  'permission/roleSeeds.ts',
+  'permission/session.ts',
   'position.ts',
   'visit.ts'
 ]

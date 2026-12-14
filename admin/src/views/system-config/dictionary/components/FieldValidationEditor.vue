@@ -76,7 +76,7 @@
       <ElSwitch v-model="draft.unique" @change="apply" />
       <div class="field-tip">
         开启后该字段值不允许重复：新增、编辑提交时对已有数据查重；Excel
-        导入额外校验同一份文件内的重复
+        导入额外校验同一份文件内的重复。仅对客户、关键人、经营单元、线索、商机、招投标、合同的基本信息录入生效
       </div>
     </ElFormItem>
   </div>

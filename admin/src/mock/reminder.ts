@@ -7,8 +7,8 @@
 
 import { recordAudit, recordUpdate, registerAuditReadGuard, SYSTEM_OPERATOR } from './auditLog'
 // 人员 ID 对齐与工号反查：organization 不 import 任何业务模块，无循环依赖
-import { alignPersonIdsByName, getUserCodeByIdMock, getUserIdByNameMock } from './organization'
-import { currentUser } from './currentUser'
+import { alignPersonIdsByName, getUserCodeByIdMock, uniqueUserIdByName } from './organization'
+import { currentUser, isSuperAdmin } from './currentUser'
 import { currentUserCanAccessData } from './currentDataScope'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
@@ -23,7 +23,7 @@ export function relativeDateTime(offset: number, time = '18:00') {
   return `${ymd} ${time}`
 }
 
-// status：1待处理 2已完成 3已忽略
+// status：1待处理 2已完成 4已作废（待办不提供忽略，3 已停用）
 // priority：high 高 / medium 中 / normal 普通
 // id=1/5/6/8 种子已移除：类型为「标书任务」「商机跟进」「投标文件审核」，没有业务事件会生成这几类待办。
 // id=2「审批任务」种子已移除：审批统一进工作台审批页签，读取各业务审批来源，不再以待办形式出现
@@ -158,27 +158,8 @@ const mockReminders = [
     status: 1,
     path: '/bidding/fee',
     createTime: `${relativeDateTime(-5, '09:00')}:00`
-  },
-  {
-    id: 28,
-    type: '到期预警',
-    // 无合同报备 #5（审批通过、申请人超管）：种子即为审批通过态，不经审批事件，按 handle 通过分支的规则补派
-    sourceType: 'blankDraftApproval',
-    sourceId: 5,
-    content:
-      '无合同报备「大唐国际发电厂智能巡检试点服务无合同报备」预计签订时间 2026-09-30，请及时补齐正式合同',
-    project: '大唐国际发电厂智能巡检试点服务无合同报备',
-    deadline: '2026-09-30 00:00',
-    assigner: '系统提醒',
-    assignerId: null,
-    assigneeId: 1,
-    assigneeName: '超级管理员',
-    ccIds: [],
-    priority: 'normal',
-    status: 1,
-    path: '/contract/blank-draft-approval',
-    createTime: '2026-07-30 16:00:00'
   }
+  // 无合同报备的补签待办不写静态种子：由 blankDraftApproval 的计划对账按报备记录派发，写死会与对账结果重复
 ]
 
 // 历史状态样本一律克隆生成，不改写原种子：原种子是超管名下各小类的待处理演示数据，
@@ -203,7 +184,8 @@ for (let index = 0; index < 10; index += 1) {
     id: 1000 + index,
     content: `${source.content}（历史处理记录${index + 1}）`,
     sourceTodoId: 10000 + index,
-    status: 3,
+    // 待办不提供忽略：历史处理样本统一为已完成
+    status: 2,
     deadline: relativeDateTime(-index - 1),
     createTime: `${relativeDateTime(-index - 2, '09:00')}:00`
   })
@@ -231,19 +213,35 @@ export function registerReminderAccessGuard(sourceType, resolveAccess) {
 }
 
 function getReminderSourceAccess(reminder) {
-  return reminderAccessGuards.get(reminder?.sourceType)?.(reminder.sourceId) ?? 'editable'
+  // 第二个参数传整条提醒：来源可按子项（如拜访待办的 sourceTodoId）细分权限，只用 sourceId 的守卫不受影响
+  return reminderAccessGuards.get(reminder?.sourceType)?.(reminder.sourceId, reminder) ?? 'editable'
 }
 
 function canAccessReminderAssignee(reminder) {
   if (reminder.assigneeAccountOnly) {
     const user = currentUser()
+    // 认人只按编号：账号编号一致即本人，不再比对姓名
     return (
       Number(user.accountId) === 1 ||
-      (Number(user.accountId) === Number(reminder.assigneeId) &&
-        user.name === reminder.assigneeName)
+      (reminder.assigneeId != null && Number(user.accountId) === Number(reminder.assigneeId))
     )
   }
-  return currentUserCanAccessData(reminder.assigneeId ?? getUserIdByNameMock(reminder.assigneeName))
+  return currentUserCanAccessData(reminder.assigneeId ?? uniqueUserIdByName(reminder.assigneeName))
+}
+
+/**
+ * 完成/忽略只认处理人本人（上级只能查看）；超级管理员可代为处理。
+ * 处理人编号无法确认（重名或档案查无此人）时，由派发人本人处理，避免待办无人能关
+ */
+function isReminderHandler(reminder) {
+  if (reminder.assigneeAccountOnly) return canAccessReminderAssignee(reminder)
+  if (isSuperAdmin()) return true
+  const me = currentUser()
+  if (me.id == null) return false
+  const handlerId = reminder.assigneeId ?? uniqueUserIdByName(reminder.assigneeName)
+  if (handlerId != null) return Number(handlerId) === Number(me.id)
+  // 处理人编号无法确认：改由派发人本人处理（派发人同样只认编号）
+  return reminder.assignerId != null && Number(reminder.assignerId) === Number(me.id)
 }
 
 registerAuditReadGuard('reminder', (id) => {
@@ -284,7 +282,7 @@ const REMINDER_TYPES = [
 const OTHER_REMINDER_TYPE = '其他'
 
 /** 待办状态中文名 */
-const REMINDER_STATUS_MAP = { 1: '待处理', 2: '已完成', 3: '已忽略', 4: '已作废' }
+const REMINDER_STATUS_MAP = { 1: '待处理', 2: '已完成', 4: '已作废' }
 
 /** 待办优先级中文名 */
 const REMINDER_PRIORITY_MAP = { high: '高', medium: '中', normal: '普通' }
@@ -333,6 +331,9 @@ export function registerReminderScanner(scanner) {
   if (typeof scanner === 'function') reminderScanners.push(scanner)
 }
 
+/** 带抄送人的费用待办来源：延期通过后的回款提醒、超期反馈通过后的抄送通知 */
+const FEE_CC_SOURCES = ['biddingFeeRefund', 'biddingFeeOverdue']
+
 /** 待办提醒列表（按状态/类型/优先级筛选，默认返回全部并按创建时间倒序） */
 export function getReminderListMock(params = {}) {
   const { type, status, priority } = params || {}
@@ -367,7 +368,7 @@ export function getReminderListMock(params = {}) {
     return {
       ...withReminderAssigneeCode(r),
       customerName,
-      ...(r.sourceType === 'biddingFeeRefund' ? { copiedToMe: isFeeRefundCc(r, userId) } : {}),
+      ...(FEE_CC_SOURCES.includes(r.sourceType) ? { copiedToMe: isFeeRefundCc(r, userId) } : {}),
       ...(isFeeRefundCc(r, userId) || getReminderSourceAccess(r) === 'read-only'
         ? { readOnly: true }
         : {}),
@@ -379,25 +380,20 @@ export function getReminderListMock(params = {}) {
 function isFeeRefundCc(reminder, userId) {
   return (
     userId != null &&
-    reminder.sourceType === 'biddingFeeRefund' &&
+    FEE_CC_SOURCES.includes(reminder.sourceType) &&
     reminder.assigneeId !== userId &&
     reminder.ccIds?.includes(userId)
   )
 }
 
 /**
- * 当前用户是否是某条费用回款待办的抄送人（只读判断，不放开任何写操作）
+ * 当前用户是否是某条费用回款待办或超期反馈抄送通知的抄送人（只读判断，不放开任何写操作）
  * 费用详情及其子记录的读取接口据此对抄送人放行，数据范围之外也能查看。
  * @param {number|string} feeId 费用记录 id
  */
 export function isCurrentUserFeeRefundCc(feeId) {
   const userId = currentUser().id
-  return mockReminders.some(
-    (r) =>
-      r.sourceType === 'biddingFeeRefund' &&
-      Number(r.sourceId) === Number(feeId) &&
-      isFeeRefundCc(r, userId)
-  )
+  return mockReminders.some((r) => Number(r.sourceId) === Number(feeId) && isFeeRefundCc(r, userId))
 }
 
 /** 系统自动派发的待办派发人统一为「系统提醒」，不对应人员档案 */
@@ -418,8 +414,8 @@ function assertReminderOperable(reminder, action) {
   if (reminder.status !== 1) {
     throw new Error(`该待办${REMINDER_STATUS_MAP[reminder.status] || '已处理'}，不能重复${action}`)
   }
-  if (!canAccessReminderAssignee(reminder)) {
-    throw new Error(`仅待办处理人及其上级可${action}该待办`)
+  if (!isReminderHandler(reminder)) {
+    throw new Error(`仅待办处理人可${action}该待办`)
   }
   // 靠业务反馈关闭的待办不能手动关：手动关掉不会走业务联动（如保证金超期不会作废去重键，本轮超期就再也不派提醒）
   if (isFeedbackCompletedSource(reminder.sourceType)) {
@@ -441,7 +437,7 @@ export function runReminderScanAsSystem(fn) {
   }
 }
 
-/** 标记待办已完成（仅处理人可操作，已完成/已忽略的不能重复操作） */
+/** 标记待办已完成（仅处理人可操作，已完成/已作废的不能重复操作） */
 export function completeReminderMock(id) {
   const reminder = mockReminders.find((r) => r.id === id)
   if (!reminder) throw new Error('待办不存在')
@@ -455,26 +451,6 @@ export function completeReminderMock(id) {
     entityName: reminder.content,
     action: 'status',
     summary: `待办状态由「${REMINDER_STATUS_MAP[beforeStatus] || beforeStatus}」变更为「已完成」`,
-    before: { status: beforeStatus },
-    after: { status: reminder.status }
-  })
-  return true
-}
-
-/** 忽略待办（仅处理人可操作，已完成/已忽略的不能重复操作） */
-export function ignoreReminderMock(id) {
-  const reminder = mockReminders.find((r) => r.id === id)
-  if (!reminder) throw new Error('待办不存在')
-  assertReminderOperable(reminder, '忽略')
-  const beforeStatus = reminder.status
-  reminder.status = 3
-  // 记录状态变更操作日志（用户在工作台手动忽略）
-  recordAudit({
-    entityType: 'reminder',
-    entityId: id,
-    entityName: reminder.content,
-    action: 'status',
-    summary: `待办状态由「${REMINDER_STATUS_MAP[beforeStatus] || beforeStatus}」变更为「已忽略」`,
     before: { status: beforeStatus },
     after: { status: reminder.status }
   })
@@ -545,8 +521,8 @@ export function addReminderMock(data = {}) {
     assigner,
     // 编号与姓名成对：调用方只给姓名时按档案姓名补编号，「我负责」「我指派」按编号过滤才认得到人
     assignerId:
-      data.assignerId ?? (assigner === SYSTEM_ASSIGNER ? null : getUserIdByNameMock(assigner)),
-    assigneeId: data.assigneeId ?? getUserIdByNameMock(assigneeName),
+      data.assignerId ?? (assigner === SYSTEM_ASSIGNER ? null : uniqueUserIdByName(assigner)),
+    assigneeId: data.assigneeId ?? uniqueUserIdByName(assigneeName),
     assigneeName,
     ...(data.assigneeAccountOnly ? { assigneeAccountOnly: true } : {}),
     ccIds: Array.isArray(data.ccIds) ? data.ccIds : [],
@@ -579,7 +555,7 @@ export function addReminderMock(data = {}) {
 }
 
 /**
- * 判断某个去重键是否已派过待办（不限状态：已完成/已忽略的也算，避免处理后又重新派）
+ * 判断某个去重键是否已派过待办（不限状态：已完成/已作废的也算，避免处理后又重新派）
  * @param sourceKey 去重键
  */
 export function hasReminderBySourceKeyMock(sourceKey) {
@@ -603,13 +579,6 @@ export function findReminderBySourceMock(sourceType, sourceTodoId) {
  * @returns 是否命中并关闭
  */
 export function completeReminderBySourceMock(sourceType, sourceTodoId) {
-  if (sourceType === 'biddingFeeRefund') {
-    mockReminders.forEach((row) => {
-      if (row.sourceType === sourceType && row.sourceTodoId === sourceTodoId) {
-        row.replacedFeeRefundReminder = true
-      }
-    })
-  }
   const reminder = findReminderBySourceMock(sourceType, sourceTodoId)
   if (!reminder) return false
   const beforeStatus = reminder.status
@@ -626,6 +595,19 @@ export function completeReminderBySourceMock(sourceType, sourceTodoId) {
     operator: SYSTEM_OPERATOR
   })
   return true
+}
+
+/**
+ * 延期审批通过、按新日期重派前，把该费用已有的回款待办标记为「已被新日期替换」。
+ * 抄送人的历史视图不再显示被替换的旧日期待办；未确认金额归 0 关闭的待办不打此标记，抄送人仍可查看。
+ * @param {number} feeId 费用记录 id（即回款待办的 sourceTodoId）
+ */
+export function markFeeRefundRemindersReplacedMock(feeId) {
+  mockReminders.forEach((row) => {
+    if (row.sourceType === 'biddingFeeRefund' && row.sourceTodoId === feeId) {
+      row.replacedFeeRefundReminder = true
+    }
+  })
 }
 
 /** 作废审批通过后将相关处理人待办改为已作废，并保留在工作台可查看的历史状态。 */
@@ -650,8 +632,17 @@ export function voidRemindersBySourceMock(sourceType, sourceId) {
   return count
 }
 
-/** 按来源子项 ID 作废单条待办（复盘改进措施的 sourceId 是项目 ID，需用 sourceTodoId 精确匹配）。 */
-export function voidReminderBySourceTodoMock(sourceType, sourceTodoId) {
+/**
+ * 按来源子项 ID 作废单条待办（复盘改进措施、开标质疑的 sourceId 是项目 ID，需用 sourceTodoId 精确匹配）。
+ * @param sourceType 待办来源类型
+ * @param sourceTodoId 来源子项 ID
+ * @param summary 待办日志摘要，默认按改进措施作废记
+ */
+export function voidReminderBySourceTodoMock(
+  sourceType: string,
+  sourceTodoId: number | string,
+  summary: string = '关联改进措施已作废，待办状态变更为「已作废」'
+): boolean {
   const reminder = mockReminders.find(
     (row) =>
       row.status === 1 &&
@@ -666,7 +657,7 @@ export function voidReminderBySourceTodoMock(sourceType, sourceTodoId) {
     entityId: reminder.id,
     entityName: reminder.content,
     action: 'status',
-    summary: '关联改进措施已作废，待办状态变更为「已作废」',
+    summary,
     before: { status: before },
     after: { status: 4 },
     operator: SYSTEM_OPERATOR
@@ -682,6 +673,7 @@ export function voidReminderBySourceTodoMock(sourceType, sourceTodoId) {
 export function updateReminderBySourceMock(sourceType, sourceTodoId, patch = {}) {
   const reminder = findReminderBySourceMock(sourceType, sourceTodoId)
   if (!reminder) return false
+  // assigneeId 不进白名单：在下方随改派成对处理
   const ALLOWED = ['content', 'project', 'deadline', 'assigneeName', 'priority']
   // 改动前快照必须在赋值之前取：reminder 是同一对象引用，赋值后旧值就没了
   const before = { ...reminder }
@@ -690,7 +682,7 @@ export function updateReminderBySourceMock(sourceType, sourceTodoId, patch = {})
   })
   // 改派时编号随姓名一起改，否则新处理人在「我负责」里看不到
   if (patch.assigneeName !== undefined) {
-    reminder.assigneeId = patch.assigneeId ?? getUserIdByNameMock(reminder.assigneeName)
+    reminder.assigneeId = patch.assigneeId ?? uniqueUserIdByName(reminder.assigneeName)
   }
   // 业务子项变更顺带同步，非用户直接保存待办：无变化不记（引擎默认 keepEmpty 会刷出空日志）
   recordUpdate(

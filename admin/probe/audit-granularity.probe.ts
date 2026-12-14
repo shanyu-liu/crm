@@ -64,6 +64,86 @@ async function main() {
     !!logout && logout.operator !== '' && logout.summary.includes(logout.operator),
     '登出日志记登出前的人'
   )
+
+  // ①-b 账号停用也记登录失败（3.5.8.6-3）：停用的是账号绑定的人员档案
+  const org: any = await import('@/mock/organization')
+  const tryLogin = (username: string, password: string) => {
+    try {
+      call('POST', '/admin/open/login', { data: { username, password } })
+      return ''
+    } catch (e: any) {
+      return String(e?.message || e)
+    }
+  }
+  const failLogsOf = (account: string) =>
+    sysPage({ entityType: 'loginSession' }).list.filter(
+      (l: any) => l.entityName === account && l.summary.includes('登录失败')
+    )
+  org.updateUserStatusMock(214, 0)
+  const disabledErr = tryLogin('user', '123456')
+  ok(disabledErr.includes('账号已停用'), '档案停用后用正确密码登录应提示账号已停用')
+  const disabledLog = failLogsOf('user').find((l: any) => l.summary.includes('账号已停用'))
+  ok(!!disabledLog && disabledLog.operator === '未登录', '账号停用登录失败有日志，操作人=未登录')
+  const wrongPwdErr = tryLogin('user', 'bad-pwd')
+  ok(
+    wrongPwdErr.includes('用户名或密码错误') && !wrongPwdErr.includes('停用'),
+    '停用账号输错密码只报用户名或密码错误，不暴露停用状态'
+  )
+  org.updateUserStatusMock(214, 1)
+  ok(tryLogin('user', '123456') === '', '档案重新启用后可正常登录')
+  call('POST', '/admin/open/logout')
+
+  // ①-c 验证码错误也记登录失败（3.5.8.6-3）：只在请求带验证码时校验，验证码一次性
+  const captchaMod: any = await import('@/mock/captcha')
+  const issueCaptcha = () => {
+    const { captchaId, captchaImage } = captchaMod.mockGetCaptcha()
+    const code = decodeURIComponent(captchaImage).match(/>(\d{4})</)?.[1] || ''
+    return { captchaId, code }
+  }
+  const loginWith = (data: Record<string, any>) => {
+    try {
+      call('POST', '/admin/open/login', {
+        data: { username: 'admin', password: '123456', ...data }
+      })
+      return ''
+    } catch (e: any) {
+      return String(e?.message || e)
+    }
+  }
+  const c1 = issueCaptcha()
+  ok(c1.code.length === 4, '验证码图片能解析出 4 位数字')
+  const verifyOf = (captchaId: string, captchaCode: string) =>
+    call('GET', '/api/captcha/verify', { params: { captchaId, captchaCode } })?.valid
+  ok(verifyOf(c1.captchaId, c1.code) === true, '校验接口：正确验证码返回通过')
+  ok(verifyOf(c1.captchaId, c1.code) === true, '校验接口：比对通过不作废')
+  ok(verifyOf(c1.captchaId, '0000x') === false, '校验接口：错误验证码返回不通过')
+  ok(verifyOf(c1.captchaId, c1.code) === false, '校验接口：比对失败即作废，不能再枚举')
+  ok(
+    verifyOf(issueCaptcha().captchaId, ['1234'] as any) === false,
+    '校验接口：非字符串输入（数组）不能通过'
+  )
+  // 登录侧用新签发的验证码，避免与上面已作废的 c1 混在一起
+  const c0 = issueCaptcha()
+  const failCountBefore = failLogsOf('admin').length
+  const wrongCaptchaErr = loginWith({ captchaId: c0.captchaId, captcha: '0000x' })
+  ok(wrongCaptchaErr.includes('验证码错误'), '密码正确但验证码错误应提示验证码错误')
+  const captchaLogs = failLogsOf('admin')
+  ok(
+    captchaLogs.length === failCountBefore + 1 &&
+      captchaLogs.some((l: any) => l.summary.includes('验证码错误') && l.operator === '未登录'),
+    '验证码错误登录失败有日志，操作人=未登录'
+  )
+  ok(
+    loginWith({ captchaId: c0.captchaId, captcha: c0.code }).includes('验证码错误'),
+    '验证码校验过一次即作废，同一张不能再用'
+  )
+  ok(
+    loginWith({ captchaId: 'mock_captcha_forged', captcha: '1234' }).includes('验证码错误'),
+    '未签发的验证码 ID 不能通过'
+  )
+  const c2 = issueCaptcha()
+  ok(loginWith({ captchaId: c2.captchaId, captcha: c2.code }) === '', '正确验证码可正常登录')
+  call('POST', '/admin/open/logout')
   call('POST', '/admin/open/login', { data: { username: 'admin', password: '123456' } })
 
   // ② 新增：运行时埋点带创建方式（缺省手工新增）
@@ -185,9 +265,46 @@ async function main() {
     sorted.every((t: string, i: number) => i === 0 || sorted[i - 1] >= t),
     '按时间倒序'
   )
+  // 操作人按档案编号精确匹配（D82）：先确认命中非空，避免空数组 every 恒真
+  const opId = sysPage({}).list.find((l: any) => l.operatorId != null)?.operatorId
+  ok(opId != null, '存在带操作人档案编号的日志')
+  const byOperator = opId == null ? [] : sysPage({ operatorId: opId }).list
   ok(
-    sysPage({ operator: '系统' }).list.every((l: any) => l.operator.includes('系统')),
-    '按操作人筛选'
+    byOperator.length > 0 && byOperator.every((l: any) => l.operatorId === opId),
+    '按操作人档案编号筛选'
+  )
+  // 反例：非法编号按未选处理、不存在的编号查无结果、编号为空的日志（「系统」等）不命中
+  ok(sysPage({ operatorId: 'abc' }).pagination.total === all.pagination.total, '非法编号按未选')
+  ok(sysPage({ operatorId: 999999 }).pagination.total === 0, '不存在的操作人编号查无结果')
+  ok(!byOperator.some((l: any) => l.operatorId == null), '编号为空的日志不命中')
+  ok(
+    sysPage({}).list.every((l: any) => l.operator !== '系统' || l.operatorId == null),
+    '「系统」操作人编号为 null'
+  )
+  // 固定操作人（D87）：operatorFixed=system/anonymous 只出对应且编号为空的日志；④ 段已写系统动作、① 段已写登录失败
+  const bySystem = sysPage({ operatorFixed: 'system' })
+  ok(
+    bySystem.pagination.total > 0 &&
+      bySystem.list.every((l: any) => l.operator === '系统' && l.operatorId == null),
+    '选「系统」只出系统日志'
+  )
+  const byAnon = sysPage({ operatorFixed: 'anonymous' })
+  ok(
+    byAnon.pagination.total > 0 &&
+      byAnon.list.every((l: any) => l.operator === '未登录' && l.operatorId == null),
+    '选「未登录」只出未登录日志'
+  )
+  ok(
+    !byOperator.some((l: any) => l.operator === '系统' || l.operator === '未登录'),
+    '选人员时不混入「系统」「未登录」'
+  )
+  ok(
+    sysPage({ operatorFixed: 'xyz' }).pagination.total === all.pagination.total,
+    '固定操作人非法取值按未选'
+  )
+  ok(
+    opId == null || sysPage({ operatorId: opId, operatorFixed: 'system' }).pagination.total === 0,
+    '人员与固定项同传结果为空'
   )
   ok(
     sysPage({ action: 'delete' }).list.every((l: any) => l.action === 'delete'),
@@ -253,7 +370,7 @@ async function main() {
         visitId: todoVisit.id,
         todoId: pendingTodo.id,
         content: pendingTodo.content,
-        assignee: pendingTodo.assignee,
+        assigneeId: pendingTodo.assigneeId,
         dueDate: pendingTodo.dueDate
       }
     })
@@ -270,7 +387,15 @@ async function main() {
     (roleList?.list || roleList || []).find((r: any) => (r.menuIds || []).length >= 2) ||
     (roleList?.list || roleList || [])[0]
   const oldMenus: number[] = call('GET', `/admin/sys/role/getMenus/${role.id}`) || []
-  const allMenus = (call('GET', '/admin/sys/menu/list') || []).map((m: any) => m.id)
+  // 菜单列表是树：递归拍平后只取按钮（type=2），避免 addId 选中目录、删除时级联删掉整棵子树
+  const flatMenus: any[] = []
+  const walkMenus = (nodes: any[]) =>
+    (nodes || []).forEach((n: any) => {
+      flatMenus.push(n)
+      walkMenus(n.children)
+    })
+  walkMenus(call('GET', '/admin/sys/menu/list') || [])
+  const allMenus = flatMenus.filter((m: any) => m.type === 2).map((m: any) => m.id)
   const addId = allMenus.find((m: number) => !oldMenus.includes(m))
   const dropId = oldMenus[0]
   const nextMenus = [...oldMenus.filter((m) => m !== dropId), addId].reverse()

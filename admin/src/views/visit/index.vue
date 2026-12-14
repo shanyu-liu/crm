@@ -6,14 +6,14 @@
         <ElFormItem label="拜访编号">
           <ElInput v-model="filterForm.code" placeholder="输入拜访编号" clearable />
         </ElFormItem>
-        <ElFormItem label="客户名称">
-          <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
+        <ElFormItem label="所属客户">
+          <CustomerNameSelect v-model="filterForm.customerName" />
         </ElFormItem>
         <ElFormItem label="申请人">
-          <ElInput v-model="filterForm.applicant" placeholder="输入申请人" clearable />
+          <RemotePersonSelect v-model="filterForm.applicantId" placeholder="请选择申请人" />
         </ElFormItem>
         <ElFormItem label="申请部门">
-          <ElInput v-model="filterForm.applicantDept" placeholder="输入申请部门" clearable />
+          <DeptNameSelect v-model="filterForm.applicantDept" placeholder="请选择申请部门" />
         </ElFormItem>
         <ElFormItem label="可见范围">
           <ElSelect v-model="filterForm.visibility" placeholder="全部" clearable>
@@ -36,7 +36,7 @@
             <ElOption v-for="m in VISIT_METHOD_OPTIONS" :key="m" :label="m" :value="m" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="是否超时">
+        <ElFormItem label="超时状态">
           <ElSelect v-model="filterForm.overdue" placeholder="请选择" clearable>
             <ElOption label="是" value="true" /><ElOption label="否" value="false" />
           </ElSelect>
@@ -88,12 +88,21 @@
 
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ElButton :icon="Upload" @click="importVisible = true">批量导入</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增拜访</ElButton>
+        <!-- 工具栏按钮：按 customer:visit:* 按钮权限显隐 -->
+        <ElButton
+          v-if="canVisit('export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ElButton v-if="canVisit('import')" :icon="Upload" @click="importVisible = true"
+          >批量导入</ElButton
+        >
+        <ColumnSettings v-if="canVisit('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="canVisit('add')" type="primary" :icon="Plus" @click="handleAdd"
+          >新增拜访</ElButton
+        >
       </div>
 
       <div class="table-container">
@@ -105,7 +114,6 @@
           :data="tableData"
           :data-loading="loading"
           :hidden-codes="hiddenCodes"
-          :row-class-name="({ row }) => (row.overdue ? 'timeout-row' : '')"
           height="100%"
           empty-text="暂无拜访记录"
           :action-width="230"
@@ -134,18 +142,25 @@
             ><ElTag v-if="row.overdue" type="danger" size="small">已超时</ElTag
             ><span v-else>否</span></template
           >
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleView(row.id)">详情</ElButton>
+          <!-- 操作列：详情/删除/操作日志按按钮权限显示；全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton v-if="canVisit('detail')" link type="primary" @click="handleView(row.id)"
+              >详情</ElButton
+            >
+            <!-- 删除只给申请人本人，上级与待办负责人只读 -->
             <ElButton
-              v-if="!isVisitReadOnly(row)"
+              v-if="canVisit('delete') && canManageVisitRecord(row as Visit)"
               link
               type="danger"
               @click="handleDelete(row as Visit)"
             >
               删除
             </ElButton>
-            <AuditLogButton entity-type="visit" :entity-id="(row as Visit).id" />
+            <AuditLogButton
+              v-if="canVisit('audit-log')"
+              entity-type="visit"
+              :entity-id="(row as Visit).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -193,13 +208,14 @@
   } from '@/api/visit'
   import { gradeTagMap, GRADE_OPTIONS } from '@/api/customer'
   import { buildVisitListFilters, useVisitExport, type VisitFilterForm } from './exportConfig'
-  import {
-    getVisitVisibilityLabel,
-    isVisitReadOnly,
-    VISIT_VISIBILITY_LABELS
-  } from '@/utils/visitVisibility'
+  import { getVisitVisibilityLabel, VISIT_VISIBILITY_LABELS } from '@/utils/visitVisibility'
+  import { canManageVisitRecord } from './visitTodoPermissions'
+  import { errorText } from '@/utils/errorText'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
+  import DeptNameSelect from '@/components/business/DeptNameSelect/index.vue'
   import VisitFormDialog from './components/VisitFormDialog.vue'
   import VisitDetailDrawer from './components/VisitDetailDrawer.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
@@ -213,8 +229,14 @@
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'VisitRecord' })
+
+  // 按钮权限：工具栏与行内按钮按 customer:visit:* 显隐；行内操作全部无权限时整列隐藏
+  const { hasAuth } = useAuth()
+  const canVisit = (action: string) => hasAuth(`customer:visit:${action}`)
+  const hasAnyRowAction = computed(() => ['detail', 'delete', 'audit-log'].some((a) => canVisit(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('visit-list')
@@ -236,7 +258,7 @@
   const filterForm = reactive<VisitFilterForm>({
     code: '',
     customerName: '',
-    applicant: '',
+    applicantId: null,
     applicantDept: '',
     visitMethod: '',
     customerGrade: undefined,
@@ -266,15 +288,15 @@
       if (requestId !== listRequest) return
       tableData.value = data?.list || []
       pagination.total = data?.pagination?.total || 0
-    } catch (error: any) {
-      if (requestId === listRequest) ElMessage.error(error.message || '获取拜访记录失败')
+    } catch (error: unknown) {
+      if (requestId === listRequest) ElMessage.error(errorText(error, '获取拜访记录失败'))
     } finally {
       if (requestId === listRequest) loading.value = false
     }
   }
 
   // 导出：主表列与列表列一模一样（字段/顺序/表头/显隐），配置见 exportConfig.ts；
-  // 附件/待办各成一个 Sheet，通过拜访编号+客户名称关联主表
+  // 附件/待办各成一个 Sheet，通过拜访编号+所属客户关联主表
   const { exporting, progressText, handleExport } = useVisitExport(
     filterForm,
     listColumns,
@@ -290,7 +312,7 @@
     Object.assign(filterForm, {
       code: '',
       customerName: '',
-      applicant: '',
+      applicantId: null,
       applicantDept: '',
       visitMethod: '',
       customerGrade: undefined,
@@ -307,15 +329,17 @@
     formVisible.value = true
   }
 
+  /** 打开拜访详情：无 customer:visit:detail 时入口（含外部携带 detailId 跳入）不生效 */
   async function handleView(id: number) {
+    if (!canVisit('detail')) return
     try {
       const { data } = await getVisitDetail(id)
       if (data) {
         currentRecord.value = data
         detailVisible.value = true
       }
-    } catch (error: any) {
-      ElMessage.error(error.message || '获取拜访记录失败')
+    } catch (error: unknown) {
+      ElMessage.error(errorText(error, '获取拜访记录失败'))
     }
   }
 
@@ -325,8 +349,8 @@
       await deleteVisit(row.id)
       ElMessage.success('删除成功')
       fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
+    } catch (error: unknown) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(errorText(error, '删除失败'))
     }
   }
 
@@ -354,11 +378,6 @@
 </script>
 
 <style lang="scss" scoped>
-  .visit-record :deep(.el-table__row.timeout-row > td .cell),
-  .visit-record :deep(.el-table__row.timeout-row > td .cell *) {
-    color: var(--el-color-danger) !important;
-  }
-
   .visit-record {
     height: 100%;
     display: flex;

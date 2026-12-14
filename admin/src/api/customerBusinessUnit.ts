@@ -127,7 +127,8 @@ export interface BusinessUnitStats {
 
 /** 单元详情聚合数据（单元信息 + 业务量 + 明细） */
 export interface BusinessUnitDetail {
-  unit: CustomerBusinessUnit
+  /** 单元档案，附读取时派生的审批字段（审批状态 / 是否有在途变更） */
+  unit: CustomerBusinessUnit & ApprovalMeta
   stats: BusinessUnitStats
   contracts: UnitContract[]
   deliveryProjects: UnitDeliveryProject[]

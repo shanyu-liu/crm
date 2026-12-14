@@ -2,6 +2,7 @@
 /** 商机转招投标审批：单节点审批，审批通过后才进入招投标立项分配列表。 */
 import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
+import { isOpportunityConvertLocked } from '@/utils/convertApproval'
 import { getNodeApprover } from './approverConfig'
 import { assertApprover, currentUser, isSuperAdmin } from './currentUser'
 import {
@@ -31,6 +32,11 @@ const STATUS_TO_FLOW = {
   审批通过: '审批通过',
   已驳回: '已退回',
   已撤回: '已撤回'
+}
+// 重新提交时日志前缀：驳回、撤回后再次提交分别留痕
+const RESUBMIT_PREFIX = {
+  已驳回: '驳回后重新提交',
+  已撤回: '撤回后重新提交'
 }
 const STATUS_TO_RESULT = {
   审批中: '审批中',
@@ -88,8 +94,7 @@ const requests = [
   {
     id: 4,
     serialNo: 'SJZB-0004',
-    // 商机 8 属于模块末尾自动派生的已裁决冲突种子，不能同时作为审批中样本。
-    // 商机 4 在待裁决冲突中，不参与启动时派生裁决，可安全展示审批中状态。
+    // 商机 4 作为转招投标「审批中」演示样本。
     opportunityId: 4,
     submitter: '王强',
     submitterId: 5,
@@ -121,7 +126,22 @@ const requests = [
     handler: '超级管理员',
     comment: '项目范围和成本测算符合要求，同意转招投标',
     handleTime
-  }))
+  })),
+  {
+    id: 11,
+    serialNo: 'SJZB-0011',
+    // 商机 302（谈判中）作为转招投标「已撤回」演示样本（3.5.4.1-8），注册时同步回写商机状态
+    opportunityId: 302,
+    submitter: '超级管理员',
+    submitterId: 1,
+    submitTime: '2026-09-12 10:00:00',
+    status: '已撤回',
+    approverId: 1,
+    approverName: '超级管理员',
+    handler: '超级管理员',
+    comment: '申请人主动撤回审批申请',
+    handleTime: '2026-09-12 15:30:00'
+  }
 ]
 // 固定种子的提交人编号在 registerOpportunityConvertTarget 里按商机负责人改写（此时商机数据才就绪）
 let nextRequestId = Math.max(0, ...requests.map((item) => item.id)) + 1
@@ -135,6 +155,14 @@ export function registerOpportunityConvertTarget(target) {
   // 固定种子只记处理人姓名：按唯一姓名补处理人编号，「我已审批」只按编号认人
   // （放在注册期而非模块顶层：organization 顶层依赖多，顶层调用有 TDZ 风险）
   backfillHandlerIdsByUniqueName(requests)
+  // 「已撤回」固定种子回写商机转化状态：对应商机由批量生成，种子里不逐条写死该字段
+  requests.forEach((request) => {
+    if (request.status !== '已撤回') return
+    const opportunity = target.find?.(request.opportunityId)
+    if (opportunity && opportunity.convertApprovalStatus == null) {
+      opportunity.convertApprovalStatus = '已撤回'
+    }
+  })
   const requestedIds = new Set(requests.map((request) => Number(request.opportunityId)))
   const candidates = (target.all?.() || [])
     .filter(
@@ -164,9 +192,8 @@ export function registerOpportunityConvertTarget(target) {
   })
 }
 
-export function isOpportunityConvertLocked(opportunity) {
-  return opportunity?.convertApprovalStatus === '审批中'
-}
+/** 商机转招投标审批在途判定：定义在 utils/convertApproval（前端与 mock 共用），此处转出供 mock 各模块沿用 */
+export { isOpportunityConvertLocked }
 
 function canSubmit(opportunity) {
   if (isSuperAdmin()) return true
@@ -223,7 +250,7 @@ export function submitOpportunityConvertMock(id) {
     entityId: opportunity.id,
     entityName: opportunity.name,
     action: 'action',
-    summary: `${before.convertApprovalStatus === '已驳回' ? '驳回后重新提交' : '提交'}转招投标审批（申请单 ${request.serialNo}，审批人：${request.approverName}）`,
+    summary: `${RESUBMIT_PREFIX[before.convertApprovalStatus] || '提交'}转招投标审批（申请单 ${request.serialNo}，审批人：${request.approverName}）`,
     before,
     after: opportunity
   })
@@ -325,6 +352,19 @@ export function withdrawOpportunityConvertRequestMock(requestId, _operatorId) {
     after: opportunity
   })
   return true
+}
+
+/**
+ * 某商机最近一次转招投标审批通过的时刻（种子补齐「转化时间」用），没有通过记录返回空串
+ * 只读申请单、不做数据范围过滤：调用方是模块内种子初始化，不经接口暴露
+ */
+export function getConvertApprovedTimeMock(opportunityId) {
+  return requests
+    .filter(
+      (r) =>
+        String(r.opportunityId) === String(opportunityId) && r.status === '审批通过' && r.handleTime
+    )
+    .reduce((latest, r) => (r.handleTime > latest ? r.handleTime : latest), '')
 }
 
 /** 某商机全部转招投标申请单的审批人编号 */

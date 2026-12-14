@@ -1,7 +1,7 @@
 <!-- 费用延期申请抽屉（投标保证金 / 履约保证金）：变更预计回款时间，提交后待审批，通过才生效。
      - 顶部回显申请时填写的预计回款时间；新日期须晚于它（已过期按今天起算），最长延期 6 个月
      - 履约保证金须关联本项目下的合同；无法关联时写明原因并上传附件
-     - 历史记录里待审核的申请可直接审批；通过后更新预计回款时间并给发起人派回款提醒待办 -->
+     - 历史记录只读；审批统一在工作台由审批流程配置的审批人处理 -->
 <template>
   <ElDrawer v-model="visible" title="费用延期申请" size="1600px" @closed="handleClosed">
     <ElDescriptions v-if="fee" :column="3" border size="small" class="fee-info">
@@ -90,11 +90,16 @@
         v-if="ccLoadError"
         type="warning"
         :closable="false"
-        title="通讯录加载失败，请关闭申请后重试"
+        title="通讯录加载失败，请关闭后重试"
         class="pending-tip"
       />
       <ElForm label-width="140px" class="cc-form">
-        <ElFormItem v-for="role in FEE_EXTENSION_CC_ROLES" :key="role.key" :label="role.label" required>
+        <ElFormItem
+          v-for="role in FEE_EXTENSION_CC_ROLES"
+          :key="role.key"
+          :label="role.label"
+          required
+        >
           <ElSelect
             v-model="ccRecipients[role.key]"
             multiple
@@ -125,7 +130,6 @@
       :data="history as unknown as Record<string, unknown>[]"
       size="small"
       :stripe="false"
-      :action-width="120"
       :hidden-codes="historyHiddenCodes"
       empty-text="暂无延期记录"
     >
@@ -137,22 +141,15 @@
           row.status
         }}</ElTag>
       </template>
-      <template #actions="{ row }">
-        <template v-if="row.status === '待审核'">
-          <ElButton link type="primary" @click="review(row as unknown as FeeExtension, true)"
-            >通过</ElButton
-          >
-          <ElButton link type="danger" @click="review(row as unknown as FeeExtension, false)"
-            >驳回</ElButton
-          >
-        </template>
-        <span v-else>-</span>
-      </template>
     </DynamicTable>
 
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
-      <ElButton type="primary" :loading="submitting" :disabled="pending || ccLoading || ccLoadError" @click="handleSubmit"
+      <ElButton
+        type="primary"
+        :loading="submitting"
+        :disabled="pending || ccLoading || ccLoadError"
+        @click="handleSubmit"
         >提交申请</ElButton
       >
     </template>
@@ -161,27 +158,24 @@
 
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import {
     addExtension,
     FEE_EXTENSION_CC_ROLES,
     getExtensionList,
-    reviewExtension,
     type BiddingFee,
-    type FeeExtension,
-    type FeeExtensionCcRecipients
+    type FeeExtension
   } from '@/api/biddingFee'
-  import { getBiddingDetail } from '@/api/bidding'
-  import { getUserList } from '@/api/organization'
   import { getContractList, type Contract } from '@/api/contract'
   import type { CustomerAttachment as Attachment } from '@/api/customer'
   import { fetchAllPages } from '@/utils/http/pagination'
-  import { getDeliveryOwnerIds, splitBiddingOwnerNames } from '@/utils/biddingOwners'
   import { CONTRACT_ATTACHMENT_ACCEPT } from '@/config/contractRules'
+  import { useFeeCcRecipients } from './useFeeCcRecipients'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import CustomerAttachmentField from '@/views/customer/archive/components/CustomerAttachmentField.vue'
   import AttachmentListView from '@/components/AttachmentListView/index.vue'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'ExtensionDialog' })
 
@@ -196,10 +190,16 @@
   const pending = computed(() => history.value.some((e) => e.status === '待审核'))
 
   const isPerformance = computed(() => props.fee?.feeType === '履约保证金')
-  const ccRecipients = ref<FeeExtensionCcRecipients>({ delivery: [], market: [] })
-  const ccUserOptions = ref<Array<{ id: number; name: string; code?: string }>>([])
-  const ccLoading = ref(false)
-  const ccLoadError = ref(false)
+  // 回款日期变更抄送（交付 / 市场），与超期反馈共用选择逻辑
+  const {
+    ccRecipients,
+    ccUserOptions,
+    ccLoading,
+    ccLoadError,
+    resetCc,
+    loadCcOptions,
+    findMissingCcRole
+  } = useFeeCcRecipients()
   // 履约保证金选了合同就不用写原因/附件；未选则两者必填
   const contractMirror = ref<number | undefined>()
   const hiddenCodes = computed(() => {
@@ -239,10 +239,11 @@
     return s <= range.value.base || s > range.value.max
   }
 
-  // 后端状态值为 待审核/通过/驳回（兼容「已通过/已驳回」写法）
-  function statusTag(status: string): 'warning' | 'success' | 'danger' {
+  // 后端状态值为 待审核/通过/驳回（兼容「已通过/已驳回」写法）；已撤回为灰色，与待审核区分（D68）
+  function statusTag(status: string): 'warning' | 'success' | 'danger' | 'info' {
     if (status === '通过' || status === '已通过') return 'success'
     if (status === '驳回' || status === '已驳回') return 'danger'
+    if (status === '已撤回') return 'info'
     return 'warning'
   }
 
@@ -270,43 +271,17 @@
     }
   }
 
-  async function loadCcOptions(biddingId: number, isCancelled: () => boolean) {
-    ccLoading.value = true
-    try {
-      const [users, project] = await Promise.all([
-        fetchAllPages((p) => getUserList({ status: 1, ...p })),
-        getBiddingDetail(biddingId).then(({ data }) => data, () => null)
-      ])
-      if (isCancelled()) return
-      ccUserOptions.value = users
-      if (!project) return
-      const deliveryIds = new Set(getDeliveryOwnerIds(project))
-      ccRecipients.value.delivery = ccUserOptions.value
-        .filter((user) => deliveryIds.has(user.id))
-        .map((user) => user.id)
-      ccRecipients.value.market = splitBiddingOwnerNames(project.marketOwner).flatMap((name) => {
-        const matches = ccUserOptions.value.filter((user) => user.name === name)
-        return matches.length === 1 ? [matches[0].id] : []
-      })
-    } catch {
-      if (!isCancelled()) ccLoadError.value = true
-    } finally {
-      if (!isCancelled()) ccLoading.value = false
-    }
-  }
-
   watch(
     () => props.open,
     (val, _previous, onCleanup) => {
       visible.value = val
       if (val) {
         let cancelled = false
-        onCleanup(() => { cancelled = true })
+        onCleanup(() => {
+          cancelled = true
+        })
         contractMirror.value = undefined
-        ccRecipients.value = { delivery: [], market: [] }
-        ccUserOptions.value = []
-        ccLoading.value = false
-        ccLoadError.value = false
+        resetCc()
         if (isPerformance.value && props.fee?.biddingId) {
           void loadCcOptions(props.fee.biddingId, () => cancelled)
         }
@@ -321,23 +296,25 @@
     const runtime = runtimeRef.value
     if (!props.fee || !runtime) return
     if (!(await runtime.validate())) return
-    const model = runtime.getModel()
-    const contractId = isPerformance.value ? (model.extContractId as number) || null : null
-    const noContractReason = String(model.extNoContractReason || '').trim()
-    const attachments = (model.extAttachments as Attachment[]) || []
+    // 读单个字段用 getValue：getModel 会剔除字段权限只读的键，只读时会误判为未填而挡住提交
+    const contractId = isPerformance.value
+      ? (runtime.getValue('extContractId') as number) || null
+      : null
+    const noContractReason = String(runtime.getValue('extNoContractReason') || '').trim()
+    const attachments = (runtime.getValue('extAttachments') as Attachment[]) || []
     if (isPerformance.value && !contractId) {
       if (!noContractReason) return ElMessage.warning('未关联合同时请写明无法关联的原因')
       if (!attachments.length) return ElMessage.warning('未关联合同时请上传附件')
     }
     const cc = isPerformance.value ? ccRecipients.value : undefined
-    const missingRole = cc && FEE_EXTENSION_CC_ROLES.find(({ key }) => !cc[key].length)
+    const missingRole = cc && findMissingCcRole()
     if (missingRole) return ElMessage.warning(`请选择${missingRole.label}抄送人`)
     submitting.value = true
     try {
       await addExtension({
         feeId: props.fee.id,
-        newDueDate: model.newDueDate as string,
-        reason: model.reason as string,
+        newDueDate: runtime.getValue('newDueDate') as string,
+        reason: runtime.getValue('reason') as string,
         contractId,
         noContractReason: contractId ? '' : noContractReason,
         attachments: contractId ? [] : attachments,
@@ -346,40 +323,12 @@
       ElMessage.success('延期申请已提交，待审批')
       visible.value = false
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 服务端返回明确原因时才提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
-    }
-  }
-
-  /** 审批延期：驳回须填意见；通过后预计回款时间更新并派回款提醒待办 */
-  async function review(row: FeeExtension, pass: boolean) {
-    let comment = ''
-    try {
-      const res = await ElMessageBox.prompt(
-        pass
-          ? `通过后预计回款时间将改为 ${row.newDueDate}，并给发起人生成回款提醒待办。${row.ccRecipients ? '同时抄送申请单上所选人员。' : ''}`
-          : '请填写驳回意见',
-        pass ? '审批通过' : '驳回延期',
-        {
-          confirmButtonText: pass ? '通过' : '驳回',
-          cancelButtonText: '取消',
-          inputPlaceholder: pass ? '审批意见（选填）' : '驳回意见（必填）',
-          inputValidator: (v) => pass || !!v?.trim() || '请填写驳回意见'
-        }
-      )
-      comment = (res as { value: string }).value || ''
-    } catch {
-      return
-    }
-    try {
-      await reviewExtension({ id: row.id, pass, comment })
-      ElMessage.success(pass ? '已通过，预计回款时间已更新' : '已驳回')
-      visible.value = false
-      emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
     }
   }
 

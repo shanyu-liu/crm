@@ -8,7 +8,7 @@
           <ElInput v-model="filterForm.code" placeholder="输入线索编号" clearable />
         </ElFormItem>
         <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerUnitName" placeholder="输入所属客户" clearable />
+          <CustomerNameSelect v-model="filterForm.customerUnitName" />
         </ElFormItem>
         <ElFormItem label="联系人姓名"
           ><ElInput v-model="filterForm.contactName" placeholder="输入联系人姓名" clearable
@@ -36,7 +36,15 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="所在区域">
-          <ElInput v-model="filterForm.regionKeyword" placeholder="输入省/市名称" clearable />
+          <!-- 与线索录入、区域市场人员映射共用省市字典；可只选到省 -->
+          <ElCascader
+            v-model="filterForm.regionPath"
+            :options="CHINA_REGIONS"
+            :props="{ checkStrictly: true }"
+            placeholder="请选择省份/城市"
+            clearable
+            filterable
+          />
         </ElFormItem>
         <ElFormItem label="创建人">
           <ElSelect
@@ -66,10 +74,19 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-toolbar">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
+        <!-- 工具栏按钮按 clue:sea-pool:* 按钮权限显隐 -->
+        <ElButton
+          v-if="hasAuth('clue:sea-pool:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('clue:sea-pool:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「线索公海/列表列」编排决定；customerUnitName链接/地区派生走插槽 -->
@@ -86,21 +103,42 @@
           :action-width="200"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 客户单位：链接跳详情 -->
+          <!-- 客户单位：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:customerUnitName="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">{{
-              row.customerUnitName || '-'
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('clue:sea-pool:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >{{ row.customerUnitName || '-' }}</ElButton
+            >
+            <span v-else>{{ row.customerUnitName || '-' }}</span>
           </template>
           <!-- 地区：regionPath 数组 → 省市文本 -->
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
           <!-- 线索来源：按 sourceType 枚举展示（爬虫统一显示"爬虫线索"） -->
           <template #col:source="{ row }">{{ sourceTypeMap[row.sourceType] || '-' }}</template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
-            <ElButton link type="success" @click="handleClaim(row as Clue)">认领</ElButton>
-            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
+          <!-- 操作列：行内按钮全无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('clue:sea-pool:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="hasAuth('clue:sea-pool:claim')"
+              link
+              type="success"
+              @click="handleClaim(row as Clue)"
+              >认领</ElButton
+            >
+            <AuditLogButton
+              v-if="hasAuth('clue:sea-pool:audit-log')"
+              entity-type="clue"
+              :entity-id="(row as Clue).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -118,12 +156,12 @@
     </ElCard>
 
     <!-- 线索详情抽屉 -->
-    <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
+    <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="refreshPool" />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onMounted } from 'vue'
+  import { ref, reactive, computed, onActivated } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Download } from '@element-plus/icons-vue'
   import {
@@ -140,19 +178,31 @@
   } from '@/api/clue'
   import { gradeTagMap } from '@/api/customer'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { CHINA_REGIONS } from '@/utils/constants/chinaRegion'
+  import { useVisibleUserOptions } from '@/composables/useVisibleUserOptions'
   import { useClueDerivedExport } from '../list/exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'ClueSeaPool' })
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('clue-sea-pool')
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 clue:sea-pool:* 判定
+  const { hasAuth } = useAuth()
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'claim', 'audit-log'].some((a) => hasAuth(`clue:sea-pool:${a}`))
+  )
 
   /** 配置列加载完成回调：用编排位置的全部配置列构建「字段配置」勾选清单 */
   function onColumnsLoaded(columns: PlacementFieldItem[], candidateCodes: string[]) {
@@ -183,15 +233,18 @@
     contactPhone: '',
     contactAddress: '',
     sourceType: undefined as number | undefined,
-    // 所在地区关键词（按省市路径模糊匹配）
-    regionKeyword: '',
+    // 所在区域省市路径（可只选到省，空数组不限）
+    regionPath: [] as string[],
     // 创建人名称（含「系统爬虫」「系统」等非人员账户）
     creatorName: undefined as string | undefined,
     // 创建时间范围 [起, 止]，YYYY-MM-DD（与列表「创建时间」列同口径）
     dateRange: undefined as [string, string] | undefined
   })
-  // 创建人筛选下拉选项（公海口径：有效无主线索去重）
-  const creatorOptions = ref<string[]>([])
+  // 创建人筛选原始选项（公海口径：有效无主线索去重）
+  const allCreatorOptions = ref<string[]>([])
+  // 创建人筛选可选项：超管为全部，其余只保留本人及所有层级下属（与线索列表同一套可见人员规则）
+  const { loadVisibleUsers, filterVisibleNames } = useVisibleUserOptions()
+  const creatorOptions = computed(() => filterVisibleNames(allCreatorOptions.value))
 
   // 详情抽屉
   const detailVisible = ref(false)
@@ -208,7 +261,7 @@
         contactPhone: filterForm.contactPhone || undefined,
         contactAddress: filterForm.contactAddress || undefined,
         sourceType: filterForm.sourceType,
-        regionKeyword: filterForm.regionKeyword || undefined,
+        regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
         creatorName: filterForm.creatorName || undefined,
         startTime: filterForm.dateRange?.[0],
         endTime: filterForm.dateRange?.[1],
@@ -235,7 +288,7 @@
           contactPhone: filterForm.contactPhone || undefined,
           contactAddress: filterForm.contactAddress || undefined,
           sourceType: filterForm.sourceType,
-          regionKeyword: filterForm.regionKeyword || undefined,
+          regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
           creatorName: filterForm.creatorName || undefined,
           startTime: filterForm.dateRange?.[0],
           endTime: filterForm.dateRange?.[1],
@@ -259,7 +312,7 @@
       contactPhone: '',
       contactAddress: '',
       sourceType: undefined,
-      regionKeyword: '',
+      regionPath: [],
       creatorName: undefined,
       dateRange: undefined
     })
@@ -270,9 +323,9 @@
   async function loadCreators() {
     try {
       const { data } = await getClueCreatorOptions('sea')
-      creatorOptions.value = data || []
+      allCreatorOptions.value = Array.isArray(data) ? data : []
     } catch {
-      creatorOptions.value = []
+      allCreatorOptions.value = []
     }
   }
 
@@ -290,15 +343,22 @@
       })
       await claimClue(row.id)
       ElMessage.success('认领成功')
-      fetchList()
+      refreshPool()
     } catch (error: any) {
       if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '认领失败')
     }
   }
 
-  onMounted(() => {
+  /** 公海线索增减后同时刷新列表与创建人下拉（3.5.3.4-3：认领、转化会移出线索，选项须随之更新） */
+  function refreshPool() {
     loadCreators()
     fetchList()
+  }
+
+  // 本页 keepAlive：释放发生在其他页面，回到本页时不会重新挂载；onActivated 首次挂载与每次激活都会触发
+  onActivated(() => {
+    loadVisibleUsers()
+    refreshPool()
   })
 </script>
 

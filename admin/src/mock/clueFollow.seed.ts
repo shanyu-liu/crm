@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * 线索跟进记录扩充种子（纯字面量，零 import）
- * 挂在 clue.seed.ts 中已分配的有效线索上；id 从 2 起（clue.ts 运行时自增从 100 起）。
+ * 挂在 clue.seed.ts 中已分配的有效线索上；id 从 2 起（clue.ts 运行时自增取已有最大 id 之后）。
  * operator 为对应线索负责人姓名，须与 organization.ts 用户表一致。
  */
 export const EXTRA_CLUE_FOLLOWS = [

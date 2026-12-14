@@ -1,7 +1,7 @@
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
-src=Path(r'F:\Crm\docs\01-需求与规划\20261110-CRM平台-SRS需求规格说明书-V1.0.md')
+src=Path(r'F:\Crm\docs\01-需求与规划\20261211-CRM平台-SRS需求规格说明书-V1.0.md')
 out=Path(r'F:\临时\CRM平台-功能清单-V1.0.docx')
 text=src.read_text(encoding='utf-8')
 start=text.index('### 3.2 需求功能清单'); end=text.index('### 3.3 页面功能清单',start)
@@ -101,7 +101,7 @@ ct='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http:
 rels='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'''
 styles='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'''
 sect='<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="650" w:right="600" w:bottom="650" w:left="600"/></w:sectPr>'
-body=para('CRM平台功能清单',True,'1F4E78',40,'center',100)+para('依据：20261110-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-11-10',False,'666666',16,'center',120)+para('本清单以菜单为单位概括功能，并分别说明业务流转、模块依赖和共性支撑。每个功能概述包含典型使用场景及该模块的处理作用；页面字段和完整校验规则以需求说明书正文为准。',False,'000000',18,after=160)
+body=para('CRM平台功能清单',True,'1F4E78',40,'center',100)+para('依据：20261211-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-12-14',False,'666666',16,'center',120)+para('本清单以菜单为单位概括功能，并分别说明业务流转、模块依赖和共性支撑。每个功能概述包含典型使用场景及该模块的处理作用；页面字段和完整校验规则以需求说明书正文为准。',False,'000000',18,after=160)
 body+=para('一、功能模块概览',True,'1F4E78',25,after=100)+table(['序号','一级模块','二级菜单','功能概述'],[[i,r[0],r[1],r[2]] for i,r in enumerate(rows,1)],W,14)
 body+=para('二、核心业务流转',True,'1F4E78',25,after=100)
 for title,desc in flow: body+=para(title,True,'2F5597',17,after=30)+para(desc,False,'000000',15,after=110)

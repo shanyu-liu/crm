@@ -11,7 +11,7 @@
         <ElButton v-if="!readonly" link type="primary" @click="openMakingForm(null)"
           >新建标书</ElButton
         >
-        <AuditLogButton entity-group="bidDoc" :entity-id="biddingId" />
+        <AuditLogButton v-if="!hideLog" entity-group="bidDoc" :entity-id="biddingId" />
       </span>
     </div>
     <ElEmpty v-if="!makings.length" description="暂无标书记录" :image-size="60" />
@@ -35,16 +35,9 @@
             @click="openSubmitReview(m)"
             >{{ m.reviewStatus === '已驳回' ? '重新提交审核' : '提交审核' }}</ElButton
           >
-          <!-- 作废项目为归档只读视图：收掉编辑/作废入口。标书不提供删除，统一作废审批 -->
+          <!-- 作废项目为归档只读视图：收掉编辑/作废入口。标书不提供删除，统一作废审批（在工作台审批中心处理） -->
           <template v-if="!readonly">
-            <ElButton
-              v-if="m.voidStatus === '作废审批中'"
-              link
-              type="primary"
-              @click="openVoid(m, 'approve')"
-              >审批作废</ElButton
-            >
-            <template v-else-if="m.voidStatus !== '已作废'">
+            <template v-if="m.voidStatus !== '作废审批中' && m.voidStatus !== '已作废'">
               <!-- 审核在途不允许编辑（与服务端 updateMakingMock 同源），置灰并提示出路 -->
               <ElTooltip
                 :disabled="!m.reviewLockReason"
@@ -61,7 +54,7 @@
                   >
                 </span>
               </ElTooltip>
-              <!-- 已有通过轮次 / 审核在途的标书不可作废：按服务端派生的
+              <!-- 审核在途（待审核/审核中）的标书不可作废（D44）：按服务端派生的
                    voidBlockReason 置灰，并把原因（含出路）挂在提示上，口径不在前端重写一份
                    （服务端作废申请/审批同源拦截）。
                    按钮包一层 span：禁用态的 ElButton 不再冒泡鼠标事件，提示会失效 -->
@@ -71,11 +64,7 @@
                 placement="top"
               >
                 <span>
-                  <ElButton
-                    link
-                    type="danger"
-                    :disabled="!!m.voidBlockReason"
-                    @click="openVoid(m, 'apply')"
+                  <ElButton link type="danger" :disabled="!!m.voidBlockReason" @click="openVoid(m)"
                     >作废</ElButton
                   >
                 </span>
@@ -277,14 +266,12 @@
       @success="loadMakings"
     />
 
-    <!-- 标书作废申请/审批弹窗 -->
+    <!-- 标书作废申请弹窗 -->
     <VoidApprovalDialog
       v-model="voidVisible"
-      :mode="voidMode"
       target-type="making"
       :target-id="voidTarget?.id ?? null"
       :target-label="voidTarget ? `标书「${voidTarget.docName} V${voidTarget.version}」` : ''"
-      :reason="voidTarget?.voidReason"
       @success="onVoidSuccess"
     />
   </div>
@@ -314,16 +301,18 @@
   defineOptions({ name: 'BidDocumentTab' })
 
   // readonly：只读模式（项目作废），收掉新建/编辑/作废/提交审核全部写入入口
+  // hideLog：父级无操作日志权限时收掉本区块的日志入口
   const props = withDefaults(
     defineProps<{
       biddingId: number | null
       presetBidding: { id: number; name: string } | null
       readonly?: boolean
+      hideLog?: boolean
     }>(),
-    { readonly: false }
+    { readonly: false, hideLog: false }
   )
   // 向父级上报标书条数，供详情抽屉 Tab 标题显示括号数字
-  // void-changed：作废申请/审批后新增审批流程，通知父级刷新
+  // void-changed：作废申请提交后新增审批流程，通知父级刷新
   const emit = defineEmits<{ 'count-change': [count: number]; 'void-changed': [] }>()
 
   const makings = ref<BidDocMaking[]>([])
@@ -389,22 +378,20 @@
     makingFormVisible.value = true
   }
 
-  /** 作废审批中或已作废：收起编辑与提交审核 */
+  /** 作废审批中或已作废：收起提交审核（编辑按钮由模板条件单独控制） */
   function isVoidActive(m: BidDocMaking) {
     return m.voidStatus === '作废审批中' || m.voidStatus === '已作废'
   }
 
-  // 作废申请/审批弹窗
+  // 作废申请弹窗（审批在工作台审批中心处理）
   const voidVisible = ref(false)
-  const voidMode = ref<'apply' | 'approve'>('apply')
   const voidTarget = ref<BidDocMaking | null>(null)
-  function openVoid(m: BidDocMaking, mode: 'apply' | 'approve') {
+  function openVoid(m: BidDocMaking) {
     voidTarget.value = m
-    voidMode.value = mode
     voidVisible.value = true
   }
 
-  /** 作废申请/审批完成：刷新标书卡片，并通知父级刷新审批流程 */
+  /** 作废申请提交后：刷新标书卡片的作废状态，并通知父级刷新审批流程 */
   function onVoidSuccess() {
     loadMakings()
     emit('void-changed')

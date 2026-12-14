@@ -27,6 +27,8 @@ import { contractFlowFields } from './dict/fields/contractFlow'
 import { opportunityBiddingFields } from './dict/fields/opportunityBidding'
 import { customerBusinessUnitFields } from './dict/fields/customerBusinessUnit'
 import { panoramaAndAssignmentFields } from './dict/fields/panoramaAndAssignment'
+import { biddingUnitSubjectFields } from './dict/fields/biddingUnitSubject'
+import { regionPersonFields } from './dict/fields/regionPersonConfig'
 import { detailBackfillFields } from './dict/fields/detailBackfill'
 // 一码一名拆分第 0 批：为降级借用的绑定补本位置定义，按菜单分文件
 import { customerPlacementBackfillFields } from './dict/fields/customerPlacementBackfill'
@@ -39,12 +41,24 @@ import { permissionPlacementBackfillFields } from './dict/fields/permissionPlace
 import { systemConfigPlacementBackfillFields } from './dict/fields/systemConfigPlacementBackfill'
 // 字典分类 CRUD 依赖 mockDictItems（列表附启用项数量 + 删除字典时级联删其字典项）
 // 该数组已随字典项/映射 CRUD 一并拆到 itemMappingCrud.ts，此处引同一引用（splice 修改同步生效）
-import { mockDictItems, countDictCodeUsage } from './dict/itemMappingCrud'
+import {
+  mockDictItems,
+  countDefinitionUsage,
+  bindDictDefinitionsSource
+} from './dict/itemMappingCrud'
 // 删除定义前查编排引用：fieldPlacements 零依赖、dictionaryLinkage 只依赖审计模块，均无环
 import { mockFieldPlacements } from './dict/fieldPlacements'
 import { mockLinkageRules, setLinkagePlacementNameResolver } from './dictionaryLinkage'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { resolvePlacementDefinition } from './dict/resolveDefinition'
+// 所属位置校验拆到子模块，定义数组按参数传入，子模块不反向 import 本文件，无环
+import {
+  assertLocationChangeAllowed,
+  isOwnLocation,
+  placementsUsing
+} from './dict/definitionLocationGuard'
+// 定义改「是否必填」后同步所属位置的字段编排；子模块不反向 import 本文件，无环
+import { syncRequiredToOwnPlacements } from './dict/requiredSync'
 // enumDicts 为纯数据模块、无任何 import，引入不会成环
 import { findEnumDict } from './dict/enumDicts'
 // 同为零依赖登记表，不会成环
@@ -54,12 +68,13 @@ import { applyFieldOptionSources } from './dict/fieldOptionSources'
 registerEntityFields(
   'dictDefinition',
   {
-    dictCode: '字典编码',
-    dictName: '字典名称',
+    // 日志字段名与新增/编辑字段定义表单标签一致（3.5.8.8-14）
+    dictCode: '字段编码',
+    dictName: '字段名称',
     menuName: '所属菜单',
     subPageName: '所属子页面',
     subModuleName: '所属子模块',
-    fieldType: '字段类型',
+    fieldType: '控件类型',
     fileFormats: '允许文件格式',
     searchable: '是否可搜索',
     placeholder: '提示语',
@@ -125,6 +140,10 @@ export const mockDictDefinitions = [
   // 同上：甲方经营单元复用 name/status/amount 等 dictCode，只能追加在末尾
   ...customerBusinessUnitFields,
   ...panoramaAndAssignmentFields,
+  // 投标单位主体：新位置，全部字段都有本位置定义，不参与降级借用，放此处不影响既有命中
+  ...biddingUnitSubjectFields,
+  // 按地区配置人员的系统配置页：新位置，全部字段都有本位置定义，不参与降级借用
+  ...regionPersonFields,
   // 详情位置缺失定义的补齐：这些 dictCode 此前无任何定义，放末尾不改变任何既有位置的降级命中
   ...detailBackfillFields,
   // 一码一名拆分第 0 批：降级借用位置的本位置定义，必须排在最末，避免抢走其它位置的首个降级命中
@@ -140,6 +159,9 @@ export const mockDictDefinitions = [
 
 // 挂选项来源：状态/是否类引用枚举字典，人员/合同等标记为业务数据（登记表见 fieldOptionSources）
 applyFieldOptionSources(mockDictDefinitions)
+
+// 字典项引用计数按字段编排找字段所在实体，需要读字段定义（itemMappingCrud 不能反向 import 本文件）
+bindDictDefinitionsSource(() => mockDictDefinitions)
 
 // 种子数据统一补齐必填字段默认值（非必填），避免编辑老数据时 undefined→0 被误判为字段变更、污染审计日志
 mockDictDefinitions.forEach((d) => {
@@ -223,6 +245,8 @@ export function getDictDefinitionDetailMock(id) {
       (it) => it.dictCode === (found.enumCode || found.dictCode) && it.status === 1
     ).length,
     ...sharedEnumInfo(found),
+    // 与服务端改位置校验同口径的在用编排数（含降级解析到本定义的外部编排），供前端锁定所属位置
+    locationUsage: placementsUsing(found, mockDictDefinitions).length,
     creatorName: found.creatorName || '系统管理员'
   }
 }
@@ -251,7 +275,7 @@ export function getDictDefinitionOptionsMock() {
 /** 新增字典分类（字典编码全局唯一） */
 export function addDictDefinitionMock(data) {
   if (mockDictDefinitions.some((d) => d.dictCode === data.dictCode)) {
-    throw new Error('该字典编码已存在，请检查')
+    throw new Error('该字段编码已存在，请检查')
   }
   const item = {
     id: nextDefId++,
@@ -292,7 +316,7 @@ export function addDictDefinitionMock(data) {
     entityId: item.id,
     entityName: item.dictName,
     action: 'create',
-    summary: `新增字典分类「${item.dictName}」`,
+    summary: `新增字段定义「${item.dictName}」`,
     // 新建数据快照：日志里可见本次创建了哪些字段值
     data: item
   })
@@ -302,9 +326,10 @@ export function addDictDefinitionMock(data) {
 /** 更新字典分类（字典编码不可修改） */
 export function updateDictDefinitionMock(id, data) {
   const index = mockDictDefinitions.findIndex((d) => d.id === id)
-  if (index === -1) throw new Error('字典分类不存在')
+  if (index === -1) throw new Error('字段定义不存在')
   // 字典编码与字段类型创建后不可修改，编辑时剔除
   const { dictCode, fieldType, ...editable } = data || {}
+  assertLocationChangeAllowed(mockDictDefinitions[index], editable, mockDictDefinitions)
   // 变更前快照，用于计算字段级差异
   const before = { ...mockDictDefinitions[index] }
   const merged = { ...mockDictDefinitions[index], ...editable, updateTime: now() }
@@ -321,13 +346,15 @@ export function updateDictDefinitionMock(id, data) {
   const formatsChanged = JSON.stringify(beforeFormats) !== JSON.stringify(merged.fileFormats)
   const auditAfter = formatsChanged ? { ...auditBase, fileFormats: merged.fileFormats } : auditBase
   recordUpdate('dictDefinition', id, merged.dictName, before, auditAfter)
+  // 必填是位置层属性：定义里改了必填，同步到所属位置的字段编排，使修改在业务表单生效
+  syncRequiredToOwnPlacements(merged, before.required, mockDictDefinitions)
   return mockDictDefinitions[index]
 }
 
 /** 切换字典分类状态（启用/停用） */
 export function updateDictDefinitionStatusMock(id, status) {
   const index = mockDictDefinitions.findIndex((d) => d.id === id)
-  if (index === -1) throw new Error('字典分类不存在')
+  if (index === -1) throw new Error('字段定义不存在')
   const beforeStatus = mockDictDefinitions[index].status
   mockDictDefinitions[index].status = status
   mockDictDefinitions[index].updateTime = now()
@@ -337,16 +364,11 @@ export function updateDictDefinitionStatusMock(id, status) {
     entityId: id,
     entityName: mockDictDefinitions[index].dictName,
     action: 'status',
-    summary: `${status === 1 ? '启用' : '停用'}字典分类「${mockDictDefinitions[index].dictName}」`,
+    summary: `${status === 1 ? '启用' : '停用'}字段定义「${mockDictDefinitions[index].dictName}」`,
     before: { status: beforeStatus },
     after: { status }
   })
   return true
-}
-
-/** 编排记录是否落在定义自身所属位置 */
-function isOwnLocation(p, def) {
-  return p.menu === def.menu && p.subPage === def.subPage && p.subModule === def.subModule
 }
 
 /**
@@ -379,22 +401,24 @@ function deleteBlockReason(def) {
     (p) => p.dictCode === def.dictCode && !isOwnLocation(p, def) && resolvePlacementDef(p) === def
   )
   if (external.length) return `该字段被其他 ${external.length} 处编排引用，仅可停用`
-  const ownIds = new Set(own.map((p) => p.id))
+  // 统一转数字比较，防止 id 以字符串存储时漏拦（与 dictionaryPlacement.ts 口径一致）
+  const ownIds = new Set(own.map((p) => Number(p.id)))
   const linked = mockLinkageRules.filter(
     (r) =>
-      ownIds.has(r.targetPlacementId) ||
-      (r.conditions || []).some((c) => ownIds.has(c.sourcePlacementId))
+      ownIds.has(Number(r.targetPlacementId)) ||
+      (r.conditions || []).some((c) => ownIds.has(Number(c.sourcePlacementId)))
   )
   if (linked.length) return `该字段被 ${linked.length} 条联动规则引用，仅可停用`
   const sharedCode = mockDictDefinitions.some((d) => d !== def && d.dictCode === def.dictCode)
-  if (!sharedCode && countDictCodeUsage(def.dictCode) > 0) return '该字段已有业务数据，仅可停用'
+  // 按本定义所在位置的业务记录统计（全部字典通用，不再只认证照类型）
+  if (!sharedCode && countDefinitionUsage(def) > 0) return '该字段已有业务数据，仅可停用'
   return ''
 }
 
 /** 删除字典分类：有引用禁止删除；只删本定义的字典项，并清理本位置的编排记录 */
 export function deleteDictDefinitionMock(id) {
   const index = mockDictDefinitions.findIndex((d) => d.id === id)
-  if (index === -1) throw new Error('字典分类不存在')
+  if (index === -1) throw new Error('字段定义不存在')
   const removed = mockDictDefinitions[index]
   const { dictCode } = removed
   const reason = deleteBlockReason(removed)
@@ -429,7 +453,7 @@ export function deleteDictDefinitionMock(id) {
     entityId: id,
     entityName: removed.dictName,
     action: 'delete',
-    summary: `删除字典分类「${removed.dictName}」${cascade.length ? `（同时删除${cascade.join('、')}）` : ''}`,
+    summary: `删除字段定义「${removed.dictName}」${cascade.length ? `（同时删除${cascade.join('、')}）` : ''}`,
     // 删除前数据留档；级联删掉的字典项名称追加一行，删除侧单列展示（after 留空）
     changes: [
       ...snapshotFields('dictDefinition', removed, 'before'),
@@ -456,5 +480,5 @@ registerAuditBaseline('dictDefinition', {
   name: (d) => d.dictName,
   time: (d) => d.createTime,
   fallbackOperator: '超级管理员',
-  summary: (d, name) => `新增字典分类「${name}」`
+  summary: (d, name) => `新增字段定义「${name}」`
 })

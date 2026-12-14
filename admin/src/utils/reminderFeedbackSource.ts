@@ -16,12 +16,10 @@ export const FEEDBACK_COMPLETED_SOURCE_TYPES: readonly string[] = [
   // 计划时间类待办：提交跟进/反馈后按新计划时间兑现
   'opportunityFollow',
   'clueFollow',
-  // 标书制作/审核、借阅到期、证照到期、开标提醒：由业务数据变化对账关闭
-  'bidDocMaking',
-  'bidDocReview',
+  // 借阅到期、证照到期：由业务数据变化对账关闭
+  // （开标提醒不在此列：不自动关闭，由投标负责人手动完成）
   'licenseBorrow',
-  'creditLicense',
-  'biddingOpen'
+  'creditLicense'
 ]
 
 /**

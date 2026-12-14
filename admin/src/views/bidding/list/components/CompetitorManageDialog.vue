@@ -25,20 +25,13 @@
       <template #col:voidStatus="{ row }">
         <VoidStatusTag :status="row.voidStatus as string" />
       </template>
-      <!-- 作废需审批，不提供删除；已作废的只读留痕 -->
+      <!-- 作废需审批（在工作台审批中心处理），不提供删除；作废审批中、已作废只读留痕 -->
       <template #actions="{ row }">
         <ElButton
-          v-if="row.voidStatus === '作废审批中'"
-          link
-          type="primary"
-          @click="openVoid(row as unknown as Competitor, 'approve')"
-          >审批</ElButton
-        >
-        <ElButton
-          v-else-if="row.voidStatus !== '已作废'"
+          v-if="row.voidStatus !== '作废审批中' && row.voidStatus !== '已作废'"
           link
           type="danger"
-          @click="openVoid(row as unknown as Competitor, 'apply')"
+          @click="openVoid(row as unknown as Competitor)"
           >作废</ElButton
         >
       </template>
@@ -46,11 +39,9 @@
 
     <VoidApprovalDialog
       v-model="voidVisible"
-      :mode="voidMode"
       target-type="competitor"
       :target-id="voidRow?.id ?? null"
       :target-label="voidRow ? `竞对「${voidRow.company}」` : ''"
-      :reason="voidRow?.voidReason"
       @success="onVoidSuccess"
     />
 
@@ -197,18 +188,16 @@
     }
   }
 
-  // 作废申请/审批弹窗
+  // 作废申请弹窗（审批在工作台审批中心处理）
   const voidVisible = ref(false)
-  const voidMode = ref<'apply' | 'approve'>('apply')
   const voidRow = ref<Competitor | null>(null)
 
-  function openVoid(row: Competitor, mode: 'apply' | 'approve') {
+  function openVoid(row: Competitor) {
     voidRow.value = row
-    voidMode.value = mode
     voidVisible.value = true
   }
 
-  /** 作废申请/审批完成：刷新本弹窗列表并通知父级（父级同步竞对 Tab 与审批流程） */
+  /** 作废申请提交后：刷新本弹窗列表并通知父级（父级同步竞对 Tab 与审批流程） */
   async function onVoidSuccess() {
     await loadCompetitors()
     emit('success')

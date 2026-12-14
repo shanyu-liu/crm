@@ -54,16 +54,17 @@
           v-else
           :label="row.dictName"
           :prop="fieldKey(row)"
-          :required="row.required === 1"
+          :required="row.required === 1 && !isReadonly(row)"
           :rules="ruleFor(row)"
         >
           <!-- 标签逃生舱：页面可对特定字段自定义标签（如标签后附释义提示），design 态不启用；插槽名按数据键 -->
           <template v-if="!isDesign && $slots[`label:${fieldKey(row)}`]" #label>
             <slot :name="`label:${fieldKey(row)}`" :row="row" />
           </template>
-          <!-- 逃生舱：页面可对特定字段提供自定义控件（联动/特殊交互），design 态不启用，仍走通用控件 -->
+          <!-- 逃生舱：页面可对特定字段提供自定义控件（联动/特殊交互），design 态不启用，仍走通用控件；
+               字段权限只读的字段不走逃生舱（页面自定义控件不认只读），统一用禁用的通用控件展示 -->
           <slot
-            v-if="!isDesign && $slots[`field:${fieldKey(row)}`]"
+            v-if="!isDesign && !isReadonly(row) && $slots[`field:${fieldKey(row)}`]"
             :name="`field:${fieldKey(row)}`"
             :row="row"
             :value="activeModel[fieldKey(row)]"
@@ -81,7 +82,7 @@
             :searchable="row.searchable"
             :file-formats="row.fileFormats"
             :context="context"
-            :disabled="disabledCodes.includes(fieldKey(row))"
+            :disabled="isReadonly(row) || disabledCodes.includes(fieldKey(row))"
             @update:model-value="onInput(row, $event)"
           />
           <ElTag
@@ -91,7 +92,7 @@
             disable-transitions
             class="disabled-tag"
           >
-            分类已停用
+            定义已停用
           </ElTag>
         </ElFormItem>
       </div>
@@ -222,6 +223,11 @@
     return !!row.nodeType && row.nodeType !== 'field'
   }
 
+  /** 字段权限只读：取数时标 readonly=1 的字段，仅 runtime 生效（设计态取全量、不带只读标记） */
+  function isReadonly(row: PlacementFieldItem) {
+    return !isDesign.value && row.readonly === 1
+  }
+
   /** 节点样式：容器整行，字段按 colSpan/24 占列，列内边距由 gutter 折半 */
   function nodeStyle(row: PlacementFieldItem) {
     const pad = `0 ${props.gutter / 2}px`
@@ -242,7 +248,8 @@
   }
 
   function ruleFor(row: PlacementFieldItem): FormItemRule[] | undefined {
-    if (isDesign.value || isContainer(row)) return undefined
+    // 字段权限只读的字段当前人员填不了、保存时也会剔除，不做必填与格式校验，避免卡住提交
+    if (isDesign.value || isContainer(row) || isReadonly(row)) return undefined
     const rules: FormItemRule[] = []
     if (row.required === 1) {
       rules.push({ required: true, message: `请填写${row.dictName}`, trigger: 'submit' })

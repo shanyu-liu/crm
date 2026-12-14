@@ -47,8 +47,19 @@ async function main() {
   const [f0, f1, f2, f3] = overdue.sort((a, b) => a.id - b.id)
   const h0 = od.getOverdueFeedbackListMock(f0.id)
   const h1 = od.getOverdueFeedbackListMock(f1.id)
-  eq(h0.length === 1 && h0[0].status === '通过', true, '种子：首条超期费用有一条已通过反馈')
-  eq(h1.length === 1 && h1[0].status === '待审核', true, '种子：第二条超期费用有一条待审核反馈')
+  // 种子在当前那条之前补了驳回 / 撤回 / 通过的历史轮次，形态以最新一条（列表新的在前）为准
+  eq(h0[0]?.status === '通过', true, '种子：首条超期费用最新反馈已通过')
+  eq(h0.length > 1, true, '种子：首条超期费用带历史轮次（审批类型样本）')
+  eq(
+    h1[0]?.status === '待审核' && h1.filter((r: any) => r.status === '待审核').length === 1,
+    true,
+    '种子：第二条超期费用最新反馈待审核且仅一条在途'
+  )
+  eq(
+    od.getOverdueFeedbackListMock(f2.id).some((r: any) => ['通过', '待审核'].includes(r.status)),
+    false,
+    '种子：第三条起只有驳回 / 撤回历史，仍出首次反馈待办'
+  )
   eq(fee.getFeeDetailMock(f1.id).overdueFeedbackPending, true, '详情派生：反馈在审批中')
 
   // 对账：每条超期费用恰好一条未处理的超期待办；首条是跟进待办（键含 fb）
@@ -91,16 +102,32 @@ async function main() {
       od.addOverdueFeedbackMock({ feeId: f2.id, reason: 'x'.repeat(501), nextRemindTime: future }),
     '未还原因 ≤500 字'
   )
+  // 抄送人（交付 / 市场）必填，与延期申请同口径
+  const cc = { delivery: [1], market: [1] }
+  throws(
+    () =>
+      od.addOverdueFeedbackMock({
+        feeId: f2.id,
+        reason: 'x',
+        nextRemindTime: future,
+        ccRecipients: { delivery: [1] }
+      }),
+    '缺市场抄送人不能提交'
+  )
   // 提交 → 财务（孙丽丽 id=16）的待我审批可见 → 工作台审批中心通过
   const r2 = od.addOverdueFeedbackMock({
     feeId: f2.id,
     reason: '甲方年底封账，预计下月初退还',
     nextRemindTime: future,
-    attachments: [{ name: '催款函.pdf', size: 1024 }]
+    attachments: [{ name: '催款函.pdf', size: 1024 }],
+    ccRecipients: cc
   })
   const flowId = od.FEE_OVERDUE_FLOW_ID_BASE + r2.id
-  const flows = fee.getBiddingFeeApprovalFlows(f2.id).filter((x: any) => x.category === '超期反馈')
-  eq(flows.length, 1, '费用审批流含一条超期反馈')
+  // 种子历史轮次（驳回 / 撤回）也派生审批流，这里只核对新提交那条在途流
+  const flows = fee
+    .getBiddingFeeApprovalFlows(f2.id)
+    .filter((x: any) => x.category === '超期反馈' && x.status === '审批中')
+  eq(flows.length, 1, '费用审批流含一条在途超期反馈')
   eq(flows[0]?.status, '审批中', '新提交反馈审批流为审批中')
   eq(fee.getFeeFlowApplicationMock(flowId)?.kind, 'overdue', '审批流 → 申请单按号段取到超期反馈')
   const finOp = { id: 16, name: '孙丽丽', isAdmin: false }
@@ -164,7 +191,8 @@ async function main() {
   const r3 = od.addOverdueFeedbackMock({
     feeId: f3.id,
     reason: '资料补交中',
-    nextRemindTime: future
+    nextRemindTime: future,
+    ccRecipients: cc
   })
   throws(() => od.reviewOverdueFeedbackMock({ id: r3.id, pass: false }), '驳回须填意见')
   od.reviewOverdueFeedbackMock({ id: r3.id, pass: false, comment: '原因不清楚，请补充进展' })
@@ -174,7 +202,8 @@ async function main() {
   const r3b = od.addOverdueFeedbackMock({
     feeId: f3.id,
     reason: '已补充进展',
-    nextRemindTime: future
+    nextRemindTime: future,
+    ccRecipients: cc
   })
   eq(r3b.status, '待审核', '驳回后可重新提交')
 

@@ -128,7 +128,7 @@
       <ElResult
         :icon="failureCount ? 'warning' : 'success'"
         :title="failureCount ? '导入完成（部分失败）' : '导入完成'"
-        :sub-title="`成功 ${submitOkCount} 条，失败 ${failureCount} 条`"
+        :sub-title="`成功 ${submitOkCount} 条，${approvalCount ? `已提交审批 ${approvalCount} 条，` : ''}失败 ${failureCount} 条`"
       />
       <div v-if="failureCount" class="invalid-toolbar result-toolbar">
         <ElButton size="small" :icon="Download" @click="exportFailures">
@@ -232,11 +232,16 @@
     enrich: props.enrich,
     submitRow: props.submitRow,
     batchSize: props.batchSize,
-    preload: props.preload
+    preload: props.preload,
+    beforeSubmit: props.beforeSubmit
   })
 
   const busy = computed(() => parsing.value || submitting.value)
-  const submitOkCount = computed(() => submitResults.value.filter((r) => r.success).length)
+  // 成功只计直接入库的行；转为提交审批的行单独计数
+  const submitOkCount = computed(
+    () => submitResults.value.filter((r) => r.success && !r.approval).length
+  )
+  const approvalCount = computed(() => submitResults.value.filter((r) => r.approval).length)
   const failedResults = computed(() => submitResults.value.filter((r) => !r.success))
   const failureCount = computed(() => invalidRows.value.length + failedResults.value.length)
   const invalidIssues = computed(() =>

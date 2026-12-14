@@ -1,7 +1,7 @@
 import zipfile, os
 from pathlib import Path
 from xml.sax.saxutils import escape
-src=Path(r'F:\Crm\docs\01-需求与规划\20261110-CRM平台-SRS需求规格说明书-V1.0.md'); out=Path(r'F:\临时\CRM平台-功能清单-V1.0.docx')
+src=Path(r'F:\Crm\docs\01-需求与规划\20261211-CRM平台-SRS需求规格说明书-V1.0.md'); out=Path(r'F:\临时\CRM平台-功能清单-V1.0.docx')
 text=src.read_text(encoding='utf-8')
 s32=text.index('### 3.2 需求功能清单'); e32=text.index('### 3.3 页面功能清单',s32); l32=text[s32:e32].splitlines(); h32=next(i for i,l in enumerate(l32) if l.startswith('| 一级菜单 | 二级菜单 | 功能说明 |'))
 base=[]; prev=['','','']
@@ -51,7 +51,7 @@ ct='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http:
 rels='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'''
 styles='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'''
 sect='<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="650" w:right="600" w:bottom="650" w:left="600"/></w:sectPr>'
-body=para('CRM平台功能清单',True,'1F4E78',40,80)+para('依据：20261110-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-11-10',False,'666666',16,100)+para(f'本清单按一级模块和二级菜单汇总，共 {len(groups)} 项；每行的功能概述合并该菜单下的页面功能，保留主要业务动作和规则。',False,'000000',18,120)
+body=para('CRM平台功能清单',True,'1F4E78',40,80)+para('依据：20261211-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-12-14',False,'666666',16,100)+para(f'本清单按一级模块和二级菜单汇总，共 {len(groups)} 项；每行的功能概述合并该菜单下的页面功能，保留主要业务动作和规则。',False,'000000',18,120)
 grid='<w:tblGrid>'+''.join(f'<w:gridCol w:w="{w}"/>' for w in W)+'</w:tblGrid>'
 rows_xml=[row(['序号','一级模块','二级菜单','功能概述'],True)]
 for i,g in enumerate(groups,1): rows_xml.append(row([i,g[0],g[1],['• '+x for x in g[2]]],False,i))

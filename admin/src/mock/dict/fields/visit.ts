@@ -172,7 +172,7 @@ export const visitFields = [
     dictName: '反馈附件',
     ...loc('customer', 'visit_record', 'todo_feedback'),
     fieldType: 'file',
-    placeholder: '最多 5 个文件，单个不超过 20MB',
+    placeholder: '最多 5 个文件，单个不超过 50MB',
     status: 1,
     remark: '待办反馈附件（多文件上传，走插槽渲染）',
     createTime: '2025-03-01 09:00:00',

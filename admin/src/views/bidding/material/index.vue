@@ -29,11 +29,12 @@
               <AuditTab
                 ref="auditTabRef"
                 :can-audit="currentUser.canAudit"
+                :current-user-id="currentUser.id"
                 @changed="refreshMaterialPanel"
               />
             </ElTabPane>
 
-            <ElTabPane label="分类配置" name="category">
+            <ElTabPane v-if="canCategory" label="分类配置" name="category">
               <CategoryConfigTab ref="categoryConfigRef" @changed="refreshCategoryTree" />
             </ElTabPane>
 
@@ -48,8 +49,9 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, nextTick, onMounted } from 'vue'
+  import { ref, reactive, computed, nextTick, onMounted } from 'vue'
   import { getMaterialCurrentUser } from '@/api/biddingMaterial'
+  import { useAuth } from '@/composables/useAuth'
   import CategoryTree from './components/CategoryTree.vue'
   import MaterialListPanel from './components/MaterialListPanel.vue'
   import AuditTab from './components/AuditTab.vue'
@@ -58,11 +60,17 @@
 
   defineOptions({ name: 'BiddingMaterial' })
 
+  // 按钮权限：分类配置页签按 bidding:material:category 控制
+  const { hasAuth } = useAuth()
+  const canCategory = computed(() => hasAuth('bidding:material:category'))
+
   const activeTab = ref('library')
   const activeManageTab = ref('audit')
   const selectedCategoryId = ref(0)
   // 当前用户（含是否管理员，控制回收站页签可见性）
   const currentUser = reactive({
+    // 人员档案编号：上传审核页签据此识别上传人本人
+    id: null as number | null,
     name: '',
     isAdmin: false,
     canAudit: false,
@@ -116,6 +124,7 @@
       if (data) Object.assign(currentUser, data)
     } catch {
       Object.assign(currentUser, {
+        id: null,
         isAdmin: false,
         canAudit: false,
         canRecycle: false,

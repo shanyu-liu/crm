@@ -8,7 +8,7 @@ import request from '@/utils/http'
  */
 
 /** 无合同报备审批状态 */
-export type BlankDraftApprovalStatus = '审批中' | '审批通过' | '已驳回'
+export type BlankDraftApprovalStatus = '审批中' | '审批通过' | '已驳回' | '已撤回'
 
 /** 附件/图片条目（原型阶段仅记录文件名与大小 KB） */
 export interface BlankDraftFile {
@@ -82,7 +82,8 @@ export function getBlankDraftApprovalList(params?: {
   /** 申请编号（模糊匹配） */
   code?: string
   applyItem?: string
-  applicant?: string
+  /** 申请人的人员档案编号（精确匹配，不按姓名匹配；缺编号的历史单不命中） */
+  applicantId?: number | string
   status?: BlankDraftApprovalStatus | ''
   /** 申请时间范围起（YYYY-MM-DD，含当日） */
   startTime?: string

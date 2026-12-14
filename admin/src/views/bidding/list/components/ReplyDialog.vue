@@ -1,6 +1,6 @@
 <!-- 质疑回复登记弹窗：登记招标方回复内容 -->
 <template>
-  <ElDrawer v-model="visible" title="登记质疑回复" size="1600px" @closed="handleClosed">
+  <ElDrawer v-model="visible" title="登记回复" size="1600px" @closed="handleClosed">
     <ElDescriptions v-if="challenge" :column="1" border size="small" class="ch-info">
       <ElDescriptionsItem label="关联项目">{{ challenge.biddingName }}</ElDescriptionsItem>
       <ElDescriptionsItem label="质疑内容">{{ challenge.content }}</ElDescriptionsItem>
@@ -69,8 +69,8 @@
       await replyChallenge({
         id: props.challenge.id,
         replyContent: form.replyContent,
-        // 待审核登记回复后转为已回复，其余状态保持不变
-        status: props.challenge.status === '待审核' ? '已回复' : props.challenge.status
+        // 只有待审核的质疑能打开本弹窗，登记后转为已回复
+        status: '已回复'
       })
       ElMessage.success('回复已登记')
       visible.value = false

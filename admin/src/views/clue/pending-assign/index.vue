@@ -4,97 +4,33 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="线索编号">
-          <ElInput v-model="filterForm.code" placeholder="输入线索编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerUnitName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="联系人姓名"
-          ><ElInput v-model="filterForm.contactName" placeholder="输入联系人姓名" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人电话"
-          ><ElInput v-model="filterForm.contactPhone" placeholder="输入联系人电话" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人地址"
-          ><ElInput v-model="filterForm.contactAddress" placeholder="输入联系人地址" clearable
-        /></ElFormItem>
-        <ElFormItem label="线索来源">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.sourceType"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in CLUE_SOURCE_TYPE_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="负责人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.ownerId"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.creatorName"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="n in creatorOptions" :key="n" :label="n" :value="n" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="分配状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.assignStatus"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in CLUE_ASSIGN_STATUS_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建时间">
-          <ElDatePicker
-            v-model="filterForm.createTimeRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            clearable
-          />
-        </ElFormItem>
+        <!-- 筛选项及负责人/创建人候选加载见 CluePendingFilterFields -->
+        <CluePendingFilterFields :form="filterForm" />
       </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-toolbar">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :disabled="selectedRows.length === 0" @click="openBatchAssign">
+        <!-- 工具栏按钮按 clue:pending-assign:* 按钮权限显隐 -->
+        <ElButton
+          v-if="hasAuth('clue:pending-assign:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('clue:pending-assign:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
+        <ElButton
+          v-if="hasAuth('clue:pending-assign:batch-assign')"
+          type="primary"
+          :disabled="selectedRows.length === 0"
+          @click="openBatchAssign"
+        >
           批量分配{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
         </ElButton>
       </div>
@@ -116,11 +52,16 @@
           @selection-change="handleSelectionChange"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 客户单位：链接跳详情 -->
+          <!-- 客户单位：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:customerUnitName="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">{{
-              row.customerUnitName || '-'
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('clue:pending-assign:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >{{ row.customerUnitName || '-' }}</ElButton
+            >
+            <span v-else>{{ row.customerUnitName || '-' }}</span>
           </template>
           <!-- 地区：regionPath 数组 → 省市文本 -->
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
@@ -162,13 +103,27 @@
               >未转化</ElTag
             >
           </template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
-            <ElButton link type="success" @click="openAssign(row as Clue)">{{
-              (row as Clue).assignStatus === 2 ? '调整负责人' : '分配'
-            }}</ElButton>
-            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
+          <!-- 操作列：行内按钮全无权限时不提供插槽，整列隐藏；分配与调整负责人共用 assign -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('clue:pending-assign:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="hasAuth('clue:pending-assign:assign')"
+              link
+              type="success"
+              @click="openAssign(row as Clue)"
+              >{{ (row as Clue).assignStatus === 2 ? '调整负责人' : '分配' }}</ElButton
+            >
+            <AuditLogButton
+              v-if="hasAuth('clue:pending-assign:audit-log')"
+              entity-type="clue"
+              :entity-id="(row as Clue).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -195,11 +150,19 @@
       :user-options="assignUserOptions"
       :recommended-by-rule="recommendedByRule"
       :default-owner-id="defaultOwnerId"
+      :current-owner-id="assignTarget?.ownerId ?? null"
+      :current-owner-name="assignTarget?.ownerName || ''"
+      :assigned-count="selectedRows.filter((r) => r.assignStatus === 2).length"
       @success="handleAssigned"
     />
 
     <!-- 线索详情抽屉 -->
-    <ClueDetailDrawer v-model:open="detailVisible" :clue-id="currentId" @converted="fetchList" />
+    <ClueDetailDrawer
+      v-model:open="detailVisible"
+      :clue-id="currentId"
+      hide-convert
+      @converted="fetchList"
+    />
   </div>
 </template>
 
@@ -213,9 +176,6 @@
     getCluePendingList,
     formatClueRegion,
     sourceTypeMap,
-    CLUE_SOURCE_TYPE_OPTIONS,
-    CLUE_ASSIGN_STATUS_OPTIONS,
-    getClueCreatorOptions,
     clueAssignStatusMap,
     clueAuditStatusMap,
     clueValidStatusMap,
@@ -228,14 +188,17 @@
   import { fetchAllPages } from '@/utils/http/pagination'
   import { formatRefLabel } from '@/utils/businessCode'
   import { useClueDerivedExport } from '../list/exportConfig'
+  import { createCluePendingFilterForm, buildCluePendingQuery } from './filterQuery'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CluePendingFilterFields from './components/CluePendingFilterFields.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import ClueDetailDrawer from '../list/components/ClueDetailDrawer.vue'
   import ClueAssignDrawer from './components/ClueAssignDrawer.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'CluePendingAssign' })
 
@@ -265,26 +228,8 @@
   const loading = ref(false)
   const tableData = ref<Clue[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({
-    code: '',
-    customerUnitName: '',
-    contactName: '',
-    contactPhone: '',
-    contactAddress: '',
-    sourceType: undefined as number | undefined,
-    // 不设有效性筛选：分配列表服务端固定排除作废线索，选「无效」恒为空、选「有效」等于不选
-    // 负责人
-    ownerId: undefined as number | undefined,
-    // 创建人名称（含「系统爬虫」「系统」等非人员账户）
-    creatorName: undefined as string | undefined,
-    // 分配状态筛选：1待分配 2已分配（不选则全量）
-    assignStatus: undefined as number | undefined,
-    // 创建时间范围 [起, 止]，daterange 组件绑定
-    createTimeRange: undefined as [string, string] | undefined
-  })
-  const userOptions = ref<UserOption[]>([])
-  // 创建人筛选下拉选项（含「系统爬虫」「系统」等非人员账户）
-  const creatorOptions = ref<string[]>([])
+  // 筛选表单：字段定义、初始值与查询参数组装见 filterQuery.ts
+  const filterForm = reactive(createCluePendingFilterForm())
 
   // 配置驱动表格标签配色：分配状态(assignStatus)、有效性(validStatus)列走 tagMaps
   const listTagMaps = {
@@ -321,6 +266,14 @@
   const tableRef = ref()
   const selectedRows = ref<Clue[]>([])
 
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 clue:pending-assign:* 判定
+  const { hasAuth } = useAuth()
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'assign', 'audit-log'].some((a) => hasAuth(`clue:pending-assign:${a}`))
+  )
+
   // 分配弹窗（单条/批量共用，isBatch 区分）
   const assignVisible = ref(false)
   const assignTarget = ref<Clue | null>(null)
@@ -330,7 +283,7 @@
   // 当前单条分配是否命中地域规则推荐（命中时弹窗提示「可修改」）
   const recommendedByRule = ref(false)
 
-  // 分配抽屉的负责人下拉：只列启用人员（筛选栏的负责人下拉仍含停用人员，便于按历史负责人查询）
+  // 分配抽屉的负责人下拉：只列启用人员（筛选栏的负责人下拉按可见人员范围，含停用人员，便于按历史负责人查询）
   const assignUserOptions = ref<UserOption[]>([])
 
   /** 表格多选变化（引擎回传泛型行，转回 Clue） */
@@ -338,28 +291,15 @@
     selectedRows.value = rows as unknown as Clue[]
   }
 
-  /** 加载负责人下拉选项 */
+  /** 加载分配抽屉的负责人候选（只列启用人员；筛选栏人员由 CluePendingFilterFields 加载） */
   async function loadUsers() {
     try {
       const list = await fetchAllPages((p) => getUserList(p))
-      userOptions.value = list.map((u: any) => ({ id: u.id, name: u.name }))
       assignUserOptions.value = list
         .filter((u: any) => Number(u.status) === 1)
         .map((u: any) => ({ id: u.id, name: u.name }))
     } catch {
-      userOptions.value = []
       assignUserOptions.value = []
-    }
-  }
-
-  /** 加载创建人筛选下拉选项（去重，含「系统爬虫」「系统」等非人员账户；失败静默留空） */
-  async function loadCreatorOptions() {
-    try {
-      // 取分配页口径：含待分配线索的创建人，默认口径只算已分配会漏掉这部分
-      const { data } = await getClueCreatorOptions('pending')
-      creatorOptions.value = data || []
-    } catch {
-      creatorOptions.value = []
     }
   }
 
@@ -382,17 +322,7 @@
     loading.value = true
     try {
       const { data } = await getCluePendingList({
-        code: filterForm.code || undefined,
-        customerUnitName: filterForm.customerUnitName || undefined,
-        contactName: filterForm.contactName || undefined,
-        contactPhone: filterForm.contactPhone || undefined,
-        contactAddress: filterForm.contactAddress || undefined,
-        sourceType: filterForm.sourceType,
-        ownerId: filterForm.ownerId,
-        creatorName: filterForm.creatorName,
-        assignStatus: filterForm.assignStatus,
-        startTime: filterForm.createTimeRange?.[0],
-        endTime: filterForm.createTimeRange?.[1],
+        ...buildCluePendingQuery(filterForm),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -410,17 +340,7 @@
     fetchAll: () =>
       fetchAllPages((p) =>
         getCluePendingList({
-          code: filterForm.code || undefined,
-          customerUnitName: filterForm.customerUnitName || undefined,
-          contactName: filterForm.contactName || undefined,
-          contactPhone: filterForm.contactPhone || undefined,
-          contactAddress: filterForm.contactAddress || undefined,
-          sourceType: filterForm.sourceType,
-          ownerId: filterForm.ownerId,
-          creatorName: filterForm.creatorName,
-          assignStatus: filterForm.assignStatus,
-          startTime: filterForm.createTimeRange?.[0],
-          endTime: filterForm.createTimeRange?.[1],
+          ...buildCluePendingQuery(filterForm),
           ...p
         })
       ),
@@ -434,18 +354,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      customerUnitName: '',
-      contactName: '',
-      contactPhone: '',
-      contactAddress: '',
-      sourceType: undefined,
-      ownerId: undefined,
-      creatorName: undefined,
-      assignStatus: undefined,
-      createTimeRange: undefined
-    })
+    Object.assign(filterForm, createCluePendingFilterForm())
     handleSearch()
   }
 
@@ -457,14 +366,14 @@
 
   /**
    * 打开单条分配弹窗
-   * 已分配记录：回填当前负责人便于调整（不再按地域推荐，尊重现有指派）；
+   * 已分配记录（调整负责人）：展示原负责人，下拉中原负责人不可选，不预填（不按地域推荐）；
    * 待分配记录：按地域规则预填推荐负责人，管理员可修改。
    */
   async function openAssign(row: Clue) {
     isBatch.value = false
     assignTarget.value = row
     if (row.assignStatus === 2 && row.ownerId != null) {
-      defaultOwnerId.value = row.ownerId
+      defaultOwnerId.value = undefined
       recommendedByRule.value = false
     } else {
       const recommended = await fetchRecommendedOwner(row.id)
@@ -474,10 +383,10 @@
     assignVisible.value = true
   }
 
-  /** 打开批量分配弹窗（多条不同地域，不做推荐预填） */
+  /** 打开批量分配弹窗（多条不同地域，不做推荐预填）；可同时勾选待分配与已分配线索 */
   function openBatchAssign() {
     if (selectedRows.value.length === 0) {
-      ElMessage.warning('请先勾选待分配线索')
+      ElMessage.warning('请先勾选线索')
       return
     }
     isBatch.value = true
@@ -494,9 +403,9 @@
     fetchList()
   }
 
+  // 筛选栏负责人/创建人候选由 CluePendingFilterFields 自行加载
   onMounted(() => {
     loadUsers()
-    loadCreatorOptions()
     fetchList()
   })
 </script>

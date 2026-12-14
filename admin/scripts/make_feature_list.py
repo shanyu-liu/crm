@@ -8,7 +8,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
-src=Path(r'F:\Crm\docs\01-需求与规划\20261110-CRM平台-SRS需求规格说明书-V1.0.md')
+src=Path(r'F:\Crm\docs\01-需求与规划\20261211-CRM平台-SRS需求规格说明书-V1.0.md')
 outdir=Path(r'F:\临时'); outdir.mkdir(parents=True,exist_ok=True)
 out=outdir/'CRM平台-功能清单-V1.0.docx'
 text=src.read_text(encoding='utf-8')
@@ -56,7 +56,7 @@ styles=doc.styles; styles['Normal'].font.name='Microsoft YaHei'; styles['Normal'
 p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER; p.paragraph_format.space_after=Pt(4)
 r=p.add_run('CRM平台功能清单'); r.bold=True; r.font.name='Microsoft YaHei'; r._element.rPr.rFonts.set(qn('w:eastAsia'),'Microsoft YaHei'); r.font.size=Pt(20); r.font.color.rgb=RGBColor(31,78,121)
 p=doc.add_paragraph(); p.alignment=WD_ALIGN_PARAGRAPH.CENTER; p.paragraph_format.space_after=Pt(12)
-r=p.add_run('依据：20261110-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-11-10'); r.font.size=Pt(9); r.font.color.rgb=RGBColor(89,89,89)
+r=p.add_run('依据：20261211-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-12-14'); r.font.size=Pt(9); r.font.color.rgb=RGBColor(89,89,89)
 # summary
 p=doc.add_paragraph(); p.paragraph_format.space_after=Pt(8); r=p.add_run(f'本清单按需求说明书 3.3 页面功能清单逐项整理，共 {len(rows)} 项，覆盖工作台、线索、商机、招投标、合同、客户及系统配置。'); r.font.size=Pt(10)
 # table

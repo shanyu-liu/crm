@@ -86,7 +86,7 @@ function bondTarget(): { bidding: any; contract: any } | null {
     call('GET', '/admin/crm/bidding/list', { params: { page: 1, pageSize: 999 } }) as any
   ).list as any[]
   for (const b of biddings) {
-    if (!b.bidderUnit || !b.industryLine || b.status === '项目作废') continue
+    if (!b.bidderUnit || !b.industryLine || b.voided) continue
     const cs = (
       call('GET', '/admin/crm/contract/list', {
         params: { biddingId: b.id, page: 1, pageSize: 999 }
@@ -212,9 +212,13 @@ function probeFilter() {
       { applyDeptId: sample.applyDeptId },
       (r) => r.applyDeptId === sample.applyDeptId
     )
-    const who = String(sample.applicant).slice(0, 1)
-    const whoHit = feeList({ applicant: who })
-    ok(whoHit.length > 0 && whoHit.every((r) => r.applicant.includes(who)), '发起人模糊筛选')
+    // 发起人按人员档案编号精确匹配（D83），不再按姓名包含匹配
+    ok(sample.applicantId != null, '发起人样本应带人员档案编号')
+    partial(
+      '发起人',
+      { applicantId: sample.applicantId },
+      (r) => r.applicantId === sample.applicantId
+    )
     const acc = String(sample.payeeAccount).split('、')[0].slice(0, 4)
     const accHit = feeList({ payeeAccount: acc })
     ok(
@@ -284,7 +288,7 @@ function probeAdd() {
     call('GET', '/admin/crm/bidding/list', { params: { page: 1, pageSize: 500 } }) as any
   ).list as any[]
   // 须有投标单位与行业线，否则提交校验（出款单位/行业线必填）会拦下
-  const bidding = biddings.find((b) => b.status !== '已作废' && b.bidderUnit && b.industryLine)
+  const bidding = biddings.find((b) => !b.voided && b.bidderUnit && b.industryLine)
   ok(!!bidding, '找到未作废且有投标单位/行业线的项目')
   const detail = call('GET', `/admin/crm/bidding/detail/${bidding.id}`) as any
   const acc = (name: string, amount: number) => ({
@@ -501,7 +505,7 @@ function probeAdd() {
     (r) => r.sourceType === 'biddingFeeRefund' && r.sourceId === draft.id && r.status === 1
   )
   eq(rh.length, 1, '通过后派一条回款提醒待办')
-  eq(rh[0]?.deadline, `${dayOffset(60)} 18:00`, '回款待办截止=新日期 18:00')
+  eq(rh[0]?.deadline, `${dayOffset(60)} 23:59`, '回款待办截止=新日期当日 23:59')
   refuse(() => review(e1.id, true), '已审批不可重复审批')
   // 再次延期：起点变为新日期；旧待办关闭、新待办派发
   const e2 = ext(draft.id, { newDueDate: dayOffset(90) }) as any
@@ -510,7 +514,7 @@ function probeAdd() {
     (r) => r.sourceType === 'biddingFeeRefund' && r.sourceId === draft.id && r.status === 1
   )
   eq(rh2.length, 1, '再次延期只保留一条待处理回款待办')
-  eq(rh2[0]?.deadline, `${dayOffset(90)} 18:00`, '待办截止随最新延期')
+  eq(rh2[0]?.deadline, `${dayOffset(90)} 23:59`, '待办截止随最新延期')
   // 驳回不改日期
   const e3 = ext(draft.id, { newDueDate: dayOffset(100) }) as any
   review(e3.id, false, '不同意')
@@ -520,7 +524,7 @@ function probeAdd() {
     '驳回不改预计回款时间'
   )
 
-  // 审批记录接入：费用申请 + 各次延期，按类别排；延期可经通用审批入口就地处理
+  // 审批记录接入：费用申请 + 各次延期，按类别排；延期在费用详情只读，只能经工作台审批中心处理
   const flows = (id: number) =>
     call('GET', '/admin/sys/approval-flow/list', {
       params: { entityType: 'biddingFee', entityId: id }
@@ -534,17 +538,38 @@ function probeAdd() {
     '已审批延期不可再处理'
   )
   const e4 = ext(draft.id, { newDueDate: dayOffset(120) }) as any
-  const pendingFlow = flows(draft.id).find((f) => f.category === '费用延期' && f.handleable)
-  ok(!!pendingFlow, '待审核延期在审批记录里可处理')
+  // 按新增的那条取待审核延期，不依赖 handleable（详情侧已一律置为只读）
+  const seenFlowIds = new Set(fl.map((f) => f.id))
+  const pendingFlow = flows(draft.id).find(
+    (f) => f.category === '费用延期' && !seenFlowIds.has(f.id)
+  )
+  ok(!!pendingFlow, '新延期在审批记录里有对应条目')
+  // 取不到就尽早失败：否则后续只读断言与 refuse 会因 undefined / TypeError 被误判通过
+  if (!pendingFlow) throw new Error('未找到新增延期审批记录')
+  ok(!pendingFlow.handleable, '待审核延期在费用详情审批记录里只读')
   eq(
     pendingFlow?.subject,
     `预计回款时间 ${dayOffset(90)} → ${dayOffset(120)}`,
     '审批记录展示原→新日期'
   )
-  call('POST', '/admin/sys/approval-flow/handle', {
-    data: { id: pendingFlow.id, result: '通过', comment: '审批记录通过', operatorId: 1 }
+  // 通用就地审批入口拒绝延期号段；改由工作台审批中心处理
+  refuse(
+    () =>
+      call('POST', '/admin/sys/approval-flow/handle', {
+        data: { id: pendingFlow.id, result: '通过', comment: '详情就地通过', operatorId: 1 }
+      }),
+    '费用详情不可就地审批延期'
+  )
+  call('POST', '/admin/crm/approval-center/handle', {
+    data: {
+      sourceType: 'biddingFee',
+      sourceId: pendingFlow.id,
+      action: 'approve',
+      comment: '审批中心通过',
+      operatorId: 1
+    }
   })
-  eq(extList(draft.id).find((e) => e.id === e4.id)?.status, '通过', '审批记录处理回写延期申请')
+  eq(extList(draft.id).find((e) => e.id === e4.id)?.status, '已通过', '审批中心处理回写延期申请')
   eq(
     feeList().find((r) => r.id === draft.id).expectedRefundDate,
     dayOffset(120),
@@ -743,7 +768,7 @@ function probeRepay() {
   )
   // 作废项目下的费用一律不可写（服务端 assertBiddingEditable），样本须避开
   const projectAlive = (id: number) =>
-    (call('GET', `/admin/crm/bidding/detail/${id}`) as any)?.status !== '项目作废'
+    !(call('GET', `/admin/crm/bidding/detail/${id}`) as any)?.voided
   if (pendingFee && projectAlive(pendingFee.biddingId)) {
     refuse(() => repay({ feeId: pendingFee.id, amount: 1 }), '未审批通过的费用不可还款')
   }
@@ -836,8 +861,7 @@ function probeTransfer() {
       passed++
     }
   }
-  const alive = (id: number) =>
-    (call('GET', `/admin/crm/bidding/detail/${id}`) as any)?.status !== '项目作废'
+  const alive = (id: number) => !(call('GET', `/admin/crm/bidding/detail/${id}`) as any)?.voided
   const avail = (x: any) => x.unconfirmedAmount - x.confirmingAmount
   const pick = (t: string) =>
     feeList().find(
@@ -848,7 +872,7 @@ function probeTransfer() {
         x.voidStatus === '正常' &&
         alive(x.biddingId) &&
         // 招标文件费须项目中标后才能转项目成本
-        (t !== '招标文件费' || x.biddingStatus === '已中标')
+        (t !== '招标文件费' || x.biddingResult === '已中标')
     )
   // 投标保证金不可转项目成本
   ;['投标保证金'].forEach((t) => {
@@ -916,7 +940,7 @@ function probeApplyReview() {
   const bidding = (
     (call('GET', '/admin/crm/bidding/list', { params: { page: 1, pageSize: 999 } }) as any)
       .list as any[]
-  ).find((b) => b.status !== '项目作废' && b.industryLine && b.bidderUnit)
+  ).find((b) => !b.voided && b.industryLine && b.bidderUnit)
   ok(!!bidding, '审批样本：应有可提交费用的项目')
   if (!bidding) return
   const handle = (id: number, result: string, comment = '') =>

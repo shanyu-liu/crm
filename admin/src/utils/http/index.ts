@@ -3,7 +3,7 @@ import { useUserStore } from '@/store/modules/user'
 import { ApiStatus } from './status'
 import { HttpError, handleError, showError, showSuccess } from './error'
 import { $t } from '@/locales'
-import { matchMock } from './mockRegistry'
+import { matchMock, runMockPermGuards } from './mockRegistry'
 import { clampPageParams } from './pagination'
 
 /** 请求配置常量 */
@@ -223,6 +223,8 @@ async function request<T = any>(
     }
     if (handler) {
       try {
+        // 接口权限守卫：登录人无对应权限时抛错，走下方 catch 统一提示
+        runMockPermGuards(config.method || 'GET', config.url || '')
         const mockData = handler({
           // 与真实后端一致：分页接口单页条数超过上限时截断
           params: clampPageParams(config.params),

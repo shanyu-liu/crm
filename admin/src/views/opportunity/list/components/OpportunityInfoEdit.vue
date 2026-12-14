@@ -39,18 +39,16 @@
             @update:model-value="onCustomerChange($event, set)"
           />
         </template>
-        <template #field:customerGrade="{ value, set }">
-          <ElSelect
-            :model-value="value"
-            placeholder="请选择客户等级"
-            clearable
-            style="width: 100%"
-            @change="set"
+        <!-- 客户等级：选所属客户后按客户档案带出，只读不手选（3.5.4.1-1） -->
+        <template #field:customerGrade="{ value }">
+          <ElTag
+            v-if="value"
+            :type="gradeTagMap[value as string]?.tagType || 'info'"
+            disable-transitions
           >
-            <ElOption label="A 级（高价值）" value="A" />
-            <ElOption label="B 级（中价值）" value="B" />
-            <ElOption label="C 级（低价值）" value="C" />
-          </ElSelect>
+            {{ gradeTagMap[value as string]?.label || value }}
+          </ElTag>
+          <span v-else class="readonly-text">-</span>
         </template>
         <template #field:attachments="{ value, set }">
           <CustomerAttachmentField
@@ -78,8 +76,6 @@
       label-width="150px"
       class="fixed-form"
     >
-
-
       <section v-if="businessTypes.length" class="form-section project-section">
         <div class="section-heading">
           <div>
@@ -207,16 +203,14 @@
     SOURCE_OPTIONS,
     sourceMap,
     LEAD_LEVEL_OPTIONS,
-    OPPO_INDUSTRY_LINE_OPTIONS,
     BUSINESS_TYPE_OPTIONS,
     createSupportFields,
     createCompactFields,
     stageTagMap,
     type Opportunity
   } from '@/api/opportunity'
-  import { getCustomerTree, type Customer } from '@/api/customer'
-  import { getUserList } from '@/api/organization'
-  import { useUserStore } from '@/store/modules/user'
+  import { getCustomerTree, gradeTagMap, type Customer } from '@/api/customer'
+  import { getCurrentPerson } from '@/api/organization'
   import CustomerAttachmentField from '@/views/customer/archive/components/CustomerAttachmentField.vue'
   import type { CustomerAttachment } from '@/api/customer'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
@@ -241,6 +235,7 @@
   interface DeptNode {
     id: number
     name: string
+    customerGrade?: string
     children?: DeptNode[]
   }
 
@@ -257,7 +252,6 @@
     creatorDeptName: '',
     createTime: ''
   })
-  const userStore = useUserStore()
 
   // 项目类型本地镜像：引擎渲染 businessTypes，值经 field-change/loaded 同步至此，驱动固定分区联动显隐
   const businessTypes = ref<number[]>([])
@@ -269,12 +263,11 @@
     compactFields: createCompactFields()
   })
 
-  // 注入编码枚举选项：source/leadLevel/businessTypes 为编码对象，industryLine 为名称字符串
+  // 注入编码枚举选项：source/leadLevel/businessTypes 为编码对象（行业线不属于商机，不录入）
   const extraOptions = computed<Record<string, FieldOption[]>>(() => ({
     source: SOURCE_OPTIONS,
     leadLevel: LEAD_LEVEL_OPTIONS,
-    businessTypes: BUSINESS_TYPE_OPTIONS,
-    industryLine: OPPO_INDUSTRY_LINE_OPTIONS
+    businessTypes: BUSINESS_TYPE_OPTIONS
   }))
   // 固定分区动态校验：专属字段组必填仅在对应项目类型勾选时生效，避免隐藏字段拦截提交
   const fixedRules = computed<FormRules>(() => {
@@ -311,23 +304,25 @@
     }
   }
 
-  /** 选中客户时写回 id 并同步客户名称，供列表展示 */
+  /** 选中客户时写回 id、同步客户名称，并按客户档案带出客户等级（3.5.4.1-1） */
   function onCustomerChange(id: number | null, set: (v: unknown) => void) {
     set(id)
-    extra.customerName = findInTree(customerTree.value as DeptNode[], id) || ''
+    const found = findInTree(customerTree.value as DeptNode[], id)
+    extra.customerName = found?.name || ''
+    runtimeRef.value?.setField('customerGrade', found?.customerGrade || '')
   }
 
-  /** 在树（含 children）中按 id 查找节点名称 */
-  function findInTree(tree: DeptNode[], id: number | null): string {
-    if (id == null) return ''
+  /** 在树（含 children）中按 id 查找客户节点 */
+  function findInTree(tree: DeptNode[], id: number | null): DeptNode | undefined {
+    if (id == null) return undefined
     for (const node of tree) {
-      if (node.id === id) return node.name
+      if (node.id === id) return node
       if (node.children) {
         const sub = findInTree(node.children, id)
         if (sub) return sub
       }
     }
-    return ''
+    return undefined
   }
   /** 加载客户树 */
   async function loadCustomerTree() {
@@ -345,19 +340,16 @@
     await loadCustomerTree()
   }
 
-  /** 读取当前登录人的人员档案，给新增表单展示只读负责人/创建人及工号 */
+  /**
+   * 读取当前登录人的人员档案，给新增表单展示只读负责人/创建人及工号。
+   * 档案由服务端按当前登录人认定（编号对上才认，未带编号时仅姓名唯一才认）：
+   * 登录账号编号与人员档案编号不同源，不能拿账号编号或姓名在人员列表里猜人；认不出时留空
+   */
   async function loadReadonlyFields() {
     if (props.editData) return
     try {
-      const { data } = await getUserList({ page: 1, pageSize: 1000 })
-      const currentId = userStore.info?.id
-      const currentName = String(
-        userStore.info?.nickName || userStore.info?.name || userStore.info?.username || ''
-      ).trim()
-      const candidate = (data?.list || []).find(
-        (item: any) => (currentId != null && item.id === currentId) || item.name === currentName
-      )
-      const current = candidate || (data?.list || []).find((item: any) => item.status === 1)
+      // 未关联人员档案时 data 为 null，只读字段保持空值
+      const current: any = (await getCurrentPerson())?.data
       if (!props.editData && current) {
         readonlyFields.ownerName = current.name || ''
         readonlyFields.ownerCode = current.code || ''
@@ -388,7 +380,6 @@
         businessRegion: parseOpportunityRegion(d.businessRegion),
         budget: d.budget,
         businessTypes: Array.isArray(d.businessTypes) ? [...d.businessTypes] : [],
-        industryLine: d.industryLine || '',
         relatedTenderUrl: d.relatedTenderUrl || '',
         source: d.source ?? 4,
         leadLevel: d.leadLevel || '',
@@ -419,7 +410,6 @@
         businessRegion: [],
         budget: undefined,
         businessTypes: [],
-        industryLine: '',
         relatedTenderUrl: '',
         source: 4,
         leadLevel: '',
@@ -473,6 +463,8 @@
         compactFields: fixedModel.compactFields
       }
       delete payload.ownerDeptName
+      // 客户等级由服务端按所属客户带出，前端只做展示，不提交
+      delete payload.customerGrade
       let saved: Opportunity
       if (props.editData && props.editData.id) {
         // 编辑态不提供指定负责人控件，不写入负责人字段，避免覆盖清空原负责人

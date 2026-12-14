@@ -1,6 +1,7 @@
 <!-- 动态表单运行时宿主：真实业务页面套用它即完成「配置驱动」。
      职责：按位置拉取字段配置 → 构建表单数据模型 → 注入集中数据源 → 交给渲染器 runtime 渲染。
-     对外暴露 validate()/getModel()，页面负责把 entity 映射进/出 model 并处理提交业务逻辑。 -->
+     对外暴露 validate()/getModel()/getValue()，页面负责把 entity 映射进/出 model 并处理提交业务逻辑；
+     getModel 剔除字段权限只读键，仅用于组装提交负载，读单个字段值用 getValue。 -->
 <template>
   <div v-loading="loading" class="dynamic-form-runtime">
     <DynamicFormRenderer
@@ -102,6 +103,8 @@
   const model = reactive<Record<string, unknown>>({})
   const context = ref<FieldControlContext>({})
   const loading = ref(false)
+  // 由字段默认值填入、页面尚未回填的键：新建时只读字段仍随负载提交默认值；页面回填或改写后即移出
+  const defaultFilledKeys = new Set<string>()
 
   // 生效字段：按当前 model 值对联动规则求值，覆盖必填/剔除隐藏字段（无规则时即原字段）
   // 再叠加页面指定的 hiddenCodes（引擎规则表达不了的显隐条件），默认空数组即零影响
@@ -135,6 +138,8 @@
         const key = fieldKey(f)
         if (key && model[key] === undefined) {
           model[key] = f.defaultValue ?? undefined
+          // 记下由默认值填入、页面尚未回填的键：只读字段新建时仍须随负载提交默认值
+          if (f.defaultValue != null) defaultFilledKeys.add(key)
         }
       })
       context.value = await buildFieldContext(list, props.extraTrees, props.extraOptions)
@@ -164,18 +169,42 @@
     }
   }
 
-  /** 读取当前表单模型（浅拷贝，供页面组装提交负载） */
+  // 字段权限只读的数据键（取数时标 readonly=1）：保存时剔除，不让当前人员改写
+  const readonlyKeys = computed(
+    () => new Set(fields.value.filter((f) => f.readonly === 1).map((f) => fieldKey(f)))
+  )
+
+  /**
+   * 读取当前表单模型（浅拷贝，供页面组装提交负载）。
+   * 剔除字段权限只读的键：页面按「原记录 + 模型」合并时保留原值，只提交模型时不带该键；
+   * 例外：仍是字段默认值、页面未回填的只读键保留（新建时须带上默认值，否则落库为空）
+   */
   function getModel(): Record<string, unknown> {
-    return { ...model }
+    const copy = { ...model }
+    readonlyKeys.value.forEach((key) => {
+      if (!defaultFilledKeys.has(key)) delete copy[key]
+    })
+    return copy
   }
 
-  /** 批量写入模型（供页面回填 entity → model） */
+  /**
+   * 读取单个字段的当前值（不剔除只读键）。
+   * 页面做联动判断、回显、校验，或按字段逐个显式组装新建/动作类负载时用它；
+   * 按「原记录 + 模型」整体合并保存、或整体展开模型提交时用 getModel
+   */
+  function getValue(key: string): unknown {
+    return model[key]
+  }
+
+  /** 批量写入模型（供页面回填 entity → model）；被回填的键不再视为默认值 */
   function setModel(patch: Record<string, unknown>) {
+    Object.keys(patch).forEach((key) => defaultFilledKeys.delete(key))
     Object.assign(model, patch)
   }
 
-  /** 设置单个字段值（供页面联动，如部门变更后清空客户经理） */
+  /** 设置单个字段值（供页面联动，如部门变更后清空客户经理）；被改写的键不再视为默认值 */
   function setField(dictCode: string, value: unknown) {
+    defaultFilledKeys.delete(dictCode)
     model[dictCode] = value
   }
 
@@ -218,9 +247,13 @@
    */
   function reset() {
     Object.keys(model).forEach((k) => delete model[k])
+    // 复位后回到「新建」态：默认值键重新登记，只读字段的默认值仍随负载提交
+    defaultFilledKeys.clear()
     fields.value.forEach((f) => {
       const key = fieldKey(f)
-      if (key) model[key] = f.defaultValue ?? undefined
+      if (!key) return
+      model[key] = f.defaultValue ?? undefined
+      if (f.defaultValue != null) defaultFilledKeys.add(key)
     })
     rendererRef.value?.clearValidate()
   }
@@ -233,9 +266,11 @@
   defineExpose({
     isFieldEditable: (code: string) =>
       !props.disabledCodes.includes(code) &&
+      !readonlyKeys.value.has(code) &&
       effectiveFields.value.some((f) => fieldKey(f) === code),
     validate,
     getModel,
+    getValue,
     setModel,
     setField,
     setTree,

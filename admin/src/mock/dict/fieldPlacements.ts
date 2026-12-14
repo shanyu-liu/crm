@@ -7,6 +7,8 @@
 
 import { loc } from './placementCatalog'
 import { panoramaAndAssignmentPlacements } from './fields/panoramaAndAssignment'
+import { biddingUnitSubjectPlacements } from './fields/biddingUnitSubject'
+import { regionPersonPlacements } from './fields/regionPersonConfig'
 
 // ==================== 字段位置绑定数据 ====================
 // orderNum：同一位置（menu+subPage+subModule）内字段的显示顺序，升序排列
@@ -150,7 +152,7 @@ function cldtField(id, dictCode, orderNum, title, colSpan) {
   }
 }
 
-// 作废原因表单位置绑定（线索标记作废 / 合同作废）：共用 voidField 辅助函数，位置常量各自内联。
+// 作废原因表单位置绑定（线索作废 / 合同作废）：共用 voidField 辅助函数，位置常量各自内联。
 // 线索侧已改单字段自由填写（无枚举）；合同侧仍是「原因下拉 + 说明文本域」，其下拉选项是数字枚举
 // CONTRACT_VOID_REASON_OPTIONS，非字典项，由页面 extra-options 注入，引擎不查 loadDictItems。
 const CLUE_VOID = {
@@ -159,7 +161,7 @@ const CLUE_VOID = {
   subPage: 'clue_list',
   subPageName: '线索列表',
   subModule: 'clue_void',
-  subModuleName: '标记作废'
+  subModuleName: '作废'
 }
 const CONTRACT_VOID = loc('contract', 'contract_list', 'contract_void')
 const CONTRACT_TERMINATE = loc('contract', 'contract_list', 'contract_terminate')
@@ -315,31 +317,6 @@ function brField(id, dictCode, orderNum, title, colSpan) {
     id,
     dictCode,
     ...BIDDING_RESULT,
-    orderNum,
-    colSpan,
-    nodeType: 'field',
-    parentId: null,
-    title,
-    status: 1,
-    createTime: '2025-03-01 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  }
-}
-
-// 招投标详情/未中标·废标归因：单列布局（colSpan=24），值取自 detail.attribution 嵌套，全部走 #detail 插槽
-const BIDDING_ATTRIBUTION = {
-  menu: 'bidding',
-  menuName: '招投标管理',
-  subPage: 'bidding_detail',
-  subPageName: '招投标详情',
-  subModule: 'result_attribution',
-  subModuleName: '未中标/废标归因'
-}
-function baField(id, dictCode, orderNum, title, colSpan) {
-  return {
-    id,
-    dictCode,
-    ...BIDDING_ATTRIBUTION,
     orderNum,
     colSpan,
     nodeType: 'field',
@@ -776,8 +753,7 @@ const ROLE_LIST = {
   subModule: 'role_list',
   subModuleName: '列表列'
 }
-const SYS_DICT = loc('system_config', 'sys_dict', 'dict_item_basic')
-// 字典项「列表列」独立位置：严格对齐真实列表(零偏差)，与导出位置 dict_item_basic 分离独立编排
+// 字典项「列表列」位置：严格对齐真实列表(零偏差)，导出列跟随它，不另设导出位置
 const SYS_DICT_LIST = loc('system_config', 'sys_dict', 'dict_item_list')
 const SYS_CRAWLER = {
   menu: 'system_config',
@@ -1066,7 +1042,7 @@ const dsupField = (id, dictCode, orderNum, required, colSpan) =>
   deliveryField(DELIVERY_SUPPORT, id, dictCode, orderNum, required, colSpan)
 const dtightField = (id, dictCode, orderNum, required, colSpan) =>
   deliveryField(DELIVERY_TIGHT, id, dictCode, orderNum, required, colSpan)
-// 招投标立项分配页列表列位置（budget走text保留无千分位原值；biddingAssignStatus有默认值+条件tag走插槽；updateTime列头为「转化时间」）
+// 招投标立项分配页列表列位置（budget走text保留无千分位原值；biddingAssignStatus有默认值+条件tag走插槽；「转化时间」取 biddingConvertTime）
 const BIDDING_ASSIGN_LIST = loc('bidding', 'bidding_assign', 'list_column')
 // 标书审核列表列位置（原独立菜单 /bidding/doc-review 已撤，审核改在工作台处理；审核状态/校验状态两列走页面插槽渲染 tag）
 const BIDDING_DOC_REVIEW_LIST = {
@@ -1393,7 +1369,8 @@ export const mockFieldPlacements = [
   cbField(108, 'industryLine', 8, 1, 8),
   cbField(109, 'customerRegion', 9, 1, 8),
   cbField(110, 'address', 10, 0, 8),
-  cbField(113, 'ownerId', 12, 0, 8),
+  // 客户经理必填：新增/编辑/导入三处同读本编排，服务端 resolveOwnerAndDept 同步拦截
+  cbField(113, 'ownerId', 12, 1, 8),
   // 协同归属：紧随主客户经理，占满该行剩余两列（多项人员/部门横向排开）
   cbField(2266, 'assignees', 13, 0, 16),
   cbField(112, 'departmentId', 14, 0, 8),
@@ -1436,7 +1413,7 @@ export const mockFieldPlacements = [
   obField(127, 'opportunityBudget', 7, 1, 8),
   // businessTypes 位置层不设必填，由组件按「新增态必填」补校验，放开老商机编辑
   obField(128, 'businessTypes', 8, 0, 8),
-  obField(129, 'industryLine', 9, 1, 8),
+  // 行业线不属于商机：新增、编辑、详情、导入、列表候选列都不出现（用户 2026-12-09 确认），不在本位置编排
   obField(130, 'relatedTenderUrl', 10, 0, 24),
   obField(131, 'opportunitySource', 11, 1, 8),
   // —— 合同详情/基本信息：两分节 + 真实字段绑定（替换原 id:3 contract_type 错绑脏数据）——
@@ -1525,11 +1502,14 @@ export const mockFieldPlacements = [
   // 交付负责人：成员选择（选填），紧跟投标负责人一组，表单绑 id、详情插槽显示姓名
   bdField(2227, 'deliveryOwnerId', 21, 0, 8),
   // bidDeadline/announceTime：仅供详情态展示，编辑表单由页面 hiddenCodes 屏掉，
-  // 改在「上传招标文件」弹窗填写（截止时间在该弹窗必填，已投标后截止时间冻结）；
+  // 改在「上传招标文件」弹窗填写（截止时间在该弹窗必填，任何状态下都可修改）；
   // openTime 只在基本信息表单里录入/完善，任何状态可改
   bdField(328, 'announceTime', 22, 0, 8),
   bdField(323, 'bidDeadline', 23, 1, 8),
   bdField(324, 'openTime', 24, 0, 8),
+  // 立项通过时间：立项审批通过时间（存量项目无申请单，视为建档即立项取创建时间），读取时派生的
+  // 只读值，编辑表单由页面 BASIC_DERIVED_CODES 屏掉；续标断档提示以它为立项日（3.5.8.7-6）
+  bdField(86291, 'initApprovedTime', 24.5, 0, 8),
   // 公告信息/附件整行置尾：详情页经 tailCodes 排到系统字段之后，保证附件始终在最后
   bdField(332, 'announcementInfo', 25, 0, 24),
   // 附件：多文件上传，整行展示，走字段插槽渲染
@@ -1563,7 +1543,9 @@ export const mockFieldPlacements = [
   clcField(361, 'validEnd', 8, 1, 8),
   // 证照状态原表单选填（默认按有效期自动判定）
   clcField(362, 'licenseStatus', 9, 0, 8),
-  clcField(363, 'licenseFile', 10, 1, 24),
+  // 负责人选填：非空时到期提醒待办同时派给负责人；选项为启用人员，走插槽
+  clcField(82395, 'ownerId', 10, 0, 8),
+  clcField(363, 'licenseFile', 11, 1, 24),
   // —— 标书材料库/材料信息：仅可编辑元信息，名称/分类必填，说明整行 ——
   // 所属分类走分类树插槽（数据源来自父级 categories）
   mtField(364, 'materialName', 1, 1, 24),
@@ -1704,15 +1686,7 @@ export const mockFieldPlacements = [
   roCol(1133, 'roleRemark', 4, '备注', null, 'center', 'text', ROLE_LIST, 200),
   roCol(1134, 'createTime', 5, '创建时间', 180, 'center', 'text', ROLE_LIST),
   roCol(1135, 'updateTime', 6, '更新时间', 180, 'center', 'text', ROLE_LIST),
-  // —— 系统配置/字典项信息：可编排主体列（id/时间固定，不在此）——
-  roCol(960, 'dictCode', 1, '所属字典编码', 160, 'center', 'text', SYS_DICT),
-  roCol(961, 'itemCode', 2, '字典项编码', 140, 'center', 'text', SYS_DICT),
-  roCol(962, 'itemName', 3, '字典项名称', 160, 'center', 'text', SYS_DICT),
-  roCol(963, 'orderNum', 4, '排序号', 80, 'center', 'text', SYS_DICT),
-  roCol(964, 'parentItemName', 5, '上级字典项', 140, 'center', 'text', SYS_DICT),
-  roCol(965, 'dictItemStatus', 6, '状态', 90, 'center', 'tag', SYS_DICT),
-  roCol(966, 'referenced', 7, '是否被引用', 110, 'center', 'text', SYS_DICT),
-  // dict_item_list：真实列表列(零偏差)，DynamicTable 读取
+  // dict_item_list：真实列表列(零偏差)，DynamicTable 读取；字典项导出跟随本列表列（3.5.8.8-9）
   // 字典项 id：配置元数据的对外标识，字典项无业务编号体系故直接展示数字 id
   roCol(1761, 'id', 1, 'ID', 80, 'center', 'text', SYS_DICT_LIST),
   roCol(1140, 'orderNum', 2, '排序号', 80, 'center', 'text', SYS_DICT_LIST),
@@ -1798,7 +1772,7 @@ export const mockFieldPlacements = [
   roCol(1043, 'contactPhone', 4, '联系人电话', 130, 'center', 'text', BIDDING_ASSIGN),
   roCol(1044, 'biddingAssignContactAddress', 5, '联系地址', 180, 'center', 'text', BIDDING_ASSIGN),
   roCol(1045, 'businessRegion', 6, '业务区域', 120, 'center', 'text', BIDDING_ASSIGN),
-  roCol(1046, 'industryLine', 7, '所属行业线', 120, 'center', 'text', BIDDING_ASSIGN),
+  // 行业线不属于商机（用户 2026-12-09 确认），立项分配信息不再编排「所属行业线」
   roCol(1047, 'stage', 8, '商机状态', 100, 'center', 'tag', BIDDING_ASSIGN),
   roCol(1048, 'opportunitySource', 9, '商机来源', 130, 'center', 'text', BIDDING_ASSIGN),
   roCol(1049, 'leadLevel', 10, '商机等级', 100, 'center', 'tag', BIDDING_ASSIGN),
@@ -2068,7 +2042,7 @@ export const mockFieldPlacements = [
   roCol(1732, 'stage', 6, '商机状态', 100, 'center', 'tag', OPP_PENDING_LIST),
   // 商机来源：source 经 sourceMap 映射文案，走插槽
   roCol(1733, 'opportunitySource', 7, '商机来源', 120, 'center', 'text', OPP_PENDING_LIST),
-  // 线索等级：leadLevel 有值命中映射渲染带色标签否则占位「-」，走插槽
+  // 商机等级：leadLevel 有值命中映射渲染带色标签否则占位「-」，走插槽
   roCol(1734, 'leadLevel', 8, '商机等级', 90, 'center', 'tag', OPP_PENDING_LIST),
   // 项目类型：businessTypes 多值枚举拼接文案，走插槽
   roCol(1735, 'businessTypes', 9, '项目类型', 150, 'center', 'text', OPP_PENDING_LIST),
@@ -2252,7 +2226,7 @@ export const mockFieldPlacements = [
   roCol(1352, 'approver', 19, '审批人', 110, 'center', 'text', CONTRACT_BLANK_LIST),
   roCol(1353, 'applicant', 20, '申请人', 110, 'center', 'text', CONTRACT_BLANK_LIST),
   roCol(1354, 'applyTime', 21, '申请时间', 160, 'center', 'text', CONTRACT_BLANK_LIST),
-  // —— 招投标立项分配 11 列：budget走text(原?? '-'无千分位)；biddingAssignStatus默认值+条件tag走插槽；updateTime列头=转化时间 ——
+  // —— 招投标立项分配 11 列：budget走text(原?? '-'无千分位)；biddingAssignStatus默认值+条件tag走插槽；转化时间取biddingConvertTime ——
   // 「投标负责人」取 biddingAssigneeName（被指定去立项的人）：原「招投标负责人」列取的是商机负责人 ownerName，
   // 与本列语义重复且命名易误读为投标负责人，已合并为单列
   roCol(1356, 'opportunityCode', 1, '商机编号', 180, 'center', 'text', BIDDING_ASSIGN_LIST),
@@ -2292,7 +2266,8 @@ export const mockFieldPlacements = [
   roCol(1737, 'biddingName', 9, '立项名称', null, 'center', 'text', BIDDING_ASSIGN_LIST, 200),
   // 立项名称编号：与上一列成对，值是转化出的招投标项目业务编号（按 biddingId 反查派生）
   roCol(1779, 'biddingCode', 10, '立项编号', 170, 'center', 'text', BIDDING_ASSIGN_LIST),
-  roCol(1363, 'updateTime', 11, '转化时间', 160, 'center', 'text', BIDDING_ASSIGN_LIST),
+  // 转化时间取 biddingConvertTime（转招投标审批通过时刻），不取 updateTime：指定/改派/立项都会刷新 updateTime
+  roCol(1363, 'biddingConvertTime', 11, '转化时间', 160, 'center', 'text', BIDDING_ASSIGN_LIST),
   // —— 合同全景「关联合同清单」子表(related_contract_column,size=small)：amount两位小数无千分位/status字符串tag走插槽 ——
   // 列宽 170 而非主列表的 180：本子表 size=small 字号更小，与客户详情各 Tab 的编号列同档
   roCol(1385, 'contractCode', 1, '合同编号', 170, 'center', 'text', PANORAMA_RELATED_LIST),
@@ -2413,7 +2388,7 @@ export const mockFieldPlacements = [
   // —— 拜访详情弹窗/TO DO清单(todo_column)：size=small无stripe；index序号列,status/feedback虚拟列走插槽,操作走#actions ——
   // id 改用空闲 1741：原 1436 与合同列表 signSubjectName 撞车（历史遗留），编排 id 须全局唯一
   roCol(1741, 'rowIndex', 1, '序号', 55, 'center', 'index', VISIT_TODO_LIST),
-  roCol(1437, 'content', 2, 'TODO清单', null, 'center', 'text', VISIT_TODO_LIST, 180),
+  roCol(1437, 'visitTodoContent', 2, 'TO DO清单', null, 'center', 'text', VISIT_TODO_LIST, 180),
   roCol(1438, 'assignee', 3, '负责人', 90, 'center', 'text', VISIT_TODO_LIST),
   roCol(1439, 'dueDate', 4, '截止时间', 150, 'center', 'text', VISIT_TODO_LIST),
   roCol(1440, 'visitTodoStatus', 5, '状态', 90, 'center', 'text', VISIT_TODO_LIST),
@@ -2423,7 +2398,17 @@ export const mockFieldPlacements = [
   roCol(1740, 'updateTime', 8, '更新时间', 150, 'center', 'text', VISIT_TODO_LIST),
   // —— 客户详情抽屉拜访展开行/TO DO清单(visit_todo_column)：size=small无stripe无操作列；index序号,status/feedback虚拟列走插槽 ——
   roCol(1442, 'rowIndex', 1, '序号', 55, 'center', 'index', CUSTOMER_VISIT_TODO_LIST),
-  roCol(1443, 'content', 2, 'TODO清单', null, 'center', 'text', CUSTOMER_VISIT_TODO_LIST, 160),
+  roCol(
+    1443,
+    'visitTodoContent',
+    2,
+    'TO DO清单',
+    null,
+    'center',
+    'text',
+    CUSTOMER_VISIT_TODO_LIST,
+    160
+  ),
   roCol(1444, 'assignee', 3, '负责人', 90, 'center', 'text', CUSTOMER_VISIT_TODO_LIST),
   roCol(1445, 'dueDate', 4, '截止时间', 150, 'center', 'text', CUSTOMER_VISIT_TODO_LIST),
   roCol(1446, 'visitTodoStatus', 5, '状态', 80, 'center', 'text', CUSTOMER_VISIT_TODO_LIST),
@@ -2492,10 +2477,22 @@ export const mockFieldPlacements = [
   roCol(1780, 'subjectCode', 5, '归属主体编号', 170, 'center', 'text', CREDIT_LICENSE_LIST),
   roCol(1487, 'validEnd', 6, '有效期截止', 120, 'center', 'text', CREDIT_LICENSE_LIST),
   roCol(1488, 'licenseStatus', 7, '状态', 100, 'center', 'text', CREDIT_LICENSE_LIST),
+  // 负责人：mock 读取时按 ownerId 实时取档案姓名，未设负责人为空；导出列跟随列表自动带上
+  roCol(86108, 'ownerName', 7.5, '负责人', 110, 'center', 'text', CREDIT_LICENSE_LIST),
   roCol(1489, 'createTime', 8, '创建时间', 160, 'center', 'text', CREDIT_LICENSE_LIST),
   roCol(1490, 'updateTime', 9, '更新时间', 160, 'center', 'text', CREDIT_LICENSE_LIST),
   // —— 招投标详情/开标复盘Tab「开标质疑」子表(challenge_column,size=small无stripe)：replyDeadline空值走引擎兜底,status条件色走插槽,操作走#actions ——
-  roCol(1491, 'content', 1, '质疑内容', null, 'center', 'text', BIDDING_CHALLENGE_LIST, 220),
+  roCol(
+    1491,
+    'challengeContent',
+    1,
+    '质疑内容',
+    null,
+    'center',
+    'text',
+    BIDDING_CHALLENGE_LIST,
+    220
+  ),
   roCol(1492, 'submitTime', 2, '提交时间', 160, 'center', 'text', BIDDING_CHALLENGE_LIST),
   roCol(1493, 'replyDeadline', 3, '回复截止', 160, 'center', 'text', BIDDING_CHALLENGE_LIST),
   // 回复状态：待审核显示「未回复」，标签走页面 #col:status 插槽；回复内容在展开行子表(challenge_reply_column)
@@ -2515,7 +2512,7 @@ export const mockFieldPlacements = [
   // —— 招投标详情/开标复盘Tab「改进措施」子表(improvement_column,size=small无stripe)：首列行序号走引擎index ——
   roCol(1495, 'rowIndex', 1, '序号', 60, 'center', 'index', BIDDING_IMPROVEMENT_LIST),
   roCol(1496, 'action', 2, '改进措施', null, 'center', 'text', BIDDING_IMPROVEMENT_LIST, 200),
-  roCol(1497, 'owner', 3, '责任人', 110, 'center', 'text', BIDDING_IMPROVEMENT_LIST),
+  roCol(1497, 'improvementOwner', 3, '责任人', 110, 'center', 'text', BIDDING_IMPROVEMENT_LIST),
   roCol(1498, 'deadline', 4, '计划完成', 110, 'center', 'text', BIDDING_IMPROVEMENT_LIST),
   // 完成状态与完成情况在展开行子表(improvement_done_column)，主表只保留作废状态
   roCol(82003, 'voidStatus', 5, '作废状态', 100, 'center', 'text', BIDDING_IMPROVEMENT_LIST),
@@ -2542,7 +2539,16 @@ export const mockFieldPlacements = [
   roCol(1503, 'uploader', 5, '上传人', 100, 'center', 'text', BIDDING_COST_LIST),
   roCol(1504, 'uploadTime', 6, '上传时间', 160, 'center', 'text', BIDDING_COST_LIST),
   roCol(82001, 'approvalStatus', 7, '审批状态', 100, 'center', 'text', BIDDING_COST_LIST),
-  roCol(82002, 'currentNode', 8, '当前审批节点', 150, 'center', 'text', BIDDING_COST_LIST),
+  roCol(
+    82002,
+    'costEstimateCurrentNode',
+    8,
+    '当前审批节点',
+    150,
+    'center',
+    'text',
+    BIDDING_COST_LIST
+  ),
   // —— 招投标详情/招标文件Tab「文件列表」子表(document_column,size=small)：操作走#actions ——
   roCol(1514, 'docType', 1, '文件类型', 110, 'center', 'text', BIDDING_DOCUMENT_LIST),
   roCol(1515, 'fileName', 2, '文件名', null, 'center', 'text', BIDDING_DOCUMENT_LIST, 200),
@@ -2568,7 +2574,7 @@ export const mockFieldPlacements = [
     BIDDING_DOC_SECTION_LIST,
     160
   ),
-  roCol(1520, 'owner', 3, '负责人', 110, 'center', 'text', BIDDING_DOC_SECTION_LIST),
+  roCol(1520, 'bidDocSectionOwner', 3, '负责人', 110, 'center', 'text', BIDDING_DOC_SECTION_LIST),
   // —— 系统配置/合同主体信息(subject_basic)：表单字段，三列布局，备注整行；同源驱动表单/导入/导出 ——
   csField(1364, 'subjectName', 1, 1, 8),
   csField(1365, 'registerPlace', 2, 1, 8),
@@ -2615,11 +2621,66 @@ export const mockFieldPlacements = [
   roCol(1537, 'establishDate', 4, '成立时间', null, 'center', 'text', CREDIT_BASIC_BRANCH),
   roCol(1538, 'province', 5, '所属省份', null, 'center', 'text', CREDIT_BASIC_BRANCH),
   // —— 企业资信库/投标主体详情·财务信息子表列（同上，金额原表无千分位走 text）——
+  // 13 个录入项全部展示（比率为录入窗口内的派生值，不入详情）；金额单位为元，与种子数据、录入表头一致
   roCol(1539, 'year', 1, '年度', null, 'center', 'text', CREDIT_BASIC_FINANCE),
-  roCol(1540, 'totalAssets', 2, '资产总额', null, 'center', 'text', CREDIT_BASIC_FINANCE),
-  roCol(1541, 'totalLiabilities', 3, '负债总额', null, 'center', 'text', CREDIT_BASIC_FINANCE),
-  roCol(1542, 'revenue', 4, '营业收入', null, 'center', 'text', CREDIT_BASIC_FINANCE),
-  roCol(1543, 'netProfit', 5, '净利润', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(1540, 'totalAssets', 2, '资产总额(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(86100, 'currentAssets', 3, '流动资产(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(
+    86101,
+    'nonCurrentAssets',
+    4,
+    '非流动资产(元)',
+    null,
+    'center',
+    'text',
+    CREDIT_BASIC_FINANCE
+  ),
+  roCol(1541, 'totalLiabilities', 5, '负债总额(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(
+    86102,
+    'currentLiabilities',
+    6,
+    '流动负债(元)',
+    null,
+    'center',
+    'text',
+    CREDIT_BASIC_FINANCE
+  ),
+  roCol(
+    86103,
+    'nonCurrentLiabilities',
+    7,
+    '非流动负债(元)',
+    null,
+    'center',
+    'text',
+    CREDIT_BASIC_FINANCE
+  ),
+  roCol(1542, 'revenue', 8, '营业收入(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(86104, 'totalProfit', 9, '利润总额(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(1543, 'netProfit', 10, '净利润(元)', null, 'center', 'text', CREDIT_BASIC_FINANCE),
+  roCol(
+    86105,
+    'operatingCashFlow',
+    11,
+    '经营现金流净额(元)',
+    null,
+    'center',
+    'text',
+    CREDIT_BASIC_FINANCE
+  ),
+  // 附件列显示文件名；预览与下载在详情「附件资料」区块按年度列出
+  roCol(
+    86106,
+    'auditReportFile',
+    12,
+    '近三年审计报告',
+    null,
+    'center',
+    'text',
+    CREDIT_BASIC_FINANCE
+  ),
+  roCol(86107, 'taxCertFile', 13, '完税证明', null, 'center', 'text', CREDIT_BASIC_FINANCE),
   // —— 企业资信库/分支机构录入表单（公司名称、所属省份必填，对齐原 BranchSubDialog 校验）——
   cbfField(1615, 'companyName', 1, 1, 24),
   cbfField(1616, 'registerAddress', 2, 0, 24),
@@ -2670,22 +2731,24 @@ export const mockFieldPlacements = [
   cldField(1551, 'validEnd', 9, '有效期截止', 8),
   cldField(1552, 'licenseStatus', 10, '证照状态', 8),
   cldField(1553, 'uploader', 11, '上传人', 8),
+  // 负责人紧随上传人：到期提醒待办同时派给创建人与负责人
+  cldField(82396, 'ownerName', 12, '负责人', 8),
   // createTime/updateTime 统一为全系统标准「创建时间/更新时间」，与证照列表列及其余模块同名（原「上传时间/最后更新时间」异名已消除）
-  cldField(1554, 'createTime', 12, '创建时间', 8),
-  cldField(1555, 'updater', 13, '最后更新人', 8),
-  cldField(1556, 'updateTime', 14, '更新时间', 8),
+  cldField(1554, 'createTime', 13, '创建时间', 8),
+  cldField(1555, 'updater', 14, '最后更新人', 8),
+  cldField(1556, 'updateTime', 15, '更新时间', 8),
 
   // 标书材料库/材料详情字段（顺序与列宽照 MaterialListPanel.renderDetail 原样）
   // categoryName、fileSize 为派生字段，页面通过 #detail 插槽渲染
-  mdField(1557, 'materialName', 1, '材料名称', 24),
-  mdField(1558, 'categoryName', 2, '所属分类', 8),
-  mdField(1559, 'fileFormat', 3, '文件格式', 8),
-  mdField(1560, 'fileSize', 4, '文件大小(KB)', 8),
-  mdField(1561, 'uploader', 5, '上传人', 8),
-  mdField(1562, 'uploadTime', 6, '上传时间', 24),
-  mdField(1563, 'materialDescription', 7, '材料说明', 24),
-  // 系统字段：材料编号,与列表列(material_list_column)保持字段一致
-  mdField(1745, 'materialCode', 8, '材料编号', 8),
+  // 系统字段：材料编号,与列表列(material_list_column)保持字段一致，顺序同列表排第 1 项
+  mdField(1745, 'materialCode', 1, '材料编号', 8),
+  mdField(1557, 'materialName', 2, '材料名称', 24),
+  mdField(1558, 'categoryName', 3, '所属分类', 8),
+  mdField(1559, 'fileFormat', 4, '文件格式', 8),
+  mdField(1560, 'fileSize', 5, '文件大小(KB)', 8),
+  mdField(1561, 'uploader', 6, '上传人', 8),
+  mdField(1562, 'uploadTime', 7, '上传时间', 24),
+  mdField(1563, 'materialDescription', 8, '材料说明', 24),
 
   // 客户详情/客户需求信息（单列 colSpan24，顺序照 CustomerDetailDrawer 原样）
   // attachments 为 ElTag 列表派生，页面 #detail:attachments 插槽渲染
@@ -2720,11 +2783,6 @@ export const mockFieldPlacements = [
   brField(1582, 'biddingResultUpdateTime', 21, '最后更新时间', 8),
   // 结果说明：取值本条结果的 remark，流标/废标时由页面按结果类型替换为原因标题
   brField(1756, 'resultRemark', 22, '结果说明', 24),
-
-  // 招投标详情/未中标·废标归因（单列，值取自 detail.attribution，全部走 #detail 插槽）
-  baField(1583, 'attrTypes', 1, '归因类型', 24),
-  baField(1584, 'attrReason', 2, '详细原因', 24),
-  baField(1585, 'attrSuggestion', 3, '改进建议', 24),
 
   // 线索详情（单列 colSpan24，顺序对齐 ClueDetailDrawer 真实展示）
   // customerId/regionPath/detail 走 #detail 插槽派生渲染，source/ownerName/creatorName/时间为系统字段只读展示
@@ -2904,8 +2962,8 @@ export const mockFieldPlacements = [
   fxField(2136, 'feeRemark', 1),
   fxField(2137, 'attachments', 2),
 
-  // 线索标记作废抽屉（单字段：无效原因自由填写）
-  voidField(CLUE_VOID, 1762, 'invalidReason', 1, 1, '无效原因'),
+  // 线索作废抽屉（单字段：作废原因自由填写）
+  voidField(CLUE_VOID, 1762, 'invalidReason', 1, 1, '作废原因'),
 
   // 合同作废抽屉（顺序对齐 ContractVoidDrawer：作废原因/原因说明）
   voidField(CONTRACT_VOID, 1754, 'voidReason', 1, 1, '作废原因'),
@@ -2932,7 +2990,16 @@ export const mockFieldPlacements = [
   roCol(1812, 'reviewVersion', 4, '审核版本', 100, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
   roCol(1813, 'reviewType', 5, '审核类型', 110, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
   roCol(1814, 'reviewStatus', 6, '审核状态', 110, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
-  roCol(1815, 'currentNode', 7, '当前节点', 130, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
+  roCol(
+    1815,
+    'bidDocReviewCurrentNode',
+    7,
+    '当前节点',
+    130,
+    'center',
+    'text',
+    BIDDING_DOC_REVIEW_LIST
+  ),
   roCol(1816, 'currentReviewer', 8, '当前审核人', 120, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
   roCol(1817, 'applicant', 9, '申请人', 110, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
   roCol(1818, 'submitTime', 10, '提交时间', 170, 'center', 'text', BIDDING_DOC_REVIEW_LIST),
@@ -3019,7 +3086,16 @@ export const mockFieldPlacements = [
     'text',
     BIDDING_INIT_APPROVAL_LIST
   ),
-  roCol(2050, 'currentNode', 10, '当前节点', 130, 'center', 'text', BIDDING_INIT_APPROVAL_LIST),
+  roCol(
+    2050,
+    'biddingApprovalCurrentNode',
+    10,
+    '当前节点',
+    130,
+    'center',
+    'text',
+    BIDDING_INIT_APPROVAL_LIST
+  ),
   roCol(
     2051,
     'currentApprover',
@@ -3109,5 +3185,7 @@ export const mockFieldPlacements = [
   roCol(1890, 'deliveryProjectStatus', 8, '项目状态', 100, 'center', 'text', UNIT_DELIVERY_LIST),
   roCol(2451, 'customerOwnerName', 5, '客户经理', 120, 'center', 'text', CUSTOMER_REL_HIERARCHY),
   roCol(2452, 'customerGrade', 6, '客户等级', 100, 'center', 'tag', CUSTOMER_REL_HIERARCHY),
-  ...panoramaAndAssignmentPlacements
+  ...panoramaAndAssignmentPlacements,
+  ...biddingUnitSubjectPlacements,
+  ...regionPersonPlacements
 ]

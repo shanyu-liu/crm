@@ -143,7 +143,7 @@ export async function completeContractBase(
     const base: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, d[k]]))
     // 种子合同所挂项目后来可能改了状态，新建只能关联「已中标」的，换一个已中标项目
     const list = call('GET', '/admin/crm/bidding/list', { params: { page: 1, pageSize: 9999 } })
-    const won = (list?.list || []).find((b: any) => b.status === '已中标')
+    const won = (list?.list || []).find((b: any) => !b.voided && b.bidResult === '已中标')
     if (!won) throw new Error('种子里没有已中标的招投标项目，探针基线无法构造')
     base.biddingId = won.id
     return base

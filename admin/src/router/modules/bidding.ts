@@ -4,7 +4,7 @@ import { AppRouteRecord } from '@/types/router'
  * 招投标管理路由
  * 包含：招投标列表、招投标立项分配、招投标待立项、企业资信库、标书材料库
  * 说明：招标文件、投标文件、投标结果、开标复盘（开标质疑+投标复盘）不单独作为菜单，统一在项目详情内录入与查看
- * 立项审批与标书审核不设菜单：审批人在工作台审批中心处理；标书锁定/撤回在项目详情「标书」页签操作
+ * 立项审批与标书审核不设菜单：审批人在工作台审批中心处理；标书送审撤回在项目详情「标书」页签操作
  */
 export const biddingRoutes: AppRouteRecord = {
   path: '/bidding',
@@ -69,6 +69,6 @@ export const biddingRoutes: AppRouteRecord = {
         title: '投标费用管理',
         keepAlive: true
       }
-    },
+    }
   ]
 }

@@ -1,6 +1,7 @@
 import request from '@/utils/http'
 import { CHINA_REGIONS } from '@/utils/constants/chinaRegion'
 import type { ClueAttachment } from '@/utils/clueAttachments'
+import { isClueConvertLocked } from '@/utils/convertApproval'
 
 /**
  * 线索数据结构
@@ -61,8 +62,8 @@ export interface Clue {
   ownerDeptName?: string
   /** 分配状态：1待分配 2已分配 */
   assignStatus: number
-  /** 是否被人工手动指派过：为 true 时自动分配（审核转有效等）不再覆盖其负责人 */
-  manualAssigned?: boolean
+  /** 命中关键词（读取时派生）：爬虫线索按来源平台当前的采集关键词匹配线索详情；非爬虫线索为空数组 */
+  hitKeywords?: string[]
   /** 审核状态：1待审核 2有效 3无效（仅爬虫线索有值，手工线索为 null 无需审核） */
   auditStatus: number | null
   /** 无效原因（审核标记无效 / 手动标记无效时自由填写，无效时有值、有效时为空串） */
@@ -83,6 +84,8 @@ export interface Clue {
   convertStatus?: ClueConvertState
   /** 派生：当前查看人能否提交转商机审批（线索负责人本人或超级管理员） */
   convertSubmittable?: boolean
+  /** 派生：详情接口返回，true 表示当前查看人仅凭线索分配查看范围只读查看（不可编辑、跟进、转商机、作废） */
+  readOnlyAccess?: boolean
   /** 转化生成的商机 ID（converted 为 true 时有值），内部跳转用，不对外展示 */
   convertedOpportunityId: number | null
   /** 转化生成的商机业务编号快照（SJ-年月-流水-校验位），导出/展示取此字段 */
@@ -193,7 +196,7 @@ export const CLUE_VALID_STATUS_OPTIONS = [
 ]
 
 /** 线索录入字段长度上限（与字段定义 dict/fields/clue.ts 的 validation.maxLength 一致，页面与服务端同口径） */
-export const CLUE_FIELD_LIMITS = { customerUnitName: 100, detail: 1000 }
+export { CLUE_FIELD_LIMITS, CLUE_CONTACT_PHONE_PATTERN } from '@/config/clueRules'
 
 /** 跟进方式可选值（跟进弹窗与服务端校验共用） */
 export const CLUE_FOLLOW_TYPES = ['电话', '微信', '邮件', '面谈']
@@ -244,12 +247,14 @@ export interface ClueListParams {
   /** 有效性状态：1有效 2无效 */
   validStatus?: number
   ownerId?: number
+  /** 负责人多选筛选：命中任一人即匹配；与 ownerId 同时传时取交集 */
+  ownerIds?: number[]
   /** 创建人名称（按创建人筛选，含「系统爬虫」「系统」等非人员账户） */
   creatorName?: string
   /** 转化状态（取值见 CLUE_CONVERT_STATE_OPTIONS） */
   convertState?: ClueConvertState
-  /** 地区关键词（按省市路径模糊匹配，如「江苏」「南京」） */
-  regionKeyword?: string
+  /** 所在区域省市路径（与省市字典 CHINA_REGIONS 同源；只选省时命中该省全部线索，选到市时精确到市） */
+  regionPath?: string[]
   /** 创建时间范围起（YYYY-MM-DD，含当日） */
   startTime?: string
   /** 创建时间范围止（YYYY-MM-DD，含当日全天） */
@@ -377,11 +382,26 @@ export function clueConvertStateOf(
   const labelOf = (value: ClueConvertState) =>
     CLUE_CONVERT_STATE_OPTIONS.find((o) => o.value === value)?.label || ''
   if (clue.converted) return { label: labelOf('converted'), tagType: 'success' }
-  if (clue.convertApprovalStatus === '审批中')
-    return { label: labelOf('pending'), tagType: 'warning' }
+  if (isClueConvertLocked(clue)) return { label: labelOf('pending'), tagType: 'warning' }
   if (clue.convertApprovalStatus === '已驳回')
     return { label: labelOf('rejected'), tagType: 'danger' }
   return null
+}
+
+/**
+ * 公海口径：无负责人、审核有效（手工线索无审核状态也算）、未作废、未转化。
+ * 前端详情的按钮显隐与 mock 服务端的列表、详情、跟进查看、编辑拦截共用此判定，避免两边口径不一致。
+ */
+export function isClueInSeaPool(
+  clue: Pick<Clue, 'ownerId' | 'auditStatus' | 'validStatus' | 'converted'>
+): boolean {
+  return (
+    !clue.ownerId &&
+    clue.auditStatus !== 1 &&
+    clue.auditStatus !== 3 &&
+    clue.validStatus !== 2 &&
+    !clue.converted
+  )
 }
 
 /**
@@ -405,8 +425,11 @@ export interface ClueAuditListParams {
   contactName?: string
   contactPhone?: string
   contactAddress?: string
+  /** 命中关键词：精确匹配按来源平台采集关键词派生的命中关键词 */
   keywords?: string
   auditStatus?: number
+  /** 所在区域省市路径（[省] 或 [省, 市]），只选省命中全省 */
+  regionPath?: string[]
   startTime?: string
   endTime?: string
   page?: number
@@ -422,7 +445,15 @@ export function getClueCrawlerAuditList(params?: ClueAuditListParams) {
 }
 
 /**
- * 标记有效（转入公海池）
+ * 爬虫平台配置的全部采集关键词（去重），供「命中关键词」筛选下拉
+ * GET /admin/crm/crawler-platform/keyword-options
+ */
+export function getCrawlerKeywordOptions() {
+  return request.get<string[]>({ url: '/admin/crm/crawler-platform/keyword-options' })
+}
+
+/**
+ * 标记有效（按线索分配规则自动分配，未命中转入公海池）
  * POST /admin/crm/clue-crawler/mark-valid/:id
  */
 export function markClueValid(id: number) {
@@ -430,7 +461,7 @@ export function markClueValid(id: number) {
 }
 
 /**
- * 标记无效（转入无效池）
+ * 标记无效（审核状态改为「无效」）
  * POST /admin/crm/clue-crawler/mark-invalid/:id
  */
 export function markClueInvalid(id: number, data: { invalidReason: string }) {
@@ -477,11 +508,11 @@ export function claimClue(id: number) {
 }
 
 /**
- * 标记线索无效（替代删除的作废操作，需填写无效原因）
+ * 标记线索无效（替代删除的作废操作，需填写作废原因）
  * 无效线索保留在列表并禁用编辑/转商机，可通过 restoreClue 恢复有效。
  * POST /admin/crm/clue/void/:id
  * @param id 线索 ID
- * @param data 无效原因（必填，自由填写）
+ * @param data 作废原因（必填，自由填写）
  */
 export function voidClue(id: number, data: { invalidReason: string }) {
   return request.post({ url: `/admin/crm/clue/void/${id}`, data })
@@ -508,12 +539,16 @@ export interface CluePendingParams {
   source?: string
   /** 来源类型：1爬虫线索 2手工录入 3合同到期 4投标未中标 */
   sourceType?: number
+  /** 所在区域省市路径（与省市字典 CHINA_REGIONS 同源；只选省时命中该省全部线索，选到市时精确到市） */
+  regionPath?: string[]
   /** 分配状态筛选：1待分配 2已分配（不传则全量） */
   assignStatus?: number
   /** 有效性状态筛选：1有效 2无效 */
   validStatus?: number
   /** 负责人筛选 */
   ownerId?: number
+  /** 负责人多选筛选：命中任一人即匹配；与 ownerId 同时传时取交集 */
+  ownerIds?: number[]
   /** 创建人名称筛选（含「系统爬虫」「系统」等非人员账户） */
   creatorName?: string
   /** 创建时间范围（起，YYYY-MM-DD） */
@@ -563,6 +598,8 @@ export interface ClueBatchResult {
   failCount: number
   /** 失败明细 */
   failures: { id: number; name: string; reason: string }[]
+  /** 无需改动而跳过的条数（批量分配：负责人已是所选人员） */
+  skipped?: number
 }
 
 /**

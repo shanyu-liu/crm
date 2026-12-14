@@ -105,7 +105,7 @@
       </ElTableColumn>
       <!-- 尾部操作列：页面提供 #actions 插槽时渲染，固定右侧（主列表增删改查按钮，不参与编排） -->
       <ElTableColumn
-        v-if="hasActions"
+        v-if="hasActions()"
         :label="actionLabel"
         :width="actionWidth"
         :align="actionsAlign ? 'left' : 'center'"
@@ -138,6 +138,7 @@
   import { getFieldsByPlacement, type PlacementFieldItem } from '@/api/dictionary'
   import { toPlacementKey, poolSourcesFor, excludedCodesFor } from '@/config/fieldPool'
   import { fieldKey } from './fieldKey'
+  import { isPlacementUsable } from './linkageEngine'
   import { formatDisplayValue } from '@/utils/displayValue'
   import { businessStatusTagColor, getBusinessStatusTagStyle } from '@/utils/businessStatusTag'
 
@@ -263,8 +264,11 @@
     return !!slots[`col:${dictCode}`]
   }
 
-  // 页面是否提供尾部操作列插槽（提供才渲染操作列）
-  const hasActions = computed(() => !!slots.actions)
+  // 页面是否提供尾部操作列插槽（提供才渲染操作列）。slots 非响应式，computed 会缓存首次结果，
+  // 页面按权限/Tab 条件化 #actions 时列不随之显隐，故改为每次渲染求值
+  function hasActions(): boolean {
+    return !!slots.actions
+  }
 
   // 运行时可见列：配置列剔除页面「列设置」隐藏项（配置决定有哪些列，列设置决定显隐）
   const visibleColumns = computed(() =>
@@ -374,7 +378,9 @@
       for (const item of list) {
         // 只收字段/列节点（跳过 group/columns/tabs 布局容器）、启用态、非行序号列
         const isField = item.nodeType === 'field' || item.nodeType === 'column'
-        if (!isField || item.status === 0 || item.columnFormat === 'index') continue
+        // 字段定义停用（dictStatus=0）的候选列同样不补，与表单/详情口径一致（3.5.8.8-16）
+        if (!isField || item.status === 0 || item.dictStatus === 0 || item.columnFormat === 'index')
+          continue
         // 排除名单混有编码与记录属性名（fieldPool 的 aliases 键是属性名），两种口径都认
         const isExcluded = excluded.has(item.dictCode) || excluded.has(fieldKey(item))
         if (!item.dictCode || seen.has(fieldKey(item)) || isExcluded) continue
@@ -405,7 +411,11 @@
     return candidates
   }
 
-  /** 拉取该位置的列配置：仅 column 节点、启用、显示，按 orderNum 升序；再补同实体候选列 */
+  /**
+   * 拉取该位置的列配置：仅 column 节点、字段定义启用、位置绑定启用、显示，按 orderNum 升序；
+   * 再补同实体候选列。启用判据复用 isPlacementUsable，与表单/详情/导入一致（3.5.8.8-16），
+   * 列表导出由列表已加载列派生，随之一致
+   */
   async function load() {
     loading.value = true
     try {
@@ -415,7 +425,7 @@
         subModule: props.subModule
       })
       const configured = (data?.list || [])
-        .filter((c) => c.nodeType === 'column' && c.status !== 0 && c.visible !== 0)
+        .filter((c) => c.nodeType === 'column' && isPlacementUsable(c))
         .sort((a, b) => (a.orderNum || 0) - (b.orderNum || 0))
       const candidates = await buildCandidates(configured)
       // 候选标记与隐藏列同口径，按数据键回传（页面列设置据此构建 hiddenCodes）

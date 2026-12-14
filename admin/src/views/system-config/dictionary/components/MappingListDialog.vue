@@ -15,7 +15,9 @@
         style="width: 240px"
         @input="fetchList"
       />
-      <ElButton type="primary" :icon="Plus" @click="handleAdd">新增映射</ElButton>
+      <ElButton v-if="can('mapping')" type="primary" :icon="Plus" @click="handleAdd"
+        >新增映射</ElButton
+      >
     </div>
     <ElTable
       v-loading="loading"
@@ -58,12 +60,29 @@
       <ElTableColumn prop="updateTime" label="更新时间" width="160" align="center">
         <template #default="{ row }">{{ row.updateTime || '-' }}</template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="200" align="left" fixed="right">
+      <!-- 映射编辑、删除归 mapping；无任何行内按钮权限时整列隐藏 -->
+      <ElTableColumn v-if="hasAnyRowAction" label="操作" width="200" align="left" fixed="right">
         <template #default="{ row }">
           <div class="op-actions">
-            <ElButton link type="primary" @click="handleEdit(row as DictMapping)">编辑</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as DictMapping)">删除</ElButton>
-            <AuditLogButton entity-type="dictMapping" :entity-id="(row as DictMapping).id" />
+            <ElButton
+              v-if="can('mapping')"
+              link
+              type="primary"
+              @click="handleEdit(row as DictMapping)"
+              >编辑</ElButton
+            >
+            <ElButton
+              v-if="can('mapping')"
+              link
+              type="danger"
+              @click="handleDelete(row as DictMapping)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="dictMapping"
+              :entity-id="(row as DictMapping).id"
+            />
           </div>
         </template>
       </ElTableColumn>
@@ -94,6 +113,11 @@
   } from '@/api/dictionary'
   import MappingConfigDialog from './MappingConfigDialog.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useDictPerm } from '../composables/useDictPerm'
+
+  // 按钮权限：映射增改删归 mapping（按所在页取前缀）
+  const { can } = useDictPerm()
+  const hasAnyRowAction = computed(() => ['mapping', 'audit-log'].some((a) => can(a)))
 
   const props = defineProps<{
     open: boolean

@@ -544,3 +544,73 @@ export const CHINA_REGIONS: RegionNode[] = [
 export function formatRegionPath(path: string[]): string {
   return (path || []).filter(Boolean).join(' / ')
 }
+
+/**
+ * 地区显示文本：省市数组显示为「省/市」，旧数据中的文本原样显示，空值显示「-」
+ * @param value 省市数组或旧地区文本
+ */
+export function formatRegionText(value: unknown): string {
+  if (Array.isArray(value)) return value.filter(Boolean).join('/') || '-'
+  return typeof value === 'string' && value.trim() ? value : '-'
+}
+
+/**
+ * 校验省市路径：须为 1-2 级，省存在于省市数据，市属于该省
+ * @param path 省市路径数组
+ * @returns 合法返回空串，否则返回错误原因（不含字段名前缀）
+ */
+export function regionPathError(path: unknown): string {
+  if (!Array.isArray(path) || path.length === 0) return ''
+  if (path.length > 2) return '层级超过两级'
+  const province = CHINA_REGIONS.find((p) => p.value === path[0])
+  if (!province) return `省份「${path[0]}」不存在`
+  if (path.length === 2 && !(province.children || []).some((c) => c.value === path[1])) {
+    return `「${path[1]}」不属于${province.value}`
+  }
+  return ''
+}
+
+/**
+ * 把存量地区文本解析为省市路径（如「江苏省南京市」「江苏省/南京市」「北京市朝阳区」）
+ * 按省市数据逐级前缀匹配：只保留省、市两级，区县等更细的部分丢弃（直辖市只保留省级）；
+ * 省份对不上时返回空数组，宁可留空也不存错地区
+ * @param value 地区文本或省市数组
+ */
+export function parseRegionPath(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    const arr = value.map(String).filter(Boolean)
+    if (!regionPathError(arr)) return arr
+    // 市不合法但省合法时退回只保留省，保证「只选省命中全省」不漏掉这条记录
+    return CHINA_REGIONS.some((p) => p.value === arr[0]) ? [arr[0]] : []
+  }
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text) return []
+  // 有分隔符时逐段匹配；无分隔符时整串按名称前缀匹配
+  const parts = text.split(/[\s/、,，-]+/).filter(Boolean)
+  const province = CHINA_REGIONS.find((p) => parts[0].startsWith(p.value))
+  if (!province) return []
+  const rest = parts.length > 1 ? parts[1] : parts[0].slice(province.value.length)
+  const city = (province.children || []).find((c) => rest.startsWith(c.value))
+  return city ? [province.value, city.value] : [province.value]
+}
+
+/**
+ * 省市筛选匹配：筛选路径是记录地区路径的前缀即命中
+ * 只选省时命中该省下全部记录（含未细化到市的），选到市时精确到市；未选（空）视为不限
+ * 筛选值兼容数组与「省/市」文本（GET 参数序列化后可能变成字符串）
+ * @param target 记录的地区（省市数组或存量地区文本，按 parseRegionPath 解析）
+ * @param filter 筛选条件的省市路径
+ */
+export function matchRegionPath(target: unknown, filter: unknown): boolean {
+  const want = Array.isArray(filter)
+    ? filter.map(String).filter(Boolean)
+    : typeof filter === 'string'
+      ? filter
+          .split('/')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : []
+  if (!want.length) return true
+  const have = parseRegionPath(target)
+  return want.every((v, i) => have[i] === v)
+}

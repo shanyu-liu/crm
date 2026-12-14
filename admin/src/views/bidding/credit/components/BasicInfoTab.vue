@@ -11,7 +11,9 @@
         @input="handleFilter"
       />
       <div class="toolbar-actions">
+        <!-- 工具栏按钮按 bidding:credit:* 按钮权限显隐（与资质证照页签共用一组） -->
         <ElButton
+          v-if="canDownload"
           plain
           type="primary"
           :icon="Download"
@@ -19,8 +21,20 @@
           @click="handleBatchDownload"
           >批量下载{{ selectedRows.length ? `(${selectedRows.length})` : '' }}</ElButton
         >
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增投标主体</ElButton>
+        <ElButton
+          v-if="hasAuth('bidding:credit:export')"
+          :icon="Document"
+          :loading="exporting"
+          @click="handleExport"
+          >导出 Excel</ElButton
+        >
+        <ElButton
+          v-if="hasAuth('bidding:credit:add')"
+          type="primary"
+          :icon="Plus"
+          @click="handleAdd"
+          >新增投标主体</ElButton
+        >
       </div>
     </div>
     <div class="tab-table">
@@ -32,17 +46,30 @@
         :data="list as unknown as Record<string, unknown>[]"
         :data-loading="loading"
         height="100%"
-        selection
+        :selection="canDownload"
         :selection-width="46"
         :action-width="270"
         empty-text="暂无数据"
         @selection-change="(rows) => handleSelectionChange(rows as unknown as CreditBasic[])"
         @columns-loaded="(cols) => (listColumns = cols)"
       >
-        <template #actions="{ row }">
-          <ElButton link type="primary" @click="handleDetail(row as CreditBasic)">详情</ElButton>
-          <ElButton link type="danger" @click="handleDelete(row as CreditBasic)">删除</ElButton>
-          <AuditLogButton entity-type="creditBasic" :entity-id="(row as CreditBasic).id" />
+        <!-- 行内按钮按 bidding:credit:* 逐个显隐，全无权限时整列隐藏 -->
+        <template v-if="hasAnyRowAction" #actions="{ row }">
+          <ElButton v-if="canDetail" link type="primary" @click="handleDetail(row as CreditBasic)"
+            >详情</ElButton
+          >
+          <ElButton
+            v-if="hasAuth('bidding:credit:delete')"
+            link
+            type="danger"
+            @click="handleDelete(row as CreditBasic)"
+            >删除</ElButton
+          >
+          <AuditLogButton
+            v-if="hasAuth('bidding:credit:audit-log')"
+            entity-type="creditBasic"
+            :entity-id="(row as CreditBasic).id"
+          />
         </template>
       </DynamicTable>
     </div>
@@ -88,7 +115,8 @@
       :entity="detailEntity as unknown as Record<string, unknown>"
       :table-configs="detailTableConfigs"
       :attachments="detailAttachments"
-      editable
+      :download-disabled-reason="canDownload ? '' : NO_DOWNLOAD_TIP"
+      :editable="hasAuth('bidding:credit:edit')"
       :saving="detailEditRef?.submitting"
       @save="handleDetailSave"
     >
@@ -119,8 +147,21 @@
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useCreditList } from '../useCreditList'
   import { useCreditAssets } from '../useCreditAssets'
+  import { useAuth } from '@/composables/useAuth'
 
   const filterName = ref('')
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 bidding:credit:* 判定（与资质证照页签共用一组）
+  const { hasAuth } = useAuth()
+  const canDetail = computed(() => hasAuth('bidding:credit:detail'))
+  // 下载覆盖批量下载与详情内附件下载；无权限时同时隐藏多选列
+  const canDownload = computed(() => hasAuth('bidding:credit:download'))
+  const NO_DOWNLOAD_TIP = '无下载权限，请联系管理员'
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'delete', 'audit-log'].some((a) => hasAuth(`bidding:credit:${a}`))
+  )
 
   const { loading, list, pagination, fetchList } = useCreditList<CreditBasic>((p) =>
     getBasicList({ companyName: filterName.value || undefined, ...p })
@@ -177,12 +218,17 @@
     ]
   })
 
-  /** 由主体数据装配详情附件清单 */
+  /** 由主体数据装配详情附件清单：三项基础附件 + 各年度财务的审计报告与完税证明（按年度标注） */
   function buildDetailAttachments(row: CreditBasic) {
+    const financeFiles = (row.finances || []).flatMap((f) => [
+      { label: `${f.year || '-'}年度近三年审计报告`, fileName: f.auditReportFile },
+      { label: `${f.year || '-'}年度完税证明`, fileName: f.taxCertFile }
+    ])
     return [
       { label: '营业执照', fileName: row.licenseFile },
       { label: '租赁地址合同', fileName: row.leaseFile },
-      { label: '公司简介', fileName: row.introFile }
+      { label: '公司简介', fileName: row.introFile },
+      ...financeFiles
     ]
   }
 
@@ -209,7 +255,7 @@
   }
   async function handleDelete(row: CreditBasic) {
     try {
-      await ElMessageBox.confirm(`确定删除投标主体"${row.companyName}"吗？`, '提示', {
+      await ElMessageBox.confirm(`确定删除投标主体「${row.companyName}」吗？`, '提示', {
         type: 'warning'
       })
       await deleteBasic(row.id)

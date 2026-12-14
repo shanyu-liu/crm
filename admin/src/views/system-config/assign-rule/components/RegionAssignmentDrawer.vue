@@ -43,7 +43,7 @@
         <h3>轮流分配顺序</h3>
         <ol>
           <li v-for="(id, index) in draft.userIds" :key="id">
-            <span>{{ userLabels.get(id) || `用户 ID ${id}` }}</span>
+            <span>{{ userLabels.get(id) || formatPersonRecordRef(id) }}</span>
             <div class="op-actions">
               <ElButton v-if="!activeIds.has(id)" link type="danger" @click="removeUser(id)">
                 移除
@@ -80,7 +80,11 @@
     validateAssignment,
     validateAssignmentUsers
   } from '../regionAssignmentDraft'
-  import { isRegionConflict, type RegionAssignmentUser } from '../regionAssignmentExcel'
+  import {
+    formatPersonRecordRef,
+    isRegionConflict,
+    type RegionAssignmentUser
+  } from '../regionAssignmentExcel'
   import { errorText } from '../useRegionRuleSave'
 
   const visible = defineModel<boolean>({ required: true })
@@ -98,7 +102,8 @@
   const submitting = ref(false)
 
   const userLabels = computed(() => {
-    const labels = buildAssignmentUserLabels(props.users)
+    // 选人下拉每人都附工号，可按姓名或工号搜索
+    const labels = buildAssignmentUserLabels(props.users, true)
     for (const user of props.users) {
       if (user.status !== 1) labels.set(user.id, `${labels.get(user.id)}（已停用）`)
     }

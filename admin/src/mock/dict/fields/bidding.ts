@@ -46,11 +46,11 @@ export const biddingFields = [
     dictCode: 'bidderUnit',
     dictName: '投标单位',
     ...loc('bidding', 'bidding_detail', 'basic_info'),
-    // 候选项由页面从合同主体档案拉取后经 extraOptions 注入，不在字典里写死
+    // 候选项由页面从投标单位主体档案拉取（仅启用项）后走字段插槽渲染，不在字典里写死
     fieldType: 'select',
-    placeholder: '请选择我方投标主体',
+    placeholder: '请选择投标单位主体',
     status: 1,
-    remark: '我方参与本次投标的签约主体，取自合同主体档案',
+    remark: '我方参与本次投标的单位主体，取自投标单位主体',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -115,7 +115,7 @@ export const biddingFields = [
     fieldType: 'datetime',
     placeholder: '请选择投标截止时间',
     status: 1,
-    remark: '投标截止时间（已投标后冻结，走插槽渲染）',
+    remark: '投标截止时间（随招标文件填写，走插槽渲染）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -150,9 +150,8 @@ export const biddingFields = [
     dataKey: 'region',
     dictName: '所属地区',
     ...loc('bidding', 'bidding_detail', 'basic_info'),
-    fieldType: 'text',
-    placeholder: '请输入所属地区',
-    validation: { maxLength: 50 },
+    fieldType: 'address',
+    placeholder: '请选择省 / 市',
     status: 1,
     remark: '项目所属地区',
     createTime: '2025-03-01 09:00:00',
@@ -166,7 +165,7 @@ export const biddingFields = [
     fieldType: 'multiSelect',
     placeholder: '请选择市场负责人',
     status: 1,
-    remark: '市场负责人（从组织架构多选，保存姓名）',
+    remark: '市场负责人（从组织架构多选，按人员编号保存，同名人员显示「姓名（工号）」）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -284,6 +283,17 @@ export const biddingFields = [
     updateTime: '2026-10-16 09:00:00'
   },
   {
+    id: 86290,
+    dictCode: 'initApprovedTime',
+    dictName: '立项通过时间',
+    ...loc('bidding', 'bidding_detail', 'basic_info'),
+    fieldType: 'datetime',
+    status: 1,
+    remark: '立项审批通过时间，读取时按立项申请单派生；存量项目无申请单时取创建时间，未通过为空',
+    createTime: '2026-12-10 09:00:00',
+    updateTime: '2026-12-10 09:00:00'
+  },
+  {
     id: 2226,
     dictCode: 'deliveryOwnerId',
     dictName: '交付负责人',
@@ -384,7 +394,7 @@ export const biddingFields = [
     fieldType: 'select',
     placeholder: '请选择标的性质',
     status: 1,
-    remark: '新标/续标。续标指原合同到期后客户重新招标、我方再次参与竞争，须挂原合同凭据',
+    remark: '新标/续标。续标指原合同到期后客户重新招标、我方再次参与竞争，须关联原合同作为凭据',
     createTime: '2026-09-09 09:00:00',
     updateTime: '2026-09-09 09:00:00'
   },

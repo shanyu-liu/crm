@@ -20,10 +20,11 @@ export interface DeptNode {
   children?: DeptNode[]
 }
 
-/** 市场人员候选：系统用户 + 所属部门 */
+/** 市场人员候选：系统用户 + 工号 + 所属部门 */
 export interface MarketUserOption {
   id: number
   name: string
+  code?: string
   departmentId: number | null
   departmentName: string
 }
@@ -72,9 +73,10 @@ export function useContractFormOptions() {
     ])
     const [cust, bid, subject, dept, users, parents] = results
     if (cust.status === 'fulfilled') customerTree.value = cust.value.data || []
-    // 关联项目只能选「已中标」的（一个项目可关联多份收入合同），服务端同样校验
+    // 关联项目只能选「未作废且已中标」的（一个项目可关联多份收入合同），服务端同样校验；
+    // 列表接口默认排除已作废，这里仍显式判断，不依赖接口默认值
     if (bid.status === 'fulfilled') {
-      biddingOptions.value = bid.value.filter((b) => b.status === '已中标')
+      biddingOptions.value = bid.value.filter((b) => !b.voided && b.bidResult === '已中标')
     }
     if (subject.status === 'fulfilled') signSubjectOptions.value = subject.value
     if (dept.status === 'fulfilled') deptTree.value = (dept.value.data as DeptNode[]) || []
@@ -82,6 +84,7 @@ export function useContractFormOptions() {
       marketUsers.value = users.value.map((u: any) => ({
         id: u.id,
         name: u.name,
+        code: u.code || '',
         departmentId: u.department?.id ?? u.departmentId ?? null,
         departmentName: u.department?.name || ''
       }))

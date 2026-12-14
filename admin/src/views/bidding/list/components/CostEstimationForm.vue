@@ -82,8 +82,13 @@
   /** 选择文件：校验大小并记录文件名与大小（KB） */
   function handleFileChange(file: UploadFile) {
     const raw = file.raw
-    if (!/\.(xlsx?|pdf|docx?)$/i.test(file.name) || (raw && raw.size > 50 * 1024 * 1024)) {
-      ElMessage.error('请选择不超过50MB的Excel、PDF或Word文件')
+    const badFormat = !/\.(xlsx?|pdf|docx?)$/i.test(file.name)
+    const oversize = !!raw && raw.size > 50 * 1024 * 1024
+    if (badFormat || oversize) {
+      // 格式与大小分开提示；超限提示与全系统口径一致
+      ElMessage.error(
+        badFormat ? '仅支持 Excel、PDF、Word 文件' : `文件「${file.name}」超过 50MB，已移除`
+      )
       form.fileName = ''
       form.fileSize = 0
       fileList.value = []

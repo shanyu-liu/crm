@@ -1,15 +1,26 @@
 import type { ClueRegionAssignment } from '@/api/clue'
 import { formatRegionPath } from '@/utils/constants/chinaRegion'
-import { isRegionConflict, type RegionAssignmentUser } from './regionAssignmentExcel'
+import {
+  formatPersonRecordRef,
+  isRegionConflict,
+  type RegionAssignmentUser
+} from './regionAssignmentExcel'
 
-/** 同名时显示账号，方便识别分配顺序。 */
-export function buildAssignmentUserLabels(users: RegionAssignmentUser[]): Map<number, string> {
+/**
+ * 人员显示名：写成「姓名（工号）」，无工号时只显示姓名。
+ * @param users 人员清单
+ * @param codeForAll true 时每人都附工号（选人下拉，可按工号搜索）；false 时只给同名人员附工号（列表展示）
+ */
+export function buildAssignmentUserLabels(
+  users: RegionAssignmentUser[],
+  codeForAll = false
+): Map<number, string> {
   const counts = new Map<string, number>()
   for (const user of users) counts.set(user.name, (counts.get(user.name) ?? 0) + 1)
   return new Map(
-    users.map(({ id, name, username }) => [
+    users.map(({ id, name, code }) => [
       id,
-      (counts.get(name) ?? 0) > 1 ? `${name}（${username || id}）` : name
+      code && (codeForAll || (counts.get(name) ?? 0) > 1) ? `${name}（${code}）` : name
     ])
   )
 }
@@ -116,7 +127,7 @@ export function validateAssignmentRowsUsers(
 
 export interface InactiveAssignment {
   region: string
-  /** 停用人员姓名；已删除的人员显示为「用户 ID x（已删除）」 */
+  /** 停用人员姓名；已删除的人员显示为「人员档案编号 x（已删除）」 */
   names: string[]
   /** 组内已无可用人员：分配取最精确的地域组、不回退上级组，这些地域的线索会转入公海池 */
   noActive: boolean
@@ -134,7 +145,7 @@ export function listInactiveAssignments(
       let activeCount = 0
       for (const id of row.userIds) {
         const user = byId.get(id)
-        if (!user) names.push(`用户 ID ${id}（已删除）`)
+        if (!user) names.push(`${formatPersonRecordRef(id)}（已删除）`)
         else if (user.status !== 1) names.push(user.name)
         else activeCount++
       }

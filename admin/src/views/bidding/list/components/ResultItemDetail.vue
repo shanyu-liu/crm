@@ -4,7 +4,7 @@
     <div class="result-item__header">
       <span class="result-item__title">{{ title }}</span>
       <div class="result-item__ops">
-        <!-- 是否作废：作废通过即移除该条，故列表里只会是「正常」或「作废审批中」 -->
+        <!-- 是否作废：作废通过后条目保留，显示「是」 -->
         <VoidStatusTag :status="item.voidStatus" with-label />
         <ApprovalStatusBadge
           v-if="item.resultSubmitStatus"

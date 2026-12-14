@@ -21,7 +21,13 @@
         <slot name="filter" />
       </div>
       <div class="toolbar-actions">
-        <ElButton type="primary" :icon="Plus" @click="uploadVisible = true">上传材料</ElButton>
+        <ElButton
+          v-if="hasAuth('bidding:material:add')"
+          type="primary"
+          :icon="Plus"
+          @click="uploadVisible = true"
+          >上传材料</ElButton
+        >
       </div>
     </div>
 
@@ -47,17 +53,33 @@
             empty-text="没有找到材料，试试其他关键词或分类"
             @row-click="handleRowClick"
           >
-            <template #actions="{ row }">
-              <ElButton link type="primary" @click.stop="handleDownloadRow(row as BiddingMaterial)">
+            <template v-if="hasAnyRowAction" #actions="{ row }">
+              <ElButton
+                v-if="canDownload"
+                link
+                type="primary"
+                @click.stop="handleDownloadRow(row as BiddingMaterial)"
+              >
                 下载
               </ElButton>
-              <ElButton link type="primary" @click.stop="handleDetail(row as BiddingMaterial)">
+              <ElButton
+                v-if="canDetail"
+                link
+                type="primary"
+                @click.stop="handleDetail(row as BiddingMaterial)"
+              >
                 详情
               </ElButton>
-              <ElButton link type="danger" @click.stop="handleDelete(row as BiddingMaterial)">
+              <ElButton
+                v-if="hasAuth('bidding:material:delete')"
+                link
+                type="danger"
+                @click.stop="handleDelete(row as BiddingMaterial)"
+              >
                 删除
               </ElButton>
               <AuditLogButton
+                v-if="hasAuth('bidding:material:audit-log')"
                 entity-type="biddingMaterial"
                 :entity-id="(row as BiddingMaterial).id"
                 text="操作日志"
@@ -98,7 +120,12 @@
             >
               预览文件
             </ElButton>
-            <ElButton :icon="Download" @click="handleDownloadRow(selectedMaterial)">下载</ElButton>
+            <ElButton
+              v-if="canDownload"
+              :icon="Download"
+              @click="handleDownloadRow(selectedMaterial)"
+              >下载</ElButton
+            >
           </div>
           <ElDivider />
           <div class="preview-section-title">材料信息</div>
@@ -110,7 +137,7 @@
               ><dt>上传人</dt><dd>{{ selectedMaterial.uploader || '-' }}</dd></div
             >
             <div
-              ><dt>更新时间</dt><dd>{{ selectedMaterial.uploadTime || '-' }}</dd></div
+              ><dt>上传时间</dt><dd>{{ selectedMaterial.uploadTime || '-' }}</dd></div
             >
             <div
               ><dt>文件大小</dt
@@ -126,6 +153,7 @@
             <p>{{ selectedMaterial.description || '暂无材料说明' }}</p>
           </div>
           <ElButton
+            v-if="canDetail"
             class="detail-button"
             text
             type="primary"
@@ -153,7 +181,8 @@
       }"
       :entity="(detailTarget as unknown as Record<string, unknown>) || undefined"
       :attachments="detailAttachments"
-      editable
+      :download-disabled-reason="canDownload ? '' : NO_DOWNLOAD_TIP"
+      :editable="hasAuth('bidding:material:edit')"
       :saving="detailEditRef?.submitting"
       @save="handleDetailSave"
     >
@@ -207,8 +236,18 @@
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import { formatMaterialFileSize, getMaterialFileNames } from './materialLibrary'
   import { getFileKind, isPreviewable } from '@/utils/fileAsset'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'MaterialListPanel' })
+
+  // 按钮权限：行内操作全部无权限时整列隐藏
+  const { hasAuth } = useAuth()
+  const canDetail = computed(() => hasAuth('bidding:material:detail'))
+  const canDownload = computed(() => hasAuth('bidding:material:download'))
+  const NO_DOWNLOAD_TIP = '无下载权限，请联系管理员'
+  const hasAnyRowAction = computed(() =>
+    ['download', 'detail', 'delete', 'audit-log'].some((a) => hasAuth(`bidding:material:${a}`))
+  )
 
   const props = defineProps<{
     /** 当前选中的分类 id，0 表示全部 */
@@ -362,7 +401,7 @@
   async function handleDelete(row: BiddingMaterial) {
     try {
       await ElMessageBox.confirm(
-        `确定删除材料"${row.materialName}"吗？删除后可在回收站恢复。`,
+        `确定删除材料「${row.materialName}」吗？删除后可在回收站恢复。`,
         '提示',
         {
           type: 'warning'

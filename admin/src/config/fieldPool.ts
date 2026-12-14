@@ -131,8 +131,10 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       ownerId: '负责人主键，展示走 ownerName',
       deptId: '历史兼容字段：所属部门主键已从商机基本信息移除',
       deptName: '历史兼容字段：所属部门名称已从商机基本信息移除',
-      manualAssigned: '内部标记：是否曾由负责人手动调整归属',
       preVoidStage: '内部快照：作废前阶段，供恢复用',
+      voidOwnerId: '内部快照：作废时负责人，供恢复判定归还或按规则分配',
+      claimTime: '内部字段：超时释放计时重置时间，页面不展示',
+      auditStatus: '内部状态：仅供详情权限判定（useOpportunityDetailPermission），页面不展示',
       biddingAssigneeId: '二次负责人主键，展示走 biddingAssigneeName',
       biddingId: '关联招投标主键，仅供详情跳转',
       biddingName: '关联招投标名称，「已转招投标」条件区块内硬编码渲染',
@@ -140,6 +142,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       supportFields: '详情区块的字段分组渲染参数，非业务数据',
       compactFields: '详情区块的字段分组渲染参数，非业务数据',
       costEstimations: '历史兼容字段，仅供关联招投标项目迁移旧版成本测算，商机页面不再展示',
+      readOnlyAccess:
+        '详情接口派生：当前用户仅凭投标负责人身份可看时为 true，用于隐藏编辑、添加跟进按钮',
       // 以下是带 v-if 的条件区块（溯源），引擎无条件渲染能力故不编排，
       // 与 detailExtra 的既有约定一致（「带 v-if 的条件字段不登记」）
       sourceRefType: '溯源类型判据，控制溯源区块显示哪种关联实体（条件区块）',
@@ -188,8 +192,9 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       id: '主键，展示已统一走 code 业务编号',
       creatorId: '录入人主键，展示走 creatorName',
       ownerId: '负责人主键，展示走 ownerName',
-      manualAssigned: '内部标记：是否曾由负责人手动调整归属',
-      convertSubmittable: '派生权限标记：当前查看人能否提交转商机审批，仅控制按钮可用性'
+      convertSubmittable: '派生权限标记：当前查看人能否提交转商机审批，仅控制按钮可用性',
+      readOnlyAccess:
+        '详情接口派生：当前用户仅凭线索分配查看范围可看时为 true，用于隐藏编辑、添加跟进、转商机、作废按钮'
     }
   },
   {
@@ -215,7 +220,7 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       region: ['province', 'city']
     },
     renderExempt: {
-      id: '主键，展示已统一走 customerCode 业务编号',
+      id: '主键，展示已统一走 code 业务编号',
       hasContract: '内部派生标记：是否已有合同，控制操作按钮可用性',
       children: '下级客户树形子节点数组，由关联列表位置独立编排',
       level: '客户层级深度，仅用于树形列表判断是否显示下级图标，非展示字段',
@@ -319,8 +324,6 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
     },
     renderExempt: {
       id: '主键，展示已统一走 code 业务编号',
-      attribution:
-        '未中标/废标归因嵌套对象，由详情页条件子区块（showAttribution）独立渲染，引擎无条件渲染能力',
       openResults:
         '开标结果条目数组（一项目可多条），详情页逐条渲染 ResultItemDetail，各条字段走「开标结果」编排',
       costEstimations: '成本测算版本子表，由招投标详情 cost_estimation_column 位置独立编排',
@@ -328,12 +331,15 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       opportunityId: '来源商机主键，展示走只读区块的商机名称',
       merged: '内部标记：招投标项目是否已合并',
       announcementId: '招标公告主键，暂未在任何页面展示',
-      preVoidStatus: '内部快照：作废前状态，供恢复用',
+      voided:
+        '作废标记（布尔），只用于把项目状态列显示为「项目作废」与收起写入入口，展示走项目状态（approvalStatus）列',
       resultVoidStatus:
         '开标结果作废审批状态，读取时按作废申请派生，只控制结果区块头的按钮切换（审批中收起编辑），不是可配置的展示字段',
       resultVoidReason: '开标结果作废申请原因，仅传给作废审批弹窗展示',
       resultSubmitApplications:
-        '新增开标结果审批申请快照列表，由详情页映射为待审批结果卡片逐条展示，不是可独立配置的业务字段'
+        '新增开标结果审批申请快照列表，由详情页映射为待审批结果卡片逐条展示，不是可独立配置的业务字段',
+      handlerOnlyAccess:
+        '仅详情接口返回的访问方式标记（凭质疑审核人/改进措施负责人身份查看），只用于详情页收起基本信息以外的区块，不是展示字段'
     }
   },
   {
@@ -351,7 +357,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
     viewDirs: ['visit'],
     renderExempt: {
       id: '主键，展示已统一走 code 业务编号',
-      canChangeVisibility: '当前用户的操作权限，用于控制详情按钮'
+      canChangeVisibility: '当前用户的操作权限，用于控制详情按钮',
+      canEdit: '当前用户能否编辑/删除拜访、布置/废弃待办，用于控制操作按钮'
     }
   },
   {
@@ -369,6 +376,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
     viewDirs: ['bidding/material'],
     renderExempt: {
       id: '主键，仅作审核/删除等接口入参，展示已统一走 materialCode 业务编号',
+      uploaderId:
+        '上传人的人员档案编号，仅供审核页签判断「是否上传人本人」（撤回/重新提交权限），不展示；展示走已编排的上传人姓名 uploader',
       attachments:
         '附件对象数组（fileName 等），由详情抽屉的附件清单区块逐个渲染下载/预览，非可编排的文本字段'
     }
@@ -399,7 +408,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       id: '主键',
       contractId: '合同主键，展示走 contractName/contractCode',
       voidApprovalStatus: '归档作废审批过程状态，仅用于列表操作按钮反馈',
-      restoreStatus: '恢复有效审批过程状态，仅用于恢复操作的按钮反馈，不作为列表字段'
+      restoreStatus: '恢复有效审批过程状态，仅用于恢复操作的按钮反馈，不作为列表字段',
+      voidedAt: '作废时间，只在归档记录详情的作废与恢复分区只读展示，不作为列表或表单字段'
     }
   },
   {
@@ -439,7 +449,7 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
     renderExempt: {
       id: '主键',
       contractId: '合同主键，展示走 contractName',
-      biddingStatus: '关联项目投标状态（读取时反查），仅供操作菜单判断是否中标，不展示',
+      biddingResult: '关联项目投标结果（读取时反查），仅供操作菜单判断是否中标，不展示',
       payDate: '仅在转项目成本固定抽屉中录入，按结算方式显示为出款日期或出款期限，不参与编排',
       sourceFeeId: '源费用主键（拆分关系唯一真相），仅作详情跳转入参',
       sourceFeeCode: '源费用编号，详情「来源费用」区块固定渲染，列表走关联费用ID',
@@ -453,7 +463,9 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       overdueFeedbackPending:
         '有超期反馈在审批中（读取时派生），仅供超期反馈抽屉在记录加载前禁用提交',
       overdueFeedbackSubmittable:
-        '当前查看人能否提交超期反馈（读取时派生，申请人本人或超管），仅供超期反馈抽屉控制提交入口'
+        '当前查看人能否提交超期反馈（读取时派生，申请人本人或超管），仅供超期反馈抽屉控制提交入口',
+      applicantId:
+        '申请人的人员档案编号，仅作筛选条件（发起人精确匹配）与保证金超期报表按人过滤，展示走已编排的申请人姓名 applicant'
     }
   },
   {
@@ -475,7 +487,9 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       isLatestRound:
         '本行是否为所属标书最新一轮的派生布尔，仅用于判定操作列「重新发起」是否可见，不作为展示列',
       withdrawAllowed:
-        '当前登录人能否撤回的派生布尔（服务端按会话派生），仅用于判定「撤回审核」入口是否可见，不作为展示列'
+        '当前登录人能否撤回的派生布尔（服务端按会话派生），仅用于判定「撤回审核」入口是否可见，不作为展示列',
+      applicantId:
+        '申请人的人员档案编号，仅作筛选条件（申请人精确匹配）入参，展示走已编排的申请人姓名 applicant'
     }
   },
   {
@@ -491,7 +505,9 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       biddingId: '所属招投标项目主键，仅作打开项目详情与操作日志 entityId 入参，展示走 biddingName',
       currentApproverId:
         '当前节点审批人主键，仅供「待本人审批」按登录人匹配与操作列权限判定，展示走 currentApprover',
-      nodes: '审批节点子表，由审批抽屉的节点时间轴逐行渲染，非可编排的文本字段'
+      nodes: '审批节点子表，由审批抽屉的节点时间轴逐行渲染，非可编排的文本字段',
+      submitterId:
+        '提交人的人员档案编号，仅作筛选条件（提交人精确匹配）入参，展示走已编排的提交人姓名 submitter'
     }
   },
   {

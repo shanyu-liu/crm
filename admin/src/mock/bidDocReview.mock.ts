@@ -10,8 +10,9 @@
 import { recordAudit } from './auditLog'
 // 单向 import：bidding.ts 不反向依赖本模块，故无循环依赖
 import { getBiddingCodeByIdMock, getBiddingNameByIdMock } from './bidding'
-// 按姓名反查用户 id（organization 不反向依赖本模块；只在函数体内调用）
-import { getUserIdByNameMock } from './organization'
+// 只记了姓名的按唯一姓名回填编号，重名不猜人（organization 不反向依赖本模块；只在函数体内调用）
+import { uniqueUserIdByName } from './organization'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 import { nowDateTime, todayDate } from '@/utils/dataprocess/format'
 // 操作人取登录会话、节点处理人校验走统一底座（只在函数体内调用）
 import { currentUser, isSuperAdmin, assertApprover } from './currentUser'
@@ -19,11 +20,9 @@ import { currentUser, isSuperAdmin, assertApprover } from './currentUser'
 import {
   assertBiddingEditable,
   assertBiddingWritable,
-  getBiddingStatus,
   canAccessBiddingData,
   assertBiddingDataAccess
 } from './biddingEditGuard'
-import { bindPlanReminder } from './planReminder'
 import { mockMakings, mockDocReviews } from './data/bidDocument.seed'
 import { paginate, latestReviewOf } from './bidDocument.shared'
 // 标书作废状态：零 import 叶子
@@ -72,7 +71,7 @@ function enrichReview(review) {
     currentReviewerId: node?.reviewerId ?? null,
     // 按登录会话派生的操作许可（前端只管显隐，服务端动作内再校验一次）：
     // 登录账号编号与人员档案编号不同源，前端拿账号编号比申请人会认错人
-    withdrawAllowed: isMe(review.applicantId, review.applicant) || isSuperAdmin()
+    withdrawAllowed: isMe(review.applicantId) || isSuperAdmin()
   }
 }
 
@@ -116,7 +115,7 @@ export function getDocReviewListMock(params = {}) {
     docName,
     reviewType,
     reviewStatus,
-    applicant,
+    applicantId,
     startTime,
     endTime,
     pendingMine,
@@ -130,7 +129,10 @@ export function getDocReviewListMock(params = {}) {
   if (docName) list = list.filter((r) => (r.docName || '').includes(docName))
   if (reviewType) list = list.filter((r) => r.reviewType === reviewType)
   if (reviewStatus) list = list.filter((r) => r.reviewStatus === reviewStatus)
-  if (applicant) list = list.filter((r) => (r.applicant || '').includes(applicant))
+  // 申请人按人员档案编号精确匹配（D83），缺编号的记录不命中，非法编号按未选处理
+  const wantedApplicant = parsePersonIdParam(applicantId)
+  if (wantedApplicant != null)
+    list = list.filter((r) => samePersonId(r.applicantId, wantedApplicant))
   // 按日期归一后比较（含起止当日）：存量运行时值可能是「2026/9/4 1:23:45」斜杠不补零形态
   if (startTime) {
     list = list.filter((r) => {
@@ -157,11 +159,13 @@ export function getDocReviewListMock(params = {}) {
   return paginate(list, page, pageSize)
 }
 
-/** 当前登录人是否为某人（档案编号齐全时按编号比，否则按姓名比） */
-function isMe(id, name) {
+/**
+ * 当前登录人是否为某人：认人只按档案编号，不按姓名。
+ * 编号缺失的存量记录（重名或档案查无此人，加载期已按唯一姓名回填过）不认作本人，由超级管理员处理
+ */
+function isMe(id) {
   const me = currentUser()
-  if (id != null && me.id != null) return Number(id) === Number(me.id)
-  return !!name && name === me.name
+  return id != null && me.id != null && Number(id) === Number(me.id)
 }
 
 /**
@@ -202,7 +206,7 @@ function addDocReviewMock(data) {
     applicant: data.applicant || '',
     creatorName: currentUser().name,
     // 申请人 id 与姓名成对落库：未显式传入时按姓名反查用户档案（查不到为 null）
-    applicantId: data.applicantId ?? getUserIdByNameMock(data.applicant),
+    applicantId: data.applicantId ?? uniqueUserIdByName(data.applicant),
     finalReviewer: data.finalReviewer || '',
     remark: data.remark || '',
     createTime: now,
@@ -353,7 +357,7 @@ export function withdrawReviewMock(id, data = {}) {
   assertBiddingDataAccess(review.biddingId, '标书审核')
   assertBiddingEditable(review.biddingId)
   // 只允许申请人本人或超级管理员撤回（操作人取登录会话）
-  if (!isMe(review.applicantId, review.applicant) && !isSuperAdmin()) {
+  if (!isMe(review.applicantId) && !isSuperAdmin()) {
     throw new Error('仅申请人本人或管理员可撤回')
   }
   if (!['待审核', '审核中'].includes(review.reviewStatus)) {
@@ -384,6 +388,7 @@ export function withdrawReviewMock(id, data = {}) {
     entityName: reviewAuditName(review),
     action: 'action',
     operator: currentUser().name,
+    operatorId: currentUser().id,
     summary: `撤回标书审核（V${review.reviewVersion}）`,
     before,
     after: patch
@@ -428,7 +433,7 @@ export function resubmitReviewMock(id, data = {}) {
     id: takeDocReviewId(),
     reviewVersion: (source.reviewVersion ?? 1) + 1,
     // 种子轮次无 applicantId，沿用时按姓名补齐
-    applicantId: source.applicantId ?? getUserIdByNameMock(source.applicant),
+    applicantId: source.applicantId ?? uniqueUserIdByName(source.applicant),
     creatorName: currentUser().name,
     reviewFlow: nodes,
     submitTime: now,
@@ -497,8 +502,8 @@ export function submitMakingReviewMock(id, data = {}) {
     reviewStatus: '待审核',
     attachments: making.attachments || [],
     applicant: making.owner || '',
-    // 制作记录只存负责人姓名（无 ownerId 字段），按姓名反查用户 id 成对落库
-    applicantId: getUserIdByNameMock(making.owner),
+    // 制作记录只存负责人姓名（无 ownerId 字段），按唯一姓名回填编号成对落库，重名留空不猜人
+    applicantId: uniqueUserIdByName(making.owner),
     // 被驳回后再提交算一次重审；从未审过或上轮撤回都不算
     reReviewCount: (latest?.reReviewCount ?? 0) + (latest?.reviewStatus === '已驳回' ? 1 : 0),
     remark: data.remark || ''
@@ -527,26 +532,3 @@ export function submitMakingReviewMock(id, data = {}) {
   })
   return newItem
 }
-
-// 计划完成提醒：待审核/审核中且填了计划完成时间的审核轮次，派给当前节点审核人，截止计划完成日 18:00；
-// 审核结束、所属标书已作废或作废审批中、所属项目已作废的不提醒
-bindPlanReminder({
-  sourceType: 'bidDocReview',
-  records: () => mockDocReviews,
-  spec: (r) => {
-    if (!['待审核', '审核中'].includes(r.reviewStatus) || r.actualDate || !r.planDate) return null
-    if (deriveVoidState('making', r.makingId).voidStatus !== '正常') return null
-    if (getBiddingStatus(r.biddingId) === '项目作废') return null
-    const node = activeNodeOf(r)
-    if (!node?.reviewer) return null
-    return {
-      deadline: r.planDate,
-      assigneeId: node.reviewerId ?? null,
-      assigneeName: node.reviewer,
-      content: `标书「${r.docName}」${node.node}计划于 ${r.planDate} 审核完成，请按期处理`,
-      project: r.biddingName,
-      path: '/bidding/list',
-      targetId: r.biddingId
-    }
-  }
-})

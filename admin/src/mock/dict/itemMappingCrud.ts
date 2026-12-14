@@ -11,6 +11,8 @@ import { coreItems } from './items/core'
 import { businessItems } from './items/business'
 import { statusItems } from './items/status'
 import { findEnumDict } from './enumDicts'
+// 通用引用计数：只依赖 auditBaseline（零业务依赖），不引入循环依赖
+import { countDictKeyUsage } from './itemUsage'
 import { nowDateTime } from '@/utils/dataprocess/format'
 
 // 字典项 = 证照类型（按字段自身 dictCode 挂载）+ 各业务模块迁入的枚举（按枚举字典 enumCode 挂载）
@@ -84,17 +86,50 @@ export function registerDictItemDeleteHook(hook) {
   if (typeof hook === 'function') itemDeleteHooks.push(hook)
 }
 
-/** 字典项被引用条数：未注册计数器的字典没有业务引用，恒为 0 */
-function countItemUsage(item) {
-  const entry = itemUsageCounters.get(item.dictCode)
-  return entry ? Number(entry.counter(item)) || 0 : 0
+// 字段定义数据源：由 dictionary.ts 顶层注入（它 import 本文件，本文件不能反向 import）
+let getDictDefinitions = () => []
+
+/** 注入字段定义数据源，供通用引用计数按字段编排找到字段所在实体 */
+export function bindDictDefinitionsSource(fn) {
+  if (typeof fn === 'function') getDictDefinitions = fn
 }
 
-/** 某字典下全部字典项被业务数据引用的总条数（供删除字段定义前判断「是否已有数据」） */
+/**
+ * 某字典键下各字典项的引用条数：注册了专用计数器的字典（如证照类型含下级类型）用计数器，
+ * 其余字典按字段编排找到字段所在实体，读该实体的业务记录统计
+ * @param dictKey 字典键
+ * @param defs 参与统计的字段定义，缺省为全部定义
+ * @returns 字典项 id → 引用条数
+ */
+function usageMapOf(dictKey, defs = getDictDefinitions()) {
+  const items = mockDictItems.filter((it) => it.dictCode === dictKey)
+  const entry = itemUsageCounters.get(dictKey)
+  if (entry) return new Map(items.map((it) => [it.id, Number(entry.counter(it)) || 0]))
+  return countDictKeyUsage(dictKey, defs, items)
+}
+
+/** 字典项被引用条数 */
+function countItemUsage(item) {
+  return usageMapOf(item.dictCode).get(item.id) || 0
+}
+
+/** 某字典下全部字典项被业务数据引用的总条数 */
 export function countDictCodeUsage(dictCode) {
-  return mockDictItems
-    .filter((it) => it.dictCode === dictCode)
-    .reduce((sum, it) => sum + countItemUsage(it), 0)
+  return [...usageMapOf(dictCode).values()].reduce((sum, n) => sum + n, 0)
+}
+
+/**
+ * 某条字段定义自身的业务数据用到其字典项的条数（供删除字段定义前判断「已有业务数据」）
+ * 只统计这条定义所在位置的数据：同一枚举字典的其他字段有数据，不算本字段已有数据
+ * @param def 字段定义
+ */
+export function countDefinitionUsage(def) {
+  if (!def) return 0
+  const dictKey = def.enumCode || def.dictCode
+  const entry = itemUsageCounters.get(dictKey)
+  // 专用计数器只按字典键计数，分不出是哪个字段用的，整体计入
+  if (entry) return countDictCodeUsage(dictKey)
+  return [...usageMapOf(dictKey, [def]).values()].reduce((sum, n) => sum + n, 0)
 }
 
 // ==================== 字典项 Mock 函数 ====================
@@ -103,13 +138,15 @@ export function countDictCodeUsage(dictCode) {
 export function getDictItemListMock(params = {}) {
   const { dictCode } = params || {}
   if (!dictCode) return { list: [], valueType: 'string' }
+  // 整个字典键统计一次，避免逐项重复扫业务记录
+  const usage = usageMapOf(dictCode)
   const list = mockDictItems
     .filter((it) => it.dictCode === dictCode)
     .sort((a, b) => (a.orderNum || 0) - (b.orderNum || 0))
     .map((it) => {
       // 上级字典项可能指向其他字典（如客户小类→客户大类），需全局解析名称
       const parent = it.parentItemId ? mockDictItems.find((p) => p.id === it.parentItemId) : null
-      const referencedCount = countItemUsage(it)
+      const referencedCount = usage.get(it.id) || 0
       return {
         ...it,
         parentItemName: parent ? parent.itemName : '',

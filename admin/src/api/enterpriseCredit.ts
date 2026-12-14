@@ -96,12 +96,16 @@ export interface CreditLicense {
    * 列表接口读取时派生，不落库
    */
   canDownload?: boolean
-  /** 创建人 ID：到期提醒待办派给创建人 */
+  /** 创建人 ID：到期提醒待办派给创建人（负责人另派，同一人只派一条） */
   creatorId?: number | null
   /** 新增时提交的创建人姓名（存为上传人），仅入参 */
   creatorName?: string
   /** 上传人 */
   uploader?: string
+  /** 负责人 ID：可为空；非空时到期提醒待办同时派给负责人（与创建人同一人只派一条） */
+  ownerId?: number | null
+  /** 负责人姓名：服务端按 ownerId 从人员档案取，前端回传不采信，只读 */
+  ownerName?: string
   /** 最后更新人 */
   updater?: string
   createTime?: string

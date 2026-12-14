@@ -27,8 +27,7 @@ export function listBiddingCostTasks(op) {
       request.nodes.map((n) => n.approverId),
       () => getBiddingDetailMock(Number(request.biddingId))
     )
-    const writable =
-      bidding.status !== '项目作废' && !['已提交', '审批中'].includes(bidding.approvalStatus)
+    const writable = !bidding.voided && !['已提交', '审批中'].includes(bidding.approvalStatus)
     return {
       ...makeTask({
         sourceType: 'biddingCost',

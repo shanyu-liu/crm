@@ -28,7 +28,7 @@
           >
             <div class="doc-title">
               <span class="doc-subject">{{ d.subject || d.flowName }}</span>
-              <ApprovalStatusBadge :status="d.status" />
+              <ApprovalStatusBadge :status="d.status" :label="flowStatusLabel(d.status)" />
             </div>
             <div class="doc-meta">{{ d.serialNo }}</div>
             <div class="doc-meta">{{ d.initiator }} · {{ d.initiateTime || '—' }}</div>
@@ -38,7 +38,10 @@
           <!-- 单据概要：流程名 + 单号 + 状态 + 发起信息；来源模块存在时标出（如由标书审核映射而来） -->
           <div class="flow-head">
             <span class="flow-name">{{ activeFlow.flowName }}</span>
-            <ApprovalStatusBadge :status="activeFlow.status" />
+            <ApprovalStatusBadge
+              :status="activeFlow.status"
+              :label="flowStatusLabel(activeFlow.status)"
+            />
             <span class="flow-serial">{{ activeFlow.serialNo }}</span>
             <span class="flow-meta">
               发起人：{{ activeFlow.initiator }} · {{ activeFlow.initiateTime || '—' }}
@@ -60,7 +63,7 @@
             >
               <div class="node-head">
                 <span class="node-name">{{ node.nodeName }}</span>
-                <ApprovalStatusBadge :status="node.result" />
+                <ApprovalStatusBadge :status="node.result" :label="nodeResultLabel(node.result)" />
                 <span class="node-approver">{{ node.approver }}</span>
               </div>
               <p v-if="node.comment" class="node-comment">{{ node.comment }}</p>
@@ -92,6 +95,7 @@
   import ApprovalChanges from './ApprovalChanges.vue'
   import ApprovalHandleBar from './ApprovalHandleBar.vue'
   import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
+  import { flowStatusLabel, nodeResultLabel } from './statusLabel'
 
   defineOptions({ name: 'ApprovalFlow' })
 

@@ -195,7 +195,7 @@
   async function handlePurge(row: BiddingMaterial) {
     try {
       await ElMessageBox.confirm(
-        `确定彻底删除材料"${row.materialName}"吗？此操作不可恢复。`,
+        `确定彻底删除材料「${row.materialName}」吗？此操作不可恢复。`,
         '彻底删除',
         {
           type: 'warning',

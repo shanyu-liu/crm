@@ -5,7 +5,11 @@
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="操作人">
-          <ElInput v-model="filterForm.operator" placeholder="输入操作人" clearable />
+          <AuditOperatorSelect
+            v-model:operator-id="filterForm.operatorId"
+            v-model:fixed="filterForm.operatorFixed"
+            placeholder="请选择操作人"
+          />
         </ElFormItem>
         <ElFormItem label="模块">
           <ElSelect v-model="filterForm.entityType" placeholder="全部模块" clearable filterable>
@@ -123,19 +127,24 @@
   } from '@/api/auditLog'
   import { AUDIT_ENTITIES } from '@/config/auditEntities'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import AuditOperatorSelect from './components/AuditOperatorSelect.vue'
+  import type { AuditFixedOperator } from '@/config/auditOperators'
   import AuditChangeTable from '@/components/OperationHistoryDrawer/AuditChangeTable.vue'
 
   defineOptions({ name: 'SystemAuditLog' })
 
-  // 模块下拉：取操作日志实体注册表，与各处埋点同一事实来源
-  const MODULE_OPTIONS = Object.entries(AUDIT_ENTITIES).map(([value, meta]) => ({
-    value,
-    label: meta.label
-  }))
+  // 模块下拉：取操作日志实体注册表，与各处埋点同一事实来源；
+  // 已迁走的模块不列出（3.5.8.6-2），组织与权限类模块保留
+  const MODULE_OPTIONS = Object.entries(AUDIT_ENTITIES)
+    .filter(([, meta]) => !meta.retired)
+    .map(([value, meta]) => ({ value, label: meta.label }))
 
   // 筛选表单
   const filterForm = reactive({
-    operator: '',
+    // 操作人存人员档案编号（D82），同名两人按工号区分
+    operatorId: null as number | null,
+    // 固定操作人「系统」「未登录」（D87），与 operatorId 二选一
+    operatorFixed: null as AuditFixedOperator | null,
     entityType: '',
     action: '' as AuditAction | '',
     keyword: '',
@@ -152,7 +161,8 @@
     try {
       const [startTime, endTime] = filterForm.dateRange || []
       const res = await getSystemAuditLogs({
-        operator: filterForm.operator.trim() || undefined,
+        operatorId: filterForm.operatorId ?? undefined,
+        operatorFixed: filterForm.operatorFixed ?? undefined,
         entityType: filterForm.entityType || undefined,
         action: filterForm.action || undefined,
         keyword: filterForm.keyword.trim() || undefined,
@@ -177,7 +187,8 @@
 
   function handleReset() {
     Object.assign(filterForm, {
-      operator: '',
+      operatorId: null,
+      operatorFixed: null,
       entityType: '',
       action: '',
       keyword: '',

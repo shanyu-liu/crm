@@ -51,6 +51,9 @@
     bidType?: string
     /** 预填原合同 ID：沿来源商机 → 线索 → 到期合同的溯源链带出 */
     originalContractId?: number | null
+    /** 投标负责人：立项分配指定的人，表单内锁定不可改 */
+    ownerId?: number | null
+    ownerName?: string
   }
 
   // quick：快捷创建（跳过立项审批，创建即已中标）；缺省为常规创建

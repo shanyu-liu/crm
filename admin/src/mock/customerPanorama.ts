@@ -12,8 +12,11 @@
 import { getOpportunitiesByCustomerMock } from './opportunity'
 import { getContractsByCustomerMock } from './contract'
 import { getVisitsByCustomerMock } from './visit'
-import { aggregateAmounts, EXCLUDED_CONTRACT_STATUS } from './customerBusinessUnit'
+import { aggregateAmounts, isCountedContract } from './customerBusinessUnit'
 import { EFFECTIVE_STATUSES } from '@/config/contractRules'
+
+/** 不计入合同数的状态：草稿与作废 */
+const UNCOUNTED_CONTRACT_STATUS = ['未提交', '已驳回', '流程作废', '合同作废']
 
 /** 商机作废阶段 */
 const VOID_STAGE = 8
@@ -28,15 +31,18 @@ const ACTIVE_STAGES = [1, 2, 3]
 export function getCustomerPanoramaStatsMock(customerId) {
   const id = Number(customerId)
   const opportunities = getOpportunitiesByCustomerMock(id).filter((o) => o.stage !== VOID_STAGE)
+  // 合同数排除草稿与作废；签约总额只算已生效合同（与合同全景、经营单元同口径）
   const contracts = getContractsByCustomerMock(id).filter(
-    (c) => !EXCLUDED_CONTRACT_STATUS.includes(c.status)
+    (c) => !UNCOUNTED_CONTRACT_STATUS.includes(c.status)
   )
   const amounts = aggregateAmounts(contracts.map((c) => c.id))
   return {
     opportunityCount: opportunities.length,
     activeOpportunities: opportunities.filter((o) => ACTIVE_STAGES.includes(o.stage)).length,
     contractCount: contracts.length,
-    totalAmount: contracts.reduce((sum, c) => sum + (Number(c.amount) || 0), 0),
+    totalAmount: contracts
+      .filter(isCountedContract)
+      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0),
     activeContracts: contracts.filter((c) => EFFECTIVE_STATUSES.includes(c.status)).length,
     receivedAmount: amounts.receivedAmount,
     visitCount: getVisitsByCustomerMock(id).length

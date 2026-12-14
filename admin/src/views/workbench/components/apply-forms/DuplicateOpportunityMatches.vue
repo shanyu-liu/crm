@@ -27,11 +27,12 @@
           </div>
         </div>
         <ElButton
+          v-if="canViewDetail"
           class="duplicate-item__action"
           link
           type="primary"
           size="small"
-          @click="emit('go', { target: { type: 'opportunity', id: Number(item.id) } })"
+          @click="goDetail(item.id)"
         >
           查看详情 <span aria-hidden="true">→</span>
         </ElButton>
@@ -44,11 +45,21 @@
 
 <script setup lang="ts">
   import type { OpportunityDuplicateMatch } from '@/api/opportunity'
+  import { useAuth } from '@/composables/useAuth'
 
   type DuplicateMatch = Partial<OpportunityDuplicateMatch> & { id: number | string }
 
   defineProps<{ matches: DuplicateMatch[] }>()
   const emit = defineEmits<{ go: [{ target: { type: 'opportunity'; id: number } }] }>()
+
+  // 重复商机不是本次审批单据，可能属于他人，打开详情按商机列表的详情权限收紧
+  const { hasAuth } = useAuth()
+  const canViewDetail = computed(() => hasAuth('opportunity:list:detail'))
+
+  function goDetail(id: number | string) {
+    if (!canViewDetail.value) return
+    emit('go', { target: { type: 'opportunity', id: Number(id) } })
+  }
 </script>
 
 <style scoped>

@@ -51,6 +51,10 @@
     </template>
     <template #detail:businessUnitId="{ entity }">{{ entity.businessUnitName || '-' }}</template>
     <template #detail:signSubjectId="{ entity }">{{ entity.signSubjectName || '-' }}</template>
+    <!-- 合同状态：与列表同口径，扫描件已归档显示为「审批通过」 -->
+    <template #detail:status="{ entity }">{{
+      getContractStatusDisplay(entity.status) || '-'
+    }}</template>
     <!-- 关联招投标项目：合同详情抽屉内可点击，叠加打开项目详情；审批单回显等场景保持纯文本 -->
     <template #detail:biddingId="{ entity }">
       <ElButton
@@ -150,6 +154,7 @@
   import { isNonSoeCategory } from '@/views/customer/archive/constants'
   import {
     calcGrossProfitRate,
+    getContractStatusDisplay,
     conditionalHiddenCodes,
     FLOW_WRITEBACK_CODES,
     formatYuan
@@ -208,8 +213,7 @@
     return v === undefined || v === null || v === '' ? '-' : String(v)
   }
   const deliveryHiddenCodes = computed(() =>
-    deliverySubModule.value === 'delivery_tight' &&
-    !isNonSoeCategory(props.detail.customerCategory)
+    deliverySubModule.value === 'delivery_tight' && !isNonSoeCategory(props.detail.customerCategory)
       ? NON_SOE_HIDDEN
       : []
   )

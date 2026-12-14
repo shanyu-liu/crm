@@ -1,5 +1,5 @@
-/** Normalize task deadlines to YYYY-MM-DD HH:mm; date-only legacy values mean 18:00. */
-export function normalizeTaskDeadline(value: unknown, legacyTime = '18:00'): string {
+/** 把截止时间归一为 YYYY-MM-DD HH:mm；只有日期时补 legacyTime（默认当天 23:59）。 */
+export function normalizeTaskDeadline(value: unknown, legacyTime = '23:59'): string {
   const raw = String(value ?? '').trim()
   if (!raw) return ''
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(?::\d{2})?)?$/)
@@ -7,8 +7,9 @@ export function normalizeTaskDeadline(value: unknown, legacyTime = '18:00'): str
   return `${match[1]} ${match[2] || legacyTime}`
 }
 
+/** 拜访待办截止时间：只有日期时按当天 23:59 计算，自带时刻的保持不变（D77）。 */
 export function getVisitTodoDeadline(value: string): string {
-  return normalizeTaskDeadline(value, '18:00')
+  return normalizeTaskDeadline(value, '23:59')
 }
 
 export function isTaskOverdue(deadline: string, status: string, now = new Date()): boolean {

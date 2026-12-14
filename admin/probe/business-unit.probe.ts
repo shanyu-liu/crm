@@ -75,10 +75,7 @@ const contractList = () =>
   call('GET', '/admin/crm/contract/list', { params: { page: 1, pageSize: 999 } }) as any
 
 function flatten(nodes: any[]): any[] {
-  return (nodes || []).reduce(
-    (acc, n) => [...acc, n, ...flatten(n.children || [])],
-    [] as any[]
-  )
+  return (nodes || []).reduce((acc, n) => [...acc, n, ...flatten(n.children || [])], [] as any[])
 }
 
 /** 全部客户下的单元树（tree 端点按客户取数，必须逐客户枚举） */
@@ -213,7 +210,8 @@ function probeStamp(units: any[]) {
   eq(noName.length, 0, '盖印｜已打标合同都带 businessUnitName')
 
   const nameDrift = stamped.filter(
-    (c) => units.find((u: any) => Number(u.id) === Number(c.businessUnitId))?.name !== c.businessUnitName
+    (c) =>
+      units.find((u: any) => Number(u.id) === Number(c.businessUnitId))?.name !== c.businessUnitName
   )
   eq(nameDrift.length, 0, '盖印｜businessUnitName 与单元当前名称一致')
 }
@@ -263,7 +261,8 @@ function probeWriteGuards(trees: { customerId: number; roots: any[] }[]) {
     '写校验｜update 拒绝跨客户上级'
   )
   throws(
-    () => unitAdd({ customerId: a.customerId, name: '探针单元', unitType: '部门', parentId: bUnit.id }),
+    () =>
+      unitAdd({ customerId: a.customerId, name: '探针单元', unitType: '部门', parentId: bUnit.id }),
     '同一客户',
     '写校验｜add 拒绝跨客户上级'
   )

@@ -5,6 +5,7 @@
  *   未作废未终止、预计回款时间已过、未确认金额 > 0（还款在途仍算未还）
  * - 超期后系统给费用申请人派「保证金超期」待办；申请人填写未还原因 + 下次提醒时间，提交财务审批
  * - 审批通过：关闭当前超期待办，到下次提醒时间再派跟进待办，循环直到超期解除；驳回须填意见，待办不关
+ * - 审批通过同时抄送提交时所选的交付 / 市场人员（抄送通知生成即已完成，抄送人只读查看费用与反馈记录）
  * - 超期解除（还清 / 延期通过 / 作废 / 终止支付）后自动关闭该费用全部未处理的超期待办
  * - 费用数据由 biddingFee.ts 顶层注入（bindFeeOverdueSource），本模块不 import 它，避免循环依赖
  */
@@ -17,13 +18,14 @@ import {
   runReminderScanAsSystem,
   isCurrentUserFeeRefundCc
 } from './reminder'
-import { assertApprover, currentUser } from './currentUser'
+import { assertActiveUser, assertApprover, currentUser } from './currentUser'
 import { getNodeApprover } from './approverConfig'
 import { uniqueUserIdByName } from './organization'
 import { assertBiddingWritable } from './biddingEditGuard'
 import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
 import { deriveVoidState } from './data/biddingVoid.store'
 import { nowDateTime } from '@/utils/dataprocess/format'
+import { FEE_EXTENSION_CC_ROLES, overdueFeedbackStatusText } from '@/api/biddingFee'
 
 /** 审批流号段 590000（600000 起已被往来付款等占用） */
 export const FEE_OVERDUE_FLOW_ID_BASE = 590000
@@ -101,7 +103,7 @@ export function isFeeOverdue(f, today = todayStr()) {
 export function getOverdueFeedbackListMock(feeId, { internal = false } = {}) {
   ensureSeeded()
   const fee = src.getFees().find((f) => f.id === Number(feeId))
-  // 费用回款待办的抄送人只读放行，其余仍按申请人的数据范围
+  // 费用回款待办、超期反馈抄送通知的抄送人只读放行，其余仍按申请人的数据范围
   if (fee && !internal && !isCurrentUserFeeRefundCc(fee.id))
     assertCurrentUserCanAccessData(feeApplicantPersonId(fee), '费用记录')
   return mockFeedbacks
@@ -198,6 +200,18 @@ export function addOverdueFeedbackMock(data = {}) {
   if (!nextRemindTime) throw new Error('请选择下次提醒时间')
   if (nextRemindTime <= nowDateTime().slice(0, 16)) throw new Error('下次提醒时间须晚于当前时间')
   const attachments = toFiles(data.attachments)
+  // 抄送人（交付 / 市场）必填，与延期申请同口径：须为在职人员，审批通过后抄送
+  const ccLogRows = []
+  const ccRecipients = Object.fromEntries(
+    FEE_EXTENSION_CC_ROLES.map(({ key, label }) => {
+      const selected = data.ccRecipients?.[key]
+      if (!Array.isArray(selected) || !selected.length) throw new Error(`请选择${label}抄送人`)
+      const ids = [...new Set(selected.map(Number))]
+      const names = ids.map((uid) => assertActiveUser(uid, `${label}抄送人`))
+      ccLogRows.push([`overdueCc_${key}`, `${label}抄送人`, '', names.join('、')])
+      return [key, ids]
+    })
+  )
   const id = nextFeedbackId++
   const record = {
     id,
@@ -210,6 +224,7 @@ export function addOverdueFeedbackMock(data = {}) {
     reason,
     nextRemindTime,
     attachments,
+    ccRecipients,
     status: '待审核',
     reviewer: '',
     reviewTime: null,
@@ -224,9 +239,45 @@ export function addOverdueFeedbackMock(data = {}) {
     ['overdueReason', '未还原因', '', reason],
     ['overdueNextRemindTime', '下次提醒时间', '', nextRemindTime],
     ['overdueAttachments', '超期反馈附件', '', fileNames(attachments)],
-    ['overdueStatus', '超期反馈状态', '', record.status]
+    ...ccLogRows,
+    ['overdueStatus', '超期反馈状态', '', overdueFeedbackStatusText(record.status)]
   ])
   return { ...record }
+}
+
+/**
+ * 审批通过后给所选交付 / 市场人员发抄送通知：处理人记申请人、生成即标为已完成，
+ * 申请人不会多出要处理的待办；抄送人在工作台「抄送我」只读查看，并据此只读查看费用与反馈记录。
+ * 只按当前抄送角色取人，去重并排除申请人本人；没有抄送人的存量反馈不发
+ */
+function notifyOverdueCc(fee, r) {
+  const assigneeId = r.applicantId ?? feeApplicantPersonId(fee)
+  const ccIds = [
+    ...new Set(FEE_EXTENSION_CC_ROLES.flatMap(({ key }) => r.ccRecipients?.[key] ?? []))
+  ].filter((id) => Number(id) !== Number(assigneeId))
+  if (!ccIds.length) return
+  const notice = addReminderMock({
+    type: '到期预警',
+    // 内容以费用类型开头：工作台据此归入投标保证金 / 履约保证金小类
+    content: `${fee.feeType}「${fee.code}」超期反馈 ${r.code} 已审批通过，未还原因：${r.reason}；下次提醒时间：${r.nextRemindTime}`,
+    project: src.biddingName(fee),
+    deadline: r.nextRemindTime,
+    assigner: '系统提醒',
+    assigneeId,
+    assigneeName: r.applicant,
+    ccIds,
+    priority: 'normal',
+    path: FEE_PAGE_PATH,
+    sourceType: SOURCE_TYPE,
+    sourceId: fee.id,
+    // 独立去重键：不与首次 / 跟进待办的键冲突
+    sourceKey: `${SOURCE_TYPE}:${fee.id}:cc${r.id}`
+  })
+  resolveRemindersMock(
+    (x) => x.id === notice.id,
+    undefined,
+    '超期反馈抄送通知仅供抄送人查看，自动标记为「已完成」'
+  )
 }
 
 /**
@@ -258,12 +309,18 @@ export function reviewOverdueFeedbackMock(data = {}) {
     // 本轮已反馈：关掉当前超期待办；提醒时间若已到，对账会立刻派出跟进待办
     closeOverdueReminders(fee.id)
     runReminderScanAsSystem(scanFeeOverdueMock)
+    notifyOverdueCc(fee, r)
   }
   logFeeAction(
     fee,
     `超期反馈 ${r.code}「${NODE_NAME}」节点${pass ? '审批通过' : '驳回'}${comment ? `，审批意见：${comment}` : ''}`,
     [
-      ['overdueStatus', '超期反馈状态', beforeStatus, r.status],
+      [
+        'overdueStatus',
+        '超期反馈状态',
+        overdueFeedbackStatusText(beforeStatus),
+        overdueFeedbackStatusText(r.status)
+      ],
       ['reviewComment', '审批意见', '', comment]
     ]
   )
@@ -291,7 +348,12 @@ export function withdrawOverdueFeedbackMock(id, _operatorId) {
   record.reviewTime = nowDateTime()
   record.reviewComment = '申请人主动撤回审批申请'
   logFeeAction(fee, `申请人撤回超期反馈 ${record.code}`, [
-    ['overdueStatus', '超期反馈状态', beforeStatus, record.status],
+    [
+      'overdueStatus',
+      '超期反馈状态',
+      overdueFeedbackStatusText(beforeStatus),
+      overdueFeedbackStatusText(record.status)
+    ],
     ['reviewComment', '审核意见', '', record.reviewComment]
   ])
   return true
@@ -342,7 +404,8 @@ export function scanFeeOverdueMock() {
         ? `${fee.feeType}「${fee.code}」已超期 ${days} 天未还（${amount} 元），请跟进并填写超期反馈`
         : `${fee.feeType}「${fee.code}」预计 ${fee.expectedRefundDate} 回款，已超期 ${days} 天未还（${amount} 元），请填写超期反馈`,
       project: src.biddingName(fee),
-      deadline: last ? last.nextRemindTime : `${today} 18:00`,
+      // 首次超期反馈给满派发当天：截止到当天结束（与证照到期、借阅到期同口径记 23:59），当天内不算逾期
+      deadline: last ? last.nextRemindTime : `${today} 23:59`,
       assigner: '系统提醒',
       // 待办派给申请人本人：重名时不按姓名猜人，避免派给同名的另一个人
       assigneeId: feeApplicantPersonId(fee),
@@ -446,6 +509,8 @@ function addDays(ymd, n) {
  * 第 1 条超期费用：一条已通过的反馈，提醒时间已到 → 工作台出跟进待办
  * 第 2 条超期费用：一条待财务审批的反馈
  * 其余超期费用：无反馈 → 工作台出首次反馈待办
+ * 另在当前那条之前补若干驳回 / 撤回 / 通过的历史轮次，供工作台「超期反馈」审批类型展示足够样本；
+ * 历史记录都早于当前那条、晚于预计回款时间，不改变上述形态（第 3 条起只补驳回 / 撤回，仍出首次反馈待办）
  * 惰性生成：费用作废状态等依赖在模块求值期还未就绪
  */
 function ensureSeeded() {
@@ -477,8 +542,50 @@ function ensureSeeded() {
       ...patch.fields
     })
   }
+  const financeReview = (status, comment) => ({
+    status,
+    reviewer: '孙丽丽',
+    handlerId: uniqueUserIdByName('孙丽丽'),
+    reviewComment: comment
+  })
+  const withdrawn = (fee) => ({
+    status: '已撤回',
+    reviewer: fee.applicant || '超级管理员',
+    handlerId: feeApplicantPersonId(fee),
+    reviewComment: '申请人主动撤回审批申请'
+  })
+  // 在 currentDay 之前逐日补历史轮次（越早的在前）
+  const history = (fee, currentDay, rows) =>
+    rows.forEach(([reason, fields], i) => {
+      const applyDay = addDays(currentDay, i - rows.length)
+      // 预计回款时间次日起才算超期：落在这之前的轮次不补，避免出现「未超期先提交超期反馈」的样本
+      if (applyDay <= fee.expectedRefundDate) return
+      make(fee, {
+        applyDay,
+        fields: {
+          reason,
+          nextRemindTime: `${addDays(applyDay, 3)} 09:00`,
+          reviewTime: `${applyDay} 16:00:00`,
+          ...fields
+        }
+      })
+    })
+  const rejectedAndWithdrawn = (fee) => [
+    ['退款申请材料不全，补充中', financeReview('驳回', '请补充甲方退款确认函')],
+    ['甲方财务人员休假，付款延后', withdrawn(fee)],
+    ['甲方要求重新开具收据', financeReview('驳回', '未还原因描述不清，请写明预计退还时间')],
+    ['招标代理机构尚未出具退款通知', withdrawn(fee)]
+  ]
   if (overdue[0]) {
     const applyDay = addDays(today, -7)
+    history(overdue[0], applyDay, [
+      ...rejectedAndWithdrawn(overdue[0]).slice(0, 3),
+      // 上一轮通过的反馈：提醒时间不晚于当前那条的提交时间，已由当前那条接续
+      [
+        '甲方付款计划待领导审批',
+        { ...financeReview('通过', '同意'), nextRemindTime: `${applyDay} 09:00` }
+      ]
+    ])
     make(overdue[0], {
       applyDay,
       fields: {
@@ -494,6 +601,8 @@ function ensureSeeded() {
     })
   }
   if (overdue[1]) {
+    // 待审核那条之前补一驳回、一撤回：均非通过，不影响「出待审核反馈」形态
+    history(overdue[1], addDays(today, -1), rejectedAndWithdrawn(overdue[1]).slice(0, 2))
     make(overdue[1], {
       applyDay: addDays(today, -1),
       fields: {
@@ -503,6 +612,8 @@ function ensureSeeded() {
       }
     })
   }
+  // 第 3 条起只补驳回 / 撤回的历史轮次：无通过、无待审核，仍出首次反馈待办
+  overdue.slice(2).forEach((fee) => history(fee, today, rejectedAndWithdrawn(fee)))
 }
 
 /**

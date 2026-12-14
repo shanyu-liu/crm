@@ -65,6 +65,7 @@
       <!-- 左侧客户层级关系 -->
       <CustomerTreePanel
         ref="treePanelRef"
+        :show-detail="canCustomerDetail"
         @select="selectCustomer"
         @view-detail="handleViewDetail"
       />
@@ -144,8 +145,13 @@
   import CustomerTreePanel from './components/CustomerTreePanel.vue'
   import { statusTagMap } from './constants'
   import { resolveOverviewLayout } from './overviewLayout'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'CustomerPanorama' })
+
+  // 节点「详情」打开的是客户详情，按客户档案 customer:archive:detail 判定（与合同全景一致）
+  const { hasAuth } = useAuth()
+  const canCustomerDetail = computed(() => hasAuth('customer:archive:detail'))
 
   const selectedCustomer = ref<Customer | null>(null)
   const treePanelRef = ref<InstanceType<typeof CustomerTreePanel>>()
@@ -190,7 +196,7 @@
       groupClass: 'contract-group',
       suffix: '元',
       precision: 2,
-      description: '历史合同签约金额'
+      description: '已生效合同签约金额'
     },
     receivedAmount: {
       group: '合同',
@@ -277,8 +283,9 @@
     if (changed) fetchStats(data.id)
   }
 
-  /** 点击节点上的「查看详情」：先切为当前查看对象，再打开详情抽屉 */
+  /** 点击节点上的「查看详情」：先切为当前查看对象，再打开详情抽屉；无 customer:archive:detail 时入口不生效 */
   function handleViewDetail(data: Customer) {
+    if (!canCustomerDetail.value) return
     selectCustomer(data)
     treePanelRef.value?.focus(data.id)
     detailCustomerId.value = data.id

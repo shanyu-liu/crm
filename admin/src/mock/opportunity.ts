@@ -14,15 +14,21 @@ import {
   hasPendingReminderMock,
   registerReminderCustomerResolver,
   registerReminderScanner,
+  relativeDateTime,
   resolveRemindersMock
 } from './reminder'
 // planReminder 只 import reminder/organization，引入无循环
 import { bindPlanReminder, fulfillPlanReminderMock } from './planReminder'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { recordAudit, recordUpdate, getAuditOperator } from './auditLog'
+import { registerAuditReadGuard } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { nowDateTime } from '@/utils/dataprocess/format'
+// 所在区域筛选与线索、区域市场人员映射共用同一套省市字典
+import { matchRegionPath } from '@/utils/constants/chinaRegion'
+// 列表组内按创建时间倒序，与线索列表共用同一比较器
+import { compareCreateTimeDesc } from './listSort'
 import {
   getUserNameByIdMock,
   getUserCodeByIdMock,
@@ -32,8 +38,14 @@ import {
   alignPersonIdsByName
 } from './organization'
 // 当前登录人与人员启用校验（方案 A / E）：只在函数体内调用，不在模块顶层求值
-import { currentUser, assertActiveUser } from './currentUser'
+import { currentUser, assertActiveUser, isSuperAdmin, SUPER_ADMIN_NAME } from './currentUser'
+import { getNodeApprover } from './approverConfig'
 import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
+// 唯一性查重只依赖字典/编排数据，不反向 import 业务模块；只在函数体内调用
+import { assertUniqueFields } from './dict/uniqueCheck'
+
+/** 商机基本信息表单位置（唯一性查重按该位置的字段配置） */
+const OPP_FORM_LOC = { menu: 'opportunity', subPage: 'opportunity_detail', subModule: 'basic_info' }
 import {
   assertOpportunityConvertUnlocked,
   isBiddingAssignEligible,
@@ -46,13 +58,16 @@ import {
 } from './opportunityDomain'
 import {
   registerOpportunityConvertTarget,
-  submitOpportunityConvertMock
+  submitOpportunityConvertMock,
+  getConvertApprovedTimeMock,
+  isOpportunityConvertLocked
 } from './opportunityConvertApproval'
 // 按地域取负责人：与线索规则共用，取最精确行、跳过停用人员（系统配置第 2 条）
 // 三者都反向 import 本模块，构成循环依赖。这些函数只在 withOpportunityRefCodes 内按需调用
 // （非模块顶层），届时各自的种子数组已初始化完毕，故循环安全
 // 客户编号只在 withOpportunityRefCodes 中按需查找
 import {
+  customerExistsByIdMock,
   getCustomerCodeByIdMock,
   getCustomerGradeByIdMock,
   getCustomerNameByIdMock
@@ -61,7 +76,7 @@ import { EXTRA_CLUE_CUSTOMER_IDS } from './clue.seed'
 // clue.ts 与本模块互相 import：本模块 import 它，故它的模块体先于本模块执行完。
 // getClueCodeByIdMock 只在 withOpportunityRefCodes 内按需调用（非模块顶层）；
 // backfillClueConvertedOppCodes 反过来由本模块在编号补齐后回填它的种子快照。
-import { getClueCodeByIdMock, backfillClueConvertedOppCodes } from './clue'
+import { getClueCodeByIdMock, backfillClueConvertedOppCodes, mockClues } from './clue'
 // bidding.ts 同为互相 import：它的模块体先于本模块执行完。getBiddingCodeByIdMock 只在
 // withOpportunityRefCodes 内按需调用；所属客户由本模块在数组就绪后回填给它。
 // getBiddingRowsForSeedAlign 只在本模块末尾的种子对齐里调用一次（此时 bidding 模块体已执行完），
@@ -69,10 +84,19 @@ import { getClueCodeByIdMock, backfillClueConvertedOppCodes } from './clue'
 import {
   getBiddingCodeByIdMock,
   getBiddingRowsForSeedAlign,
-  backfillBiddingCustomers
+  backfillBiddingCustomers,
+  syncBiddingDraftOwnerMock
 } from './bidding'
 import { getLatestFollowTime, matchesFollowTimeRange } from '@/utils/recentFollow'
 import { scanStaleOpportunitiesMock } from './staleLeadRelease'
+// 系统定时检查入口：只依赖 reminder 与 mock 注册表，无循环
+import { registerScheduledCheck } from './scheduledChecks'
+import { matchBiddingAssignReceiverMock } from './biddingAssignReceiver'
+import { opportunityViewScope } from './regionViewScope'
+// 作废恢复的负责人去向与线索共用（D52～D56）；零依赖纯函数模块，引入无循环
+import { resolveRestoreOwner, applyRestoreOwner, restoreOwnerSummary } from './restoreOwner'
+// 公海与超时退回共用的状态范围（D59），零依赖常量模块
+import { isOpportunitySeaPoolStage } from '@/utils/opportunitySeaPool'
 
 // 注册商机跟进记录的审计字段中文名（商机字段标签内置于 auditFieldLabels.ts）
 registerEntityFields('opportunityFollow', {
@@ -121,7 +145,7 @@ registerEntityFields('opportunityCost', {
 
 // stage：1待跟进 2跟进中 3谈判中 4转招投标 5已赢单 6已输单 7已终止 8作废
 // source（商机来源）：1客户转介绍 3线下展会 4其他（2招投标平台已废弃；5线索转化为系统生成）
-// leadLevel（线索等级）：A高价值 / B中价值 / C低价值
+// leadLevel（商机等级）：A高价值 / B中价值 / C低价值
 // auditStatus：1待审核 2有效 3无效（爬虫商机专用）
 
 // 阶段值→文案，供状态调整留痕拼接文案使用
@@ -1339,17 +1363,19 @@ mockOpportunities.forEach((opp) => {
   if (opp.biddingAssignStatus === undefined) {
     opp.biddingAssignStatus = opp.stage === 4 ? '待分配' : ''
   }
+  // 转化时间（转招投标审批通过时刻）：种子值由 backfillBiddingConvertTime 按审批单补齐
+  if (opp.biddingConvertTime === undefined) opp.biddingConvertTime = null
   // 转化出的招投标项目 ID：立项后回写，历史数据默认未关联
   if (opp.biddingId === undefined) opp.biddingId = null
   if (opp.biddingName === undefined) opp.biddingName = null
-  // 补齐商机基础新增字段：联系人/区域/行业线/招标公示/线索等级/分配部门/线索获取日期
+  // 补齐商机基础新增字段：联系人/区域/行业线/招标公示/商机等级/分配部门/线索获取日期
   if (opp.contactName === undefined) opp.contactName = ''
   if (opp.contactPhone === undefined) opp.contactPhone = ''
   if (opp.contactAddress === undefined) opp.contactAddress = ''
   if (opp.businessRegion === undefined) opp.businessRegion = ''
   if (opp.industryLine === undefined) opp.industryLine = ''
   if (opp.relatedTenderUrl === undefined) opp.relatedTenderUrl = ''
-  // 线索等级：历史数据按 id 轮流给 A/B/C，保证列表演示有分布
+  // 商机等级：历史数据按 id 轮流给 A/B/C，保证列表演示有分布
   if (opp.leadLevel === undefined) opp.leadLevel = ['A', 'B', 'C'][opp.id % 3]
   if (opp.deptId === undefined) opp.deptId = null
   if (opp.deptName === undefined) opp.deptName = ''
@@ -1371,7 +1397,7 @@ const oppoDemoBasics = [
     contactName: '刘建国',
     contactPhone: '13805100001',
     contactAddress: '上海市浦东新区世纪大道100号',
-    businessRegion: '华东',
+    businessRegion: '上海市',
     industryLine: '能源石化',
     source: 1,
     deptId: 3,
@@ -1382,7 +1408,7 @@ const oppoDemoBasics = [
     contactName: '陈晓芳',
     contactPhone: '13805100002',
     contactAddress: '江苏省南京市玄武区中山路8号',
-    businessRegion: '华东',
+    businessRegion: '江苏省/南京市',
     industryLine: '电信',
     source: 1,
     deptId: 3,
@@ -1393,7 +1419,7 @@ const oppoDemoBasics = [
     contactName: '王志明',
     contactPhone: '13805100003',
     contactAddress: '江苏省苏州市工业园区星湖街',
-    businessRegion: '华东',
+    businessRegion: '江苏省/苏州市',
     industryLine: '移动',
     source: 1,
     deptId: 3,
@@ -1404,7 +1430,7 @@ const oppoDemoBasics = [
     contactName: '赵丽华',
     contactPhone: '13805100004',
     contactAddress: '山东省济南市历下区经十路',
-    businessRegion: '华北',
+    businessRegion: '山东省/济南市',
     industryLine: '能源石化',
     source: 3,
     deptId: 2,
@@ -1415,7 +1441,7 @@ const oppoDemoBasics = [
     contactName: '孙国庆',
     contactPhone: '13805100005',
     contactAddress: '甘肃省兰州市城关区南昌路',
-    businessRegion: '西北',
+    businessRegion: '甘肃省/兰州市',
     industryLine: '联通',
     source: 4,
     deptId: 4,
@@ -1440,7 +1466,16 @@ const OPP_FILL_CONTACTS = [
   ['韩晓东', '山东省青岛市市南区香港中路'],
   ['沈丽娟', '湖北省武汉市洪山区光谷大道']
 ]
-const OPP_FILL_REGIONS = ['华东', '华南', '华北', '华东', '西南', '华北', '华中']
+// 业务区域与上方联系人地址按下标一一对应，取「省/市」文本（与省市字典 CHINA_REGIONS 同源），所在区域筛选可命中
+const OPP_FILL_REGIONS = [
+  '江苏省/南京市',
+  '广东省/广州市',
+  '北京市',
+  '浙江省/杭州市',
+  '四川省/成都市',
+  '山东省/青岛市',
+  '湖北省/武汉市'
+]
 const OPP_FILL_INDUSTRY = ['能源石化', '电信', '金融保险', '交通运输', '移动', '中小聚类', '联通']
 const OPP_FILL_DETAIL_TAILS = [
   '客户已完成初步预算申报，计划下季度启动采购。',
@@ -1543,7 +1578,7 @@ const pendingInitScenarios = [
     customerName: '三一重工股份有限公司',
     budget: 1260,
     industryLine: '中小聚类',
-    businessRegion: '华中',
+    businessRegion: '湖南省/长沙市',
     contactName: '周建国',
     contactPhone: '13800138021',
     contactAddress: '湖南省长沙市经济技术开发区三一路',
@@ -1558,7 +1593,7 @@ const pendingInitScenarios = [
     customerName: '南方电网广东电网公司',
     budget: 2080,
     industryLine: '能源石化',
-    businessRegion: '华南',
+    businessRegion: '广东省/广州市',
     contactName: '梁美玲',
     contactPhone: '13800138022',
     contactAddress: '广东省广州市越秀区东风中路',
@@ -1573,7 +1608,7 @@ const pendingInitScenarios = [
     customerName: '工商银行江苏省分行',
     budget: 760,
     industryLine: '金融保险',
-    businessRegion: '华东',
+    businessRegion: '江苏省/南京市',
     contactName: '陆志明',
     contactPhone: '13800138023',
     contactAddress: '江苏省南京市鼓楼区中山北路',
@@ -1728,7 +1763,7 @@ mockOpportunities.push({
   contactName: '汪敏',
   contactPhone: '13800138024',
   contactAddress: '安徽省合肥市庐阳区濉溪路',
-  businessRegion: '华东',
+  businessRegion: '安徽省/合肥市',
   industryLine: '能源石化',
   relatedTenderUrl: '',
   leadLevel: 'A',
@@ -1855,17 +1890,19 @@ const pendingAssignScenarios = [
 mockOpportunities.push(...pendingAssignScenarios)
 
 // 线索转商机审批通过演示商机：与 clue.ts 中的已通过申请单一一对应，供详情审批流程回溯。
+// 第 4 项为审批通过时间，须与 clue.ts 已通过申请单的 handleTime 一致：商机在审批通过时生成，
+// 创建时间不能早于提交与审批；首条「线索转化」跟进的时间也取自这里的 createTime
 const approvedClueConversionScenarios = [
-  [220, 17, '国家电网江苏电力公司-配网设备状态监测平台'],
-  [222, 21, '南方电网广东电网公司-输电线路无人机巡检'],
-  [223, 23, '北京中科软件技术股份有限公司-研发效能度量平台'],
-  [224, 25, '成都天府云计算有限公司-数据中心扩容'],
-  [225, 28, '中国中车株洲所-设备预测性维护平台'],
-  [226, 30, '工商银行江苏省分行-智能运营看板'],
-  [227, 56, '国家电网江苏电力公司-苏州供电视频巡检平台']
+  [220, 17, '国家电网江苏电力公司-配网设备状态监测平台', '2026-08-21 09:10:00'],
+  [222, 21, '南方电网广东电网公司-输电线路无人机巡检', '2026-08-24 16:20:00'],
+  [223, 23, '北京中科软件技术股份有限公司-研发效能度量平台', '2026-08-25 15:40:00'],
+  [224, 25, '成都天府云计算有限公司-数据中心扩容', '2026-08-27 14:10:00'],
+  [225, 28, '中国中车株洲所-设备预测性维护平台', '2026-08-28 10:00:00'],
+  [226, 30, '工商银行江苏省分行-智能运营看板', '2026-08-29 11:20:00'],
+  [227, 56, '国家电网江苏电力公司-苏州供电视频巡检平台', '2026-09-16 10:00:00']
 ]
 mockOpportunities.push(
-  ...approvedClueConversionScenarios.map(([id, sourceClueId, name], index) => ({
+  ...approvedClueConversionScenarios.map(([id, sourceClueId, name, approvedTime], index) => ({
     id,
     name,
     // 客户与来源线索关联的客户档案一致；商机客户名称读取时按 customerId 反查，留空会显示为空
@@ -1887,6 +1924,7 @@ mockOpportunities.push(
     contactName: '',
     contactPhone: '',
     contactAddress: '',
+    // 保留一条大区旧值样例：解析不出省市，选了所在区域时不命中，不选时正常显示
     businessRegion: '华东',
     industryLine: '政府事业',
     relatedTenderUrl: '',
@@ -1900,8 +1938,8 @@ mockOpportunities.push(
     crawlerPlatform: '',
     crawlerKeywords: '',
     costEstimations: [],
-    createTime: `2026-08-${String(20 + index).padStart(2, '0')} 09:00:00`,
-    updateTime: `2026-08-${String(21 + index).padStart(2, '0')} 09:00:00`
+    createTime: approvedTime,
+    updateTime: approvedTime
   }))
 )
 
@@ -1942,13 +1980,13 @@ mockOpportunities.forEach((opp) => {
  * 人员编号已由各自模块对齐，本函数取到的是档案编号，无需再对齐
  */
 function alignBiddingConvertedOpportunities() {
-  const biddings = getBiddingRowsForSeedAlign().filter((b) => b.status !== '项目作废')
+  const biddings = getBiddingRowsForSeedAlign().filter((b) => !b.voided)
   biddings
     .filter((b) => b.createType === '商机转化' && b.opportunityId != null)
     .forEach((b) => {
       const opp = mockOpportunities.find((o) => o.id === Number(b.opportunityId))
       if (!opp || opp.stage === 8) return
-      opp.stage = b.status === '已中标' ? 5 : 4
+      opp.stage = b.bidResult === '已中标' ? 5 : 4
       topUpSeedFollows(opp)
       opp.biddingAssignStatus = '已立项'
       opp.biddingId = b.id
@@ -1972,6 +2010,24 @@ function alignBiddingConvertedOpportunities() {
     })
 }
 queueMicrotask(alignBiddingConvertedOpportunities)
+
+/**
+ * 种子补齐转化时间：已转招投标、或已立项后中标的商机，取最近一次转招投标审批通过时刻；
+ * 无审批单的历史种子取「最近更新时间」与最早分配记录时间中较早者（转化必然早于指定负责人）。
+ * 排在 alignBiddingConvertedOpportunities 之后的微任务里：它会把部分商机改为转招投标/已赢单
+ */
+function backfillBiddingConvertTime() {
+  mockOpportunities.forEach((opp) => {
+    if (opp.biddingConvertTime) return
+    if (opp.stage !== 4 && !isBiddingAssignEligible(opp)) return
+    const assignTimes = mockBiddingAssignRecords
+      .filter((r) => r.opportunityId === opp.id && r.createTime)
+      .map((r) => r.createTime)
+    const fallback = [opp.updateTime || opp.createTime, ...assignTimes].filter(Boolean).sort()[0]
+    opp.biddingConvertTime = getConvertApprovedTimeMock(opp.id) || fallback || null
+  })
+}
+queueMicrotask(backfillBiddingConvertTime)
 
 // 人员 ID 按姓名对齐真实用户档案：种子里 ID 与姓名是两条独立写法（批量生成器用
 // `(index % 5) + 1` 配一张固定姓名数组），不对齐会让负责人/创建人工号列显示他人工号
@@ -2206,8 +2262,9 @@ function buildSeedFollow(opp, n, count, id) {
     // 前半记在跟进中、后半记在谈判中（均不超过当前阶段），末条记在当前阶段，时间线的阶段推进才连贯
     stage: last ? opp.stage : Math.min(n < count / 2 ? 2 : 3, opp.stage),
     nextPlan,
-    // 中间记录的下次跟进时间即下一条记录的时间；末条不预设
-    nextFollowTime: last ? null : seedFollowTimeOf(opp, n + 1),
+    // 中间记录的下次跟进时间即下一条记录的时间；末条仅跟进中/谈判中预设下一次计划（仍在跟进，
+    // 工作台据此出跟进提醒），转招投标及结果态不预设。此处不能引用下方的 FOLLOW_ACTIVE_STAGES（声明在后，会 TDZ）
+    nextFollowTime: last && opp.stage > 3 ? null : seedFollowTimeOf(opp, n + 1),
     operator: opp.ownerName,
     createTime: time,
     updateTime: time
@@ -2220,12 +2277,46 @@ function buildSeedFollow(opp, n, count, id) {
     if (opp.stage < 2 || opp.stage > 7 || !opp.ownerName) return
     if (mockFollows.some((f) => f.opportunityId === opp.id)) return
     const count = seedFollowCountOf(opp.stage)
-    for (let n = 0; n < count; n++) mockFollows.push(buildSeedFollow(opp, n, count, seedFollowId++))
+    let lastFollow = null
+    for (let n = 0; n < count; n++) {
+      lastFollow = buildSeedFollow(opp, n, count, seedFollowId++)
+      mockFollows.push(lastFollow)
+    }
+    // 主表计划时间与最新一条跟进保持一致，下方孤立时间清理才不会把它清掉
+    opp.nextFollowTime = lastFollow?.nextFollowTime ?? null
   })
 }
 
 // 自增起点取现有最大 id 之后：补全种子占用了 100 起的号段，写死起点会与之撞号
 let nextFollowId = Math.max(0, ...mockFollows.map((f) => f.id)) + 1
+
+// 种子里直接标成已转化的线索没走审批流程，转出的商机缺「线索转化」首条跟进，这里按真实流程补上。
+// 须在上方补全种子之后：补全种子会跳过已有跟进的商机，先插会让这些商机生成不出补全跟进。
+// 须在下方计划时间清理之前：清理按全部跟进记录核对计划时间，首条跟进要先入列再参与核对。
+// 内容取线索详情；跟进人取转商机审批人（真实流程由审批人通过时写入）；
+// 时间取商机创建时间（即审批通过生成商机的时刻）；阶段记待跟进（转化生成商机时的阶段）
+{
+  const approverName = getNodeApprover('clueConvert', '线索转化审批')?.name || SUPER_ADMIN_NAME
+  mockOpportunities
+    .filter((o) => Number(o.source) === 5 && o.sourceClueId != null)
+    .forEach((opp) => {
+      if (mockFollows.some((f) => f.opportunityId === opp.id && f.followType === '线索转化')) return
+      const clue = mockClues.find((c) => c.id === Number(opp.sourceClueId))
+      if (!clue?.converted || clue.convertedOpportunityId !== opp.id || !clue.detail) return
+      mockFollows.push({
+        id: nextFollowId++,
+        opportunityId: opp.id,
+        followType: '线索转化',
+        content: clue.detail,
+        stage: 1,
+        nextPlan: '',
+        nextFollowTime: null,
+        operator: approverName,
+        createTime: opp.createTime,
+        updateTime: opp.createTime
+      })
+    })
+}
 
 // 商机主表的计划时间必须能追溯到实际跟进记录；清理历史种子中没有明细支撑的孤立时间。
 mockOpportunities.forEach((opp) => {
@@ -2240,13 +2331,19 @@ mockOpportunities.forEach((opp) => {
  * 只处理全部为补全种子（id≥100）的商机，手写跟进不动
  */
 function topUpSeedFollows(opp) {
-  const own = mockFollows.filter((f) => f.opportunityId === opp.id && f.followType !== '状态调整')
+  // 状态调整留痕、线索转化首条跟进都不属于补全种子，不计入条数
+  const own = mockFollows.filter(
+    (f) => f.opportunityId === opp.id && f.followType !== '状态调整' && f.followType !== '线索转化'
+  )
   if (!own.length || own.some((f) => f.id < 100)) return
+  // 调用方只会把阶段改成转招投标/已赢单，均不再跟进：主表计划时间随之清空，与新末条不预设计划一致
+  opp.nextFollowTime = null
   const count = seedFollowCountOf(opp.stage)
   const prevLast = own.reduce((a, b) => (b.createTime > a.createTime ? b : a))
   // 条数已够（原阶段同为 5 条档）：只把末条改记到新阶段，时间线停在当前阶段
   if (own.length >= count) {
     prevLast.stage = opp.stage
+    prevLast.nextFollowTime = null
     return
   }
   prevLast.nextFollowTime = seedFollowTimeOf(opp, own.length)
@@ -2271,6 +2368,8 @@ bindPlanReminder({
   records: () => mockOpportunities,
   spec: (opp) => {
     if (!FOLLOW_ACTIVE_STAGES.includes(opp.stage)) return null
+    // 转招投标审批中不能写跟进（addFollowMock 会拒绝），也就不派跟进提醒
+    if (isOpportunityConvertLocked(opp)) return null
     if (!opp.nextFollowTime || !opp.ownerId) return null
     // 仅由最近一次实际跟进支撑当前计划，旧记录里的已兑现计划不能再次生成提醒
     const hasPlan = hasOpportunityFollowPlan(opp.id, opp.nextFollowTime, mockFollows)
@@ -2302,15 +2401,23 @@ function toDateKey(v) {
 }
 
 /** 通用列表筛选（供商机列表/公海池/作废池/审核复用） */
-function filterOpportunities(params = {}) {
+/**
+ * 商机通用筛选
+ * @param params 查询条件
+ * @param options.skipOwnerScope 为 true 时不按负责人数据范围过滤，由调用方自行控制可见范围：
+ *   公海池（公海商机无负责人，与线索公海池口径一致）、商机分配页（D69：按商机分配查看范围过滤，与线索分配页口径一致）
+ */
+function filterOpportunities(params = {}, { skipOwnerScope = false } = {}) {
   const {
     code,
     name,
     customerName,
+    regionPath,
     stage,
     source,
     leadLevel,
     ownerId,
+    ownerIds,
     creatorId,
     auditStatus,
     assignStatus,
@@ -2322,10 +2429,16 @@ function filterOpportunities(params = {}) {
     recentFollowStartTime,
     recentFollowEndTime
   } = params || {}
-  let list = mockOpportunities.filter((o) => currentUserCanAccessData(o.ownerId))
+  let list = skipOwnerScope
+    ? [...mockOpportunities]
+    : mockOpportunities.filter((o) => currentUserCanAccessData(o.ownerId))
   if (code) list = list.filter((o) => matchBizCode(o.code, code))
   if (name) list = list.filter((o) => o.name.includes(name))
-  if (customerName) list = list.filter((o) => o.customerName.includes(customerName))
+  // 按 customerId 实时派生的档案名比对，与列表展示同口径（客户改名后旧快照名不再参与匹配）
+  if (customerName)
+    list = list.filter((o) => getCustomerNameByIdMock(o.customerId).includes(customerName))
+  // 所在区域：业务区域「省/市」文本按省市字典解析后做路径前缀匹配；旧值（如「华东」）解析不出省份则不命中
+  list = list.filter((o) => matchRegionPath(o.businessRegion, regionPath))
   if (stage) list = list.filter((o) => o.stage === Number(stage))
   if (source) list = list.filter((o) => o.source === Number(source))
   if (leadLevel) list = list.filter((o) => o.leadLevel === leadLevel)
@@ -2335,6 +2448,11 @@ function filterOpportunities(params = {}) {
       (o) => Array.isArray(o.businessTypes) && o.businessTypes.includes(Number(businessType))
     )
   if (ownerId) list = list.filter((o) => o.ownerId === Number(ownerId))
+  // 负责人多选：命中任一人即匹配；空数组不过滤（与 ownerId 同时传时取交集）
+  if (Array.isArray(ownerIds) && ownerIds.length) {
+    const ids = ownerIds.map(Number)
+    list = list.filter((o) => o.ownerId != null && ids.includes(o.ownerId))
+  }
   if (creatorId) list = list.filter((o) => o.creatorId === Number(creatorId))
   if (auditStatus) list = list.filter((o) => o.auditStatus === Number(auditStatus))
   if (assignStatus) list = list.filter((o) => o.assignStatus === Number(assignStatus))
@@ -2364,14 +2482,47 @@ function paginate(list, page = 1, pageSize = 20) {
   }
 }
 
-/** 商机列表（排除作废、纯待审核爬虫商机、待分配商机） */
+/** 已结束阶段：已赢单 5 / 已输单 6 / 已终止 7，转化状态虽为未发起，但不再需要处理 */
+const OPPORTUNITY_CLOSED_STAGES = [5, 6, 7]
+
+/** 转化状态排序分组：未发起/已撤回 → 已驳回 → 审批中 → 已转招投标 */
+const OPPORTUNITY_CONVERT_SORT_RANK = {
+  none: 0,
+  withdrawn: 0,
+  rejected: 1,
+  pending: 2,
+  converted: 3
+}
+
+/**
+ * 商机列表排序分组值：已结束阶段统一沉底（4），其余按 opportunityConvertStateOf 口径分组
+ * @param opp 商机记录
+ */
+function opportunityListSortRank(opp) {
+  if (OPPORTUNITY_CLOSED_STAGES.includes(opp.stage)) return 4
+  return OPPORTUNITY_CONVERT_SORT_RANK[opportunityConvertStateOf(opp)] ?? 0
+}
+
+/**
+ * 商机列表比较器：先按分组，组内按创建时间倒序，同一时间再按 id 倒序兜底
+ * 不直接用 id 排：新建商机 id 从 69 起，小于多数种子 id，按 id 会沉到组底
+ */
+function compareOpportunityForList(a, b) {
+  return opportunityListSortRank(a) - opportunityListSortRank(b) || compareCreateTimeDesc(a, b)
+}
+
+/**
+ * 商机列表（排除作废、纯待审核爬虫商机、待分配商机）
+ * 排序：未提交 → 已驳回 → 审批中 → 已转招投标 → 已结束，组内按创建时间倒序
+ */
 export function getOpportunityListMock(params = {}) {
-  scanStaleOpportunitiesMock(mockOpportunities, mockFollows)
+  // 超时释放改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const { page = 1, pageSize = 20 } = params || {}
   // 追加排除无负责人记录：与公海池（无负责人）互斥，不单靠 assignStatus 兜底值
-  const list = filterOpportunities(params).filter(
-    (o) => o.stage !== 8 && o.auditStatus !== 1 && o.assignStatus !== 1 && o.ownerId
-  )
+  const list = filterOpportunities(params)
+    .filter((o) => o.stage !== 8 && o.auditStatus !== 1 && o.assignStatus !== 1 && o.ownerId)
+    // 排序须在分页前完成，否则只能排当前页
+    .sort(compareOpportunityForList)
   // 关联编号只对当页记录派生：放 paginate 之后避免整表反查
   const paged = paginate(list, page, pageSize)
   paged.list = paged.list.map(withOpportunityRefCodes)
@@ -2399,8 +2550,12 @@ function withOpportunityRefCodes(opp) {
     // 审批中心与列表统一读取派生转化状态，避免把“审批中”误当成阶段变化
     convertStatus: opportunityConvertStateOf(opp),
     customerCode: getCustomerCodeByIdMock(opp.customerId),
-    // 商机等级可在商机表单内单独维护；历史数据没有快照时回退到客户档案等级。
-    customerGrade: opp.customerGrade ?? getCustomerGradeByIdMock(opp.customerId),
+    // 客户等级按所属客户的档案等级带出，不在商机上单独维护（3.5.4.1-1）。
+    // 只要客户档案存在就以档案为准，未定级显示为空；仅客户查不到（如已删除）时才用快照兜底，
+    // 否则换了所属客户、新客户又未定级时，会把旧客户的等级显示在新客户名下
+    customerGrade: customerExistsByIdMock(opp.customerId)
+      ? getCustomerGradeByIdMock(opp.customerId)
+      : opp.customerGrade || '',
     biddingCode: getBiddingCodeByIdMock(opp.biddingId),
     sourceClueCode: getClueCodeByIdMock(opp.sourceClueId),
     // 人员编号：工号(GH-)，与各自的姓名列成对
@@ -2430,6 +2585,9 @@ export function getVoidOpportunityListMock(params = {}) {
 export function restoreOpportunityMock(id) {
   const opp = mockOpportunities.find((o) => o.id === Number(id))
   if (!opp) throw new Error('商机不存在')
+  // 数据范围：只能恢复本人及下属负责的商机（超管放行），与作废同口径
+  // 先于状态校验，范围外的请求只得到「无权访问」，不泄露商机状态
+  assertCurrentUserCanAccessData(opp.ownerId, '商机')
   if (opp.stage !== 8) throw new Error('该商机非作废状态，无需恢复')
   const target = opp.preVoidStage || 1
   // 改写前拷贝，供日志出「商机状态 / 作废原因」前后值
@@ -2441,13 +2599,26 @@ export function restoreOpportunityMock(id) {
   // 恢复后同步还原审核状态，避免有效商机仍被识别为失效
   if (opp.auditStatus === 3) opp.auditStatus = 2
   opp.updateTime = nowDateTime()
-  // 记录恢复操作日志
+  // 负责人去向看作废那一刻有没有负责人（D54～D56，与线索同一套判定）：
+  // 有且恢复时仍启用 → 归还并从恢复时间重新计时；没有或已停用 → 直接进公海池和待分配页
+  // 终态商机（已赢单/已输单/已终止）恢复后没有负责人的，只进待分配页，不进公海（D70）
+  // 作废不清负责人，演示种子没有 voidOwnerId 时以当前负责人为作废时负责人
+  const ownerDecision = resolveRestoreOwner({
+    ownerIdAtVoid: 'voidOwnerId' in opp ? opp.voidOwnerId : opp.ownerId,
+    isUserActive: isUserActiveMock,
+    getUserName: getUserNameByIdMock
+  })
+  applyRestoreOwner(opp, ownerDecision, opp.updateTime)
+  opp.voidOwnerId = null
+  // 记录恢复操作日志：无负责人去向按恢复后的实际公海判定写（须在 applyRestoreOwner 之后，负责人已清空），
+  // 在公海写「公海池」，终态等不进公海的只写「待分配」（D70）
+  const poolLabel = isInSeaPool(opp) ? '公海池' : '待分配'
   recordAudit({
     entityType: 'opportunity',
     entityId: id,
     entityName: opp.name,
     action: 'status',
-    summary: `恢复作废商机，状态还原为「${stageLabel(target)}」`,
+    summary: `恢复作废商机，状态还原为「${stageLabel(target)}」${restoreOwnerSummary(ownerDecision, { poolLabel })}`,
     before,
     after: opp
   })
@@ -2456,11 +2627,43 @@ export function restoreOpportunityMock(id) {
   return opp
 }
 
+/**
+ * 当前登录人是否该商机立项任务的投标负责人（与招投标待立项列表同一准入口径，认人只按档案编号）
+ * 只用于读放行：投标负责人可只读查看本人立项任务所属商机的详情与跟进记录，不受商机负责人数据范围限制
+ */
+function isCurrentBiddingAssignee(opp) {
+  const me = currentUser().id
+  if (me == null || opp.biddingAssigneeId == null) return false
+  if (Number(opp.biddingAssigneeId) !== Number(me)) return false
+  return (
+    isBiddingAssignEligible(opp) &&
+    (opp.biddingAssignStatus === '已分配' || opp.biddingAssignStatus === '已立项')
+  )
+}
+
+/**
+ * 商机读权限：公海商机任何人可看（便于认领）；其余按商机负责人数据范围；
+ * 另放行本人立项任务的投标负责人，以及商机在本人分配查看范围内、且列在商机分配页的查看人（D75），
+ * 这两种只读，写操作仍按原规则校验
+ * @returns 'scope' 数据范围内可读写 / 'assignee' 仅投标负责人只读 /
+ *   'assignViewer' 仅分配查看人只读 / '' 无权
+ */
+function opportunityReadAccess(opp) {
+  if (isInSeaPool(opp) || currentUserCanAccessData(opp.ownerId)) return 'scope'
+  if (isCurrentBiddingAssignee(opp)) return 'assignee'
+  return isPendingAssignListed(opp) && opportunityViewScope.canView(opp.businessRegion)
+    ? 'assignViewer'
+    : ''
+}
+
 export function getOpportunityDetailMock(id) {
   const opp = mockOpportunities.find((o) => o.id === Number(id))
   if (!opp) throw new Error('商机不存在')
-  assertCurrentUserCanAccessData(opp.ownerId, '商机')
-  return withOpportunityRefCodes(opp)
+  const access = opportunityReadAccess(opp)
+  if (!access) throw new Error('无权访问该商机')
+  // readOnlyAccess：仅凭投标负责人或分配查看人（D75）身份可看，详情页据此隐藏编辑、添加跟进等写入口
+  const readOnlyAccess = access === 'assignee' || access === 'assignViewer'
+  return { ...withOpportunityRefCodes(opp), readOnlyAccess }
 }
 
 /** 内部数据迁移读取：招投标历史测算初始化需从关联商机复制文件，不能受当前登录人的数据范围影响。 */
@@ -2516,7 +2719,9 @@ function assertOpportunityForm(data) {
   if (!phone) throw new Error('请填写联系人电话')
   if (!CONTACT_PHONE_RE.test(phone)) throw new Error('联系人电话格式不正确')
   assertText(data.contactAddress, '联系地址', { max: 200 })
-  assertText(data.businessRegion, '业务区域', { max: 50 })
+  // 业务区域：页面、导入均必填（编排 required=1），服务端同口径
+  assertText(data.businessRegion, '业务区域', { required: true, max: 50 })
+  // 行业线不属于商机录入项，不校验（用户 2026-12-09 确认）
   const budget = Number(data.budget)
   if (data.budget == null || data.budget === '' || Number.isNaN(budget)) {
     throw new Error('请填写商机金额')
@@ -2558,7 +2763,13 @@ export function addOpportunityFormMock(data = {}) {
     throw new Error('存在重复商机，请确认后提交审批')
   }
   // 手工新增不支持指定负责人：负责人始终为当前创建人；负责人后续可在商机分配页手动调整。
-  const { ownerId: _ownerId, ownerName: _ownerName, ...rest } = data
+  // 招投标项目不在页面新增和导入里录入（3.5.4.1-2），入参带了也不采信
+  const {
+    ownerId: _ownerId,
+    ownerName: _ownerName,
+    relatedTenderUrl: _relatedTenderUrl,
+    ...rest
+  } = data
   return addOpportunityMock({ ...rest, source: Number(data.source) })
 }
 
@@ -2567,6 +2778,8 @@ export function addOpportunityFormMock(data = {}) {
  * 负责人归属见 resolveOwnerOnCreate；创建人取当前登录人（方案 A），不采信请求里的创建人
  */
 export function addOpportunityMock(data) {
+  // 字典页开启唯一性的字段：提交时对已有商机查重（线索转化、重复审批通过也走这里）
+  assertUniqueFields(OPP_FORM_LOC, data, mockOpportunities)
   const me = currentUser()
   const creatorId = me.id
   const creatorName = me.name
@@ -2580,7 +2793,8 @@ export function addOpportunityMock(data) {
     name: data.name || '',
     customerId: data.customerId ?? null,
     customerName: data.customerName || '',
-    customerGrade: data.customerGrade ?? getCustomerGradeByIdMock(data.customerId),
+    // 客户等级不采信入参，按所属客户的档案等级带出（3.5.4.1-1）
+    customerGrade: getCustomerGradeByIdMock(data.customerId) || '',
     // 联系人/区域/行业线/招标公示：透传表单入参，缺省为空
     contactName: data.contactName || '',
     contactPhone: data.contactPhone || '',
@@ -2593,7 +2807,7 @@ export function addOpportunityMock(data) {
     industryLine: data.industryLine || '',
     relatedTenderUrl: data.relatedTenderUrl || '',
     stage: 1,
-    // 商机来源 / 线索等级由表单或线索转化流程提供；获取日期已取消
+    // 商机来源 / 商机等级由表单或线索转化流程提供；获取日期已取消
     source: data.source,
     leadLevel: data.leadLevel || '',
     leadObtainDate: '',
@@ -2659,18 +2873,22 @@ const OPP_PROTECTED_KEYS = [
   'ownerId',
   'ownerName',
   'assignStatus',
-  'manualAssigned',
+  // 作废时负责人只能由作废动作写、计时重置时间只能由认领/分配/恢复写（D57、D58）
+  'voidOwnerId',
+  'claimTime',
   'assigner',
   'creatorId',
   'creatorName',
   'auditStatus',
   'nextFollowTime',
   'costEstimations',
+  'convertApprovalStatus',
   'biddingAssigneeId',
   'biddingAssigneeName',
   'biddingAssignStatus',
   'biddingId',
   'biddingName',
+  'biddingConvertTime',
   'sourceClueId',
   'sourceClueName',
   'sourceRefType',
@@ -2686,7 +2904,12 @@ const OPP_PROTECTED_KEYS = [
   'sourceClueCode',
   'ownerCode',
   'creatorCode',
-  'biddingAssigneeCode'
+  'biddingAssigneeCode',
+  // 客户等级按所属客户带出、招投标项目不可录入（3.5.4.1-1/2），编辑时都不收
+  'customerGrade',
+  'relatedTenderUrl',
+  // 详情读取时派生的只读标记，不落库
+  'readOnlyAccess'
 ]
 
 /**
@@ -2709,12 +2932,31 @@ function pickEditablePatch(current, data) {
 export function updateOpportunityMock(id, data) {
   const index = mockOpportunities.findIndex((o) => o.id === id)
   if (index === -1) throw new Error('商机不存在')
+  // 公海商机：超管可直接编辑，其他人认领后才能编辑；旁路请求同样拒绝（与线索同口径）
+  // 公海对所有人可见，先判公海不泄露信息；须在数据范围之前，否则无负责人的公海商机超管以外都报无权
+  if (isInSeaPool(mockOpportunities[index]) && !isSuperAdmin()) {
+    throw new Error('该商机在公海池中，认领后才能编辑')
+  }
+  // 数据范围：只能编辑本人及下属负责的商机（超管放行），与写跟进同口径；投标负责人只读身份不放行
+  // 先于状态校验，范围外的请求只得到「无权访问」，不泄露审批锁、转招投标、作废等状态
+  assertCurrentUserCanAccessData(mockOpportunities[index].ownerId, '商机')
   assertOpportunityConvertUnlocked(mockOpportunities[index], '编辑')
   if (mockOpportunities[index].stage === 4) throw new Error('商机已转招投标，无法修改')
   // 已作废为终态（不可恢复），与详情页隐藏编辑入口同一口径
   if (mockOpportunities[index].stage === 8) throw new Error('商机已作废，无法修改')
   const patch = pickEditablePatch(mockOpportunities[index], data)
   if ('name' in patch) assertText(patch.name, '商机名称', { required: true, min: 2, max: 100 })
+  // 编辑提交了业务区域时与新增同口径必填，防止绕过页面清空（未提交的键不改原值）
+  if ('businessRegion' in patch) {
+    assertText(patch.businessRegion, '业务区域', { required: true, max: 50 })
+  }
+  // 字典页开启唯一性的字段：按合并后的记录对已有商机查重（排除自身）
+  assertUniqueFields(
+    OPP_FORM_LOC,
+    { ...mockOpportunities[index], ...patch },
+    mockOpportunities,
+    mockOpportunities[index].id
+  )
   // 变更前快照，用于计算字段级差异
   const before = { ...mockOpportunities[index] }
   mockOpportunities[index] = {
@@ -2737,7 +2979,8 @@ export function getFollowListMock(opportunityId) {
   const id = Number(opportunityId)
   const opportunity = mockOpportunities.find((o) => o.id === id)
   if (!opportunity) throw new Error('商机不存在')
-  assertCurrentUserCanAccessData(opportunity.ownerId, '商机跟进记录')
+  // 读权限与商机详情同口径（含投标负责人、分配查看人只读放行）；添加跟进仍按负责人数据范围
+  if (!opportunityReadAccess(opportunity)) throw new Error('无权访问该商机跟进记录')
   // 只返回本商机的跟进记录
   const own = mockFollows.filter((f) => f.opportunityId === id)
   return own.sort((a, b) => (a.createTime < b.createTime ? 1 : -1))
@@ -2747,14 +2990,41 @@ export function getFollowListMock(opportunityId) {
 export function addFollowMock(data) {
   const opp = mockOpportunities.find((o) => o.id === data.opportunityId)
   if (!opp) throw new Error('商机不存在')
+  // 公海商机未认领不能写跟进，超管除外；旁路请求同样拒绝（与编辑同口径）
+  if (isInSeaPool(opp) && !isSuperAdmin()) {
+    throw new Error('该商机在公海池中，认领后才能写跟进')
+  }
   assertCurrentUserCanAccessData(opp.ownerId, '商机')
+  return appendFollow(opp, data)
+}
+
+/**
+ * 系统写入商机跟进：线索转商机审批通过时带入首条跟进
+ * 不按当前登录人数据范围校验——审批人可能看不到线索负责人的数据，而转化本身已经过审批授权；
+ * 商机阶段和转招投标审批锁的口径与 addFollowMock 一致。
+ * 仅限已经过审批授权的系统流程调用，不得挂 HTTP 路由
+ * @param data { opportunityId, followType, content, nextPlan, nextFollowTime }
+ */
+export function addSystemFollowMock(data) {
+  const opp = mockOpportunities.find((o) => o.id === data.opportunityId)
+  if (!opp) throw new Error('商机不存在')
+  return appendFollow(opp, data)
+}
+
+/** 跟进写入公共部分：校验商机可写跟进，落库并同步下次跟进时间、关闭旧提醒、记操作日志 */
+function appendFollow(opp, data) {
+  // 与跟进提醒同口径：只有待跟进/跟进中/谈判中且不在转招投标审批中的商机能写跟进，防止绕过前端入口
+  assertOpportunityConvertUnlocked(opp, '写跟进')
+  if (!FOLLOW_ACTIVE_STAGES.includes(opp.stage)) {
+    throw new Error('商机已转招投标、已出结果或已作废，不能写跟进')
+  }
   const newFollow = {
     id: nextFollowId++,
     opportunityId: data.opportunityId,
     followType: data.followType || '',
     content: data.content || '',
     // 记录沿用商机当前阶段，仅用于时间轴展示，不做变更
-    stage: opp ? opp.stage : 1,
+    stage: opp.stage,
     nextPlan: data.nextPlan || '',
     nextFollowTime: data.nextFollowTime || null,
     // 跟进人取当前登录人（方案 A）
@@ -2788,6 +3058,14 @@ export function addFollowMock(data) {
 export function adjustOpportunityStageMock(id, data) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
+  // 公海商机未认领不能作废或调整状态，超管除外（作废走本接口 stage=8，与前端 canVoid 同口径）
+  // 公海对所有人可见，先判公海不泄露信息；须在数据范围之前，理由同 updateOpportunityMock
+  if (isInSeaPool(opp) && !isSuperAdmin()) {
+    throw new Error('该商机在公海池中，认领后才能作废或调整状态')
+  }
+  // 数据范围：只能调整/作废本人及下属负责的商机（超管放行），与写跟进同口径
+  // 先于状态校验，范围外的请求只得到「无权访问」，不泄露审批锁、转招投标、作废等状态
+  assertCurrentUserCanAccessData(opp.ownerId, '商机')
   assertOpportunityConvertUnlocked(opp, '调整状态')
   if (opp.stage === 4) throw new Error('商机已转招投标，无法手动调整状态')
   if (opp.stage === 8) throw new Error('作废商机不可再调整状态')
@@ -2803,6 +3081,8 @@ export function adjustOpportunityStageMock(id, data) {
   if (target === 8) {
     opp.preVoidStage = from
     opp.voidReason = voidReason
+    // 留存作废那一刻的负责人：恢复时据此判断归还原负责人还是按分配规则处理（D54～D56）
+    opp.voidOwnerId = opp.ownerId ?? null
   } else {
     opp.voidReason = ''
   }
@@ -2911,6 +3191,8 @@ function finalizeOpportunityBidding(opp) {
   opp.biddingAssigneeId = null
   opp.biddingAssigneeName = ''
   opp.updateTime = nowDateTime()
+  // 转化时间只在转招投标审批通过时写入，指定/改派/立项都不改它（立项分配列表「转化时间」列）
+  opp.biddingConvertTime = opp.updateTime
   recordAudit({
     entityType: 'opportunity',
     entityId: opp.id,
@@ -2926,9 +3208,17 @@ function finalizeOpportunityBidding(opp) {
 // 立项流程两类待办的文案关键字：派发文案、事件联动关闭、兜底对账共用，改文案只改这里
 const REMINDER_KEYWORD_ASSIGN_OWNER = '待指定投标负责人'
 const REMINDER_KEYWORD_CREATE_BIDDING = '请创建招投标项目'
+/** 立项流程两类待办的处理期限：派发当天往后第 3 天（today+3）18:00，避免派出即逾期 */
+const ASSIGN_REMINDER_DUE_DAYS = 3
+
+/** 立项流程待办截止时间：派发当天往后第 ASSIGN_REMINDER_DUE_DAYS 天（today+3）18:00 */
+function assignReminderDeadline() {
+  return relativeDateTime(ASSIGN_REMINDER_DUE_DAYS)
+}
 
 /**
- * 给商机负责人派发「待指定投标负责人」待办；已有同一商机的待处理待办时不重复派
+ * 按商机业务区域给立项分配接收人派发「待指定投标负责人」待办；已有同一商机的待处理待办时不重复派
+ * 接收人匹配：市级 → 省级 → 默认接收人（系统配置「招投标立项分配接收人」），都匹配不到不派
  * 转招投标审批通过与作废商机恢复两处共用
  */
 function dispatchBiddingAssignReminder(opp) {
@@ -2940,14 +3230,16 @@ function dispatchBiddingAssignReminder(opp) {
       r.content.includes(REMINDER_KEYWORD_ASSIGN_OWNER)
   )
   if (exists) return
+  const receiver = matchBiddingAssignReceiverMock(opp.businessRegion)
+  if (!receiver) return
   addReminderMock({
     type: '二次分配',
     content: `「${opp.name}」商机已转招投标，${REMINDER_KEYWORD_ASSIGN_OWNER}`,
     project: opp.name,
-    deadline: nowDateTime(),
+    deadline: assignReminderDeadline(),
     assigner: '系统提醒',
-    assigneeId: opp.ownerId,
-    assigneeName: opp.ownerName || '',
+    assigneeId: receiver.id,
+    assigneeName: receiver.name,
     priority: 'high',
     path: '/bidding/assign-owner',
     sourceType: 'opportunity',
@@ -3005,6 +3297,8 @@ function reconcileOpportunityReminders() {
   resolveRemindersMock((r) => !!reminderCloseReason(r), undefined, reminderCloseReason)
 }
 registerReminderScanner(reconcileOpportunityReminders)
+// 系统定时检查：商机超时释放（读取待办与线索/商机等相关列表前统一执行，不依赖打开某个页面）
+registerScheduledCheck(() => scanStaleOpportunitiesMock(mockOpportunities, mockFollows))
 
 // ==================== 招投标立项分配 ====================
 
@@ -3015,7 +3309,8 @@ export function getBiddingAssignListMock(params = {}) {
   let list = mockOpportunities.filter((o) => isBiddingAssignEligible(o))
   if (code) list = list.filter((o) => matchBizCode(o.code, code))
   if (name) list = list.filter((o) => o.name.includes(name))
-  if (customerName) list = list.filter((o) => (o.customerName || '').includes(customerName))
+  if (customerName)
+    list = list.filter((o) => getCustomerNameByIdMock(o.customerId).includes(customerName))
   if (biddingAssignStatus) {
     list = list.filter((o) => o.biddingAssignStatus === biddingAssignStatus)
   }
@@ -3027,7 +3322,8 @@ export function getBiddingAssignListMock(params = {}) {
 
 /**
  * 招投标待立项列表：已转招投标(stage=4)、归属指定投标负责人、「已分配 + 已立项」两态的商机
- * 与立项分配列表数据同源但维度不同：本函数含已立项态（立项后仍保留，供专员看本人任务全景），且只返回当前登录人的任务
+ * 与立项分配列表数据同源但维度不同：本函数含已立项态（立项后仍保留，供专员看本人任务全景），
+ * 只返回当前登录人的任务，超级管理员返回全部待立项任务
  * 当前人由服务端从会话取（currentUser().id），请求里的 assigneeId 一律不采信，防越权查看他人立项任务；
  * 登录人在人员档案里没有对应记录时返回空
  */
@@ -3035,15 +3331,19 @@ export function getBiddingPendingInitListMock(params = {}) {
   const { code, name, customerName, biddingAssignStatus, page = 1, pageSize = 20 } = params || {}
   const meId = currentUser().id
   if (meId == null) return paginate([], page, pageSize)
+  // 超级管理员可查看全部待立项任务（与创建入口 bidding.ts 放行超管同口径），其余人只看本人任务
+  const seeAll = isSuperAdmin()
+  // 与立项分配列表同一准入口径：已立项的商机在关联项目中标（已赢单）后仍保留
   let list = mockOpportunities.filter(
     (o) =>
-      o.stage === 4 &&
+      isBiddingAssignEligible(o) &&
       (o.biddingAssignStatus === '已分配' || o.biddingAssignStatus === '已立项') &&
-      Number(o.biddingAssigneeId) === Number(meId)
+      (seeAll || Number(o.biddingAssigneeId) === Number(meId))
   )
   if (code) list = list.filter((o) => matchBizCode(o.code, code))
   if (name) list = list.filter((o) => o.name.includes(name))
-  if (customerName) list = list.filter((o) => (o.customerName || '').includes(customerName))
+  if (customerName)
+    list = list.filter((o) => getCustomerNameByIdMock(o.customerId).includes(customerName))
   if (biddingAssignStatus) {
     list = list.filter((o) => o.biddingAssignStatus === biddingAssignStatus)
   }
@@ -3063,9 +3363,20 @@ const BIDDING_ASSIGN_REMARK_MAX = 500
 function assertBiddingAssignable(opportunityId) {
   const opp = mockOpportunities.find((o) => o.id === Number(opportunityId))
   if (!opp) throw new Error('商机不存在')
-  if (opp.stage !== 4) throw new Error(`「${opp.name}」未转招投标，不能指定投标负责人`)
+  // 先判已立项：已立项商机中标后为已赢单(stage=5)，仍在列表内，须报「已立项」而非「未转招投标」
   if (opp.biddingAssignStatus === '已立项') throw new Error(`「${opp.name}」已立项，不能再指定`)
+  if (opp.stage !== 4) throw new Error(`「${opp.name}」未转招投标，不能指定投标负责人`)
   return opp
+}
+
+/**
+ * 改派不能选当前投标负责人：同一人会重复写分配历史、重派待办
+ * @param prefix 批量时带商机名定位命中的那一条，单条为空
+ */
+function assertAssigneeChanged(opp, assigneeId, prefix = '') {
+  if (opp.biddingAssignStatus === '已分配' && Number(opp.biddingAssigneeId) === assigneeId) {
+    throw new Error(`${prefix}新投标负责人不能与当前投标负责人相同`)
+  }
 }
 
 /**
@@ -3085,6 +3396,7 @@ function assertBiddingAssignee(data) {
 export function assignBiddingOwnerMock(data) {
   const opp = assertBiddingAssignable(data?.opportunityId)
   const { assigneeId, assigneeName, remark } = assertBiddingAssignee(data)
+  assertAssigneeChanged(opp, assigneeId)
   // 分配操作人、待办派发人取实际操作人（立项分配第 14 条，方案 A）
   const operator = currentUser().name
   applyBiddingAssign(opp, { assigneeId, assigneeName, remark, operator })
@@ -3121,12 +3433,14 @@ function applyBiddingAssign(opp, { assigneeId, assigneeName, remark, operator })
     before,
     after: opp
   })
+  // 已保存草稿未提交：草稿项目投标负责人随商机改派，否则新负责人按数据范围打不开草稿、也不能另建
+  if (opp.biddingId != null) syncBiddingDraftOwnerMock(opp.biddingId, opp.id, assigneeId)
   // 生成待办给被指派的投标负责人，跳转招投标列表并携带商机 ID 预填新建表单
   addReminderMock({
     type: '二次分配',
     content: `你已被指派为「${opp.name}」的投标负责人，${REMINDER_KEYWORD_CREATE_BIDDING}并推进`,
     project: opp.name,
-    deadline: nowDateTime(),
+    deadline: assignReminderDeadline(),
     assigner: operator,
     assigneeId,
     assigneeName,
@@ -3144,6 +3458,8 @@ export function batchAssignBiddingOwnerMock(data) {
   // 去重：同一商机传两次会写两条分配记录、派两条待办
   const opps = [...new Set(ids.map(Number))].map((id) => assertBiddingAssignable(id))
   const assignee = assertBiddingAssignee(data)
+  // 任一条改派给当前投标负责人即整批不执行（与上面的商机校验同口径）
+  opps.forEach((opp) => assertAssigneeChanged(opp, assignee.assigneeId, `「${opp.name}」`))
   const operator = currentUser().name
   // 待办按商机 ID 匹配，逐条处理不会误关同名商机的待办
   opps.forEach((opp) => applyBiddingAssign(opp, { ...assignee, operator }))
@@ -3157,10 +3473,98 @@ export function getBiddingAssignHistoryMock(opportunityId) {
     .sort((a, b) => b.createTime.localeCompare(a.createTime))
 }
 
-/** 供招投标建项后回写：标记商机已立项、关联招投标项目 ID/名称、关闭下属立项待办、记录操作日志 */
+/**
+ * 供招投标保存草稿后回写：只关联招投标项目 ID/名称，立项分配状态保持「已分配」、立项待办不关闭；
+ * 提交立项审批时才由 markBiddingCreatedMock 置为「已立项」
+ */
+export function linkBiddingDraftMock(opportunityId, biddingId, biddingName) {
+  const opp = mockOpportunities.find((o) => o.id === Number(opportunityId))
+  if (!opp || biddingId == null) return false
+  const before = { ...opp }
+  opp.biddingId = biddingId
+  if (biddingName != null) opp.biddingName = biddingName
+  opp.updateTime = nowDateTime()
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: opp.id,
+    entityName: opp.name,
+    action: 'action',
+    summary: `已保存招投标项目草稿（关联项目 #${biddingId}），待提交立项审批`,
+    before,
+    after: opp
+  })
+  return true
+}
+
+/**
+ * 供招投标作废草稿项目后回写：商机仍为「已分配」且关联的正是该项目时，清空项目关联，
+ * 待立项页该行恢复「创建招投标项目」入口；其余情况（已立项、关联别的项目）不动
+ * @param opportunityId 来源商机 id
+ * @param biddingId 被作废的招投标项目 id
+ */
+export function unlinkBiddingDraftMock(opportunityId, biddingId) {
+  const opp = mockOpportunities.find((o) => o.id === Number(opportunityId))
+  if (!opp || opp.biddingAssignStatus !== '已分配') return false
+  if (opp.biddingId == null || Number(opp.biddingId) !== Number(biddingId)) return false
+  const before = { ...opp }
+  opp.biddingId = null
+  opp.biddingName = null
+  opp.updateTime = nowDateTime()
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: opp.id,
+    entityName: opp.name,
+    action: 'action',
+    summary: `招投标项目草稿已作废，解除关联（项目 #${biddingId}）`,
+    before,
+    after: opp
+  })
+  return true
+}
+
+/**
+ * 供招投标恢复作废项目前回写：商机仍为「已分配」且未关联项目时重新关联该草稿；
+ * 已关联的正是该项目（含已立项的正式项目）不动；已立项或已关联其他未作废项目则拒绝恢复
+ * @param opportunityId 来源商机 id
+ * @param biddingId 待恢复的招投标项目 id
+ * @param biddingName 项目名称
+ * @param hasOtherActive 该商机是否另有未作废的招投标项目（由招投标侧按项目表判定）
+ * @returns 重新关联时返回商机当前投标负责人编号（供招投标侧在恢复后同步草稿负责人），未重新关联返回 null
+ */
+export function relinkBiddingDraftMock(opportunityId, biddingId, biddingName, hasOtherActive) {
+  const opp = mockOpportunities.find((o) => o.id === Number(opportunityId))
+  if (!opp) return null
+  if (opp.biddingId != null && Number(opp.biddingId) === Number(biddingId)) return null
+  // 关联的若是已作废项目（历史数据未解除关联），不算占用，下方直接改关联到本项目
+  if (opp.biddingAssignStatus === '已立项' || hasOtherActive) {
+    throw new Error('来源商机已关联其他招投标项目，不能恢复')
+  }
+  // 未分配等其余状态：不是草稿解除关联留下的，保持原状
+  if (opp.biddingAssignStatus !== '已分配') return null
+  const before = { ...opp }
+  opp.biddingId = biddingId
+  opp.biddingName = biddingName ?? null
+  opp.updateTime = nowDateTime()
+  recordAudit({
+    entityType: 'opportunity',
+    entityId: opp.id,
+    entityName: opp.name,
+    action: 'action',
+    summary: `招投标项目草稿已恢复，重新关联（项目 #${biddingId}）`,
+    before,
+    after: opp
+  })
+  return opp.biddingAssigneeId ?? null
+}
+
+/** 供招投标提交立项审批后回写：标记商机已立项、关联招投标项目 ID/名称、关闭下属立项待办、记录操作日志 */
 export function markBiddingCreatedMock(opportunityId, biddingId, biddingName) {
-  const opp = mockOpportunities.find((o) => o.id === opportunityId)
+  const opp = mockOpportunities.find((o) => o.id === Number(opportunityId))
   if (!opp) return false
+  // 驳回后重新提交会再次回写：已立项且关联同一项目时不重复改写、不重复记日志
+  if (opp.biddingAssignStatus === '已立项' && Number(opp.biddingId) === Number(biddingId)) {
+    return false
+  }
   const before = { ...opp }
   opp.biddingAssignStatus = '已立项'
   // 回写关联招投标项目 ID + 名称，供商机↔招投标项目双向跳转及列表「立项名称」展示
@@ -3174,7 +3578,8 @@ export function markBiddingCreatedMock(opportunityId, biddingId, biddingName) {
     entityId: opp.id,
     entityName: opp.name,
     action: 'action',
-    summary: `已创建招投标项目并立项${biddingId != null ? `（关联项目 #${biddingId}）` : ''}`,
+    // 调用方为「提交立项审批」与「快捷创建」两条路径，摘要不写死其中一种
+    summary: `招投标项目已提交立项审批或快捷创建，商机已立项${biddingId != null ? `（关联项目 #${biddingId}）` : ''}`,
     before,
     after: opp
   })
@@ -3183,13 +3588,25 @@ export function markBiddingCreatedMock(opportunityId, biddingId, biddingName) {
 
 // ==================== 公海 共享函数 ====================
 
+/**
+ * 公海口径（列表与认领共用，D59）：审核有效、无负责人、状态为待跟进/跟进中/谈判中、不在转招投标审批中。
+ * 状态范围与超时退回共用 isOpportunitySeaPoolStage，转招投标、已赢单、已输单、已终止、作废不进公海
+ */
+function isInSeaPool(o) {
+  return (
+    o.auditStatus !== 1 &&
+    o.auditStatus !== 3 &&
+    !o.ownerId &&
+    isOpportunitySeaPoolStage(o.stage) &&
+    !isOpportunityConvertLocked(o)
+  )
+}
+
 /** 公海池列表（有效且无负责人） */
 export function getSeaPoolListMock(params = {}) {
-  scanStaleOpportunitiesMock(mockOpportunities, mockFollows)
+  // 超时释放改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const { page = 1, pageSize = 20 } = params || {}
-  const list = filterOpportunities(params).filter(
-    (o) => o.auditStatus !== 1 && o.auditStatus !== 3 && !o.ownerId && o.stage === 1
-  )
+  const list = filterOpportunities(params, { skipOwnerScope: true }).filter((o) => isInSeaPool(o))
   // 与待分配页同因：导出复用主列表的关联编号列，须派生否则那几列全空
   const paged = paginate(list, page, pageSize)
   paged.list = paged.list.map(withOpportunityRefCodes)
@@ -3198,24 +3615,26 @@ export function getSeaPoolListMock(params = {}) {
 
 /**
  * 认领公海商机：负责人取认领人（方案 A）
- * 认领前校验在公海（方案 C）：与公海池列表同口径，即审核有效、无负责人、待跟进，且未作废
+ * 认领前校验在公海（方案 C）：与公海池列表同口径（isInSeaPool），公海里能看到的都能认领
  */
 export function claimOpportunityMock(id) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
   if (opp.ownerId) throw new Error('该商机已被他人认领')
-  if (opp.auditStatus === 1 || opp.auditStatus === 3 || opp.stage !== 1)
-    throw new Error('该商机不在公海，不能认领')
+  assertOpportunityConvertUnlocked(opp, '认领')
+  if (!isInSeaPool(opp)) throw new Error('该商机不在公海，不能认领')
   const me = currentUser()
   if (me.id == null) throw new Error('当前登录人未关联人员档案，不能认领')
   // 先校验后写入：认领人已停用时不能留下有编号无姓名的半成品
-  const ownerName = assertActiveUser(me.id, '认领人')
+  const ownerName = assertActiveUser(me.id, '认领人', '认领')
   const before = { ...opp }
   opp.ownerId = Number(me.id)
   opp.ownerName = ownerName
   // 认领即有主：分配状态同步改已分配，否则认领后既出了公海又进不了主列表
   opp.assignStatus = 2
   opp.updateTime = nowDateTime()
+  // 认领重置超时未跟进的计时起点（staleLeadRelease 取跟进/创建时间与认领时间中较晚者，与线索认领同口径）
+  opp.claimTime = opp.updateTime
   // 记录公海认领操作日志（认领即给自己指定负责人，操作类型归「分配」，与线索认领、商机分配同口径）
   recordAudit({
     entityType: 'opportunity',
@@ -3230,6 +3649,14 @@ export function claimOpportunityMock(id) {
 }
 
 /**
+ * 商机分配页列表条件（不含查看范围）：非作废、非未过审爬虫商机、不在转招投标审批中；
+ * 分配列表与分配查看人只读放行（D75，opportunityReadAccess）共用
+ */
+function isPendingAssignListed(o) {
+  return o.stage !== 8 && o.auditStatus !== 1 && !isOpportunityConvertLocked(o)
+}
+
+/**
  * 商机分配列表（分页）
  * 显示全量参与分配的商机（含已分配），供管理员统一调整负责人；可按 assignStatus 筛选。
  * 排除作废商机(stage===8，作废终态，分配无意义)与未过审爬虫商机(auditStatus===1)。
@@ -3238,8 +3665,10 @@ export function claimOpportunityMock(id) {
 export function getPendingAssignListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
   // 透传 assignStatus 由 filterOpportunities 做可选筛选（不传则含已分配+待分配全量）
-  const list = filterOpportunities(params).filter(
-    (o) => o.stage !== 8 && o.auditStatus !== 1 && o.convertApprovalStatus !== '审批中'
+  // 查看范围（D69）：只按商机分配查看范围过滤（系统配置 > 商机分配查看范围），超管看全部；
+  // 不叠加负责人数据范围，否则非超管看不到无负责人商机，与线索分配页 getCluePendingListMock 同口径
+  const list = filterOpportunities(params, { skipOwnerScope: true }).filter(
+    (o) => isPendingAssignListed(o) && opportunityViewScope.canView(o.businessRegion)
   )
   // 关联编号派生：本页导出与主列表共用关联编号列，不派生会让那几列整列空白
   const paged = paginate(list, page, pageSize)
@@ -3247,8 +3676,16 @@ export function getPendingAssignListMock(params = {}) {
   return paged
 }
 
-/** 可分配校验：与分配列表同口径，作废终态与未过审爬虫商机不可分配，旁路请求也拦 */
+/**
+ * 可分配校验：与分配列表同口径，作废终态与未过审爬虫商机不可分配；
+ * 查看范围（D60）：只能分配当前登录人在商机分配查看范围内的商机，超管不受限，旁路请求也拦
+ */
 function assertOpportunityAssignable(opp) {
+  // D76：范围判断放在第一步，范围外商机一律只回越权提示（只带编号），
+  // 不再暴露作废、未审核、审批中等状态和商机名称；超管 canView 恒为真，行为不变
+  if (!opportunityViewScope.canView(opp.businessRegion)) {
+    throw new Error(`商机「${opp.code}」不在您的分配查看范围内，不可分配`)
+  }
   assertOpportunityConvertUnlocked(opp, '分配')
   if (opp.stage === 8) throw new Error(`商机「${opp.name}」已作废，不可分配`)
   if (opp.auditStatus === 1) throw new Error(`商机「${opp.name}」尚未审核，不可分配`)
@@ -3262,15 +3699,19 @@ export function manualAssignMock(id, ownerId, _ownerName) {
   const opp = mockOpportunities.find((o) => o.id === id)
   if (!opp) throw new Error('商机不存在')
   assertOpportunityAssignable(opp)
+  // 与线索同口径（D60）：调整负责人不能选回原负责人，负责人没变化不记分配日志、不刷新更新时间
+  if (opp.ownerId != null && Number(opp.ownerId) === Number(ownerId)) {
+    throw new Error('新负责人不能与原负责人相同')
+  }
   const name = assertActiveUser(ownerId, '负责人')
   const before = { ...opp }
   opp.ownerId = Number(ownerId)
   opp.ownerName = name
   // 手动分配后置为已分配，商机移出待分配列表回到商机列表
   opp.assignStatus = 2
-  // 留存人工调整归属标记
-  opp.manualAssigned = true
   opp.updateTime = nowDateTime()
+  // 分配后从分配时间重新计时（D57），与公海认领同一字段
+  opp.claimTime = opp.updateTime
   // 记录分配操作日志
   recordAudit({
     entityType: 'opportunity',
@@ -3285,30 +3726,46 @@ export function manualAssignMock(id, ownerId, _ownerName) {
 }
 
 /**
- * 批量分配待分配商机负责人
- * 将多条待分配商机一次性指派给同一负责人，逐条更新并记录日志
- * @param {number[]} ids 待分配商机 ID 数组
+ * 批量分配商机负责人（与线索批量分配同口径）
+ * 逐条执行、不整批回滚：负责人已是所选人员的跳过（不算失败、不记日志），
+ * 不可分配的（不存在、已作废、未审核、转招投标审批中、不在商机分配查看范围内）逐条报出原因
+ * @param {number[]} ids 商机 ID 数组
  * @param {number} ownerId 负责人 ID（须启用，姓名按编号取档案）
  * @param {string} _ownerName 前端传来的姓名，仅保留参数位不再使用
- * @returns {number} 实际分配成功的商机数量（不存在、已作废、未过审的商机跳过不计，页面按此提示）
+ * @returns {{count:number, failCount:number, failures:{id,name,reason}[], skipped:number}}
  */
 export function batchAssignMock(ids, ownerId, _ownerName) {
   const idList = Array.isArray(ids) ? ids : []
+  // 负责人不可用时整批都会失败，先行拦截给出一条明确提示
   const name = assertActiveUser(ownerId, '负责人')
+  const failures = []
   let count = 0
+  let skipped = 0
   idList.forEach((id) => {
     const opp = mockOpportunities.find((o) => o.id === id)
-    // 不存在、已作废、未过审、审批中的跳过不计，页面按返回条数提示跳过数
-    if (!opp || opp.stage === 8 || opp.auditStatus === 1 || opp.convertApprovalStatus === '审批中')
+    try {
+      if (!opp) throw new Error('商机不存在')
+      assertOpportunityAssignable(opp)
+    } catch (e) {
+      // D76：范围外商机的失败明细只给编号，结果窗口按「名称：原因」拼接，名称位不能带出商机名称
+      const hidden = opp && !opportunityViewScope.canView(opp.businessRegion)
+      const label = hidden ? opp.code : opp?.name || `商机${id}`
+      failures.push({ id, name: label, reason: e?.message || '分配失败' })
       return
+    }
+    // 负责人已是所选人员且本可分配：无需改动（与线索批量分配同口径，不算失败、不记日志）
+    if (opp.ownerId != null && Number(opp.ownerId) === Number(ownerId)) {
+      skipped += 1
+      return
+    }
     const before = { ...opp }
     opp.ownerId = Number(ownerId)
     opp.ownerName = name
     // 批量分配后置为已分配，商机移出待分配列表回到商机列表
     opp.assignStatus = 2
-    // 留存人工调整归属标记
-    opp.manualAssigned = true
     opp.updateTime = nowDateTime()
+    // 分配后从分配时间重新计时（D57），与公海认领同一字段
+    opp.claimTime = opp.updateTime
     recordAudit({
       entityType: 'opportunity',
       entityId: id,
@@ -3320,7 +3777,7 @@ export function batchAssignMock(ids, ownerId, _ownerName) {
     })
     count += 1
   })
-  return count
+  return { count, failCount: failures.length, failures, skipped }
 }
 
 // 招投标项目外键改指回调：由 bidding.ts 在模块加载时注册
@@ -3464,3 +3921,15 @@ registerOpportunityConvertTarget({
   all: () => mockOpportunities,
   finalize: finalizeOpportunityBidding
 })
+
+// 操作日志读取守卫（3.5.1 通用规则）：与商机详情同口径（数据范围、公海、投标负责人与分配查看人只读），
+// 另含招投标立项分配页——该页对全部人员可见（3.4 权限矩阵），行内「操作日志」同样可见。
+// 商机只作废不物理删除，记录总能查到
+function canReadOpportunityAudit(id) {
+  const opp = mockOpportunities.find((o) => o.id === Number(id))
+  if (!opp) return false
+  return !!opportunityReadAccess(opp) || isBiddingAssignEligible(opp)
+}
+registerAuditReadGuard('opportunity', canReadOpportunityAudit)
+registerAuditReadGuard('opportunityFollow', canReadOpportunityAudit)
+registerAuditReadGuard('opportunityCost', canReadOpportunityAudit)

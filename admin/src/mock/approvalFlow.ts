@@ -75,38 +75,8 @@ const APPROVAL_FLOWS: ApprovalFlowInstance[] = [
   },
   // 招投标「投标立项」静态种子（原 id 3/10/12）已删：立项审批改由 biddingInitApproval 申请单派生，
   // 静态种子与项目实际状态矛盾（如项目已立项却显示已退回）
-  // 客户：审批通过（客户等级调整审批）
-  {
-    id: 4,
-    entityType: 'customer',
-    entityId: 1,
-    category: '等级调整',
-    serialNo: 'SP-2026-0710-003',
-    flowName: '客户等级调整审批',
-    status: '审批通过',
-    initiator: '张伟',
-    initiateTime: '2026-07-10 09:00',
-    nodes: [
-      {
-        id: 401,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '张伟',
-        result: '通过',
-        comment: '客户成交额提升，申请上调等级',
-        time: '2026-07-10 09:00'
-      },
-      {
-        id: 402,
-        seq: 2,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '通过',
-        comment: '同意上调至 A 级',
-        time: '2026-07-10 11:30'
-      }
-    ]
-  },
+  // 客户「等级调整」「信用额度」演示种子（原 id 4/17/18/24/32/33）已删：系统没有发起入口，
+  // 客户审批只剩新增/变更类申请单读取时派生
   // 招投标#3：投标报价审批中（总经理待审）
   {
     id: 11,
@@ -189,120 +159,6 @@ const APPROVAL_FLOWS: ApprovalFlowInstance[] = [
       }
     ]
   },
-  // 商机#3：报价审批通过
-  {
-    id: 14,
-    entityType: 'opportunity',
-    entityId: 3,
-    category: '报价审批',
-    serialNo: 'SP-2026-0710-035',
-    flowName: '商机报价审批流程',
-    status: '审批通过',
-    initiator: '陈杰',
-    initiateTime: '2026-07-10 09:15',
-    nodes: [
-      {
-        id: 1401,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '陈杰',
-        result: '通过',
-        comment: '客户要求正式报价，申请审批',
-        time: '2026-07-10 09:15'
-      },
-      {
-        id: 1402,
-        seq: 2,
-        nodeName: '商务负责人',
-        approver: '刘洋',
-        result: '通过',
-        comment: '价格策略合理',
-        time: '2026-07-10 14:00'
-      },
-      {
-        id: 1403,
-        seq: 3,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '通过',
-        comment: '同意对外报价',
-        time: '2026-07-11 09:30'
-      }
-    ]
-  },
-  // 客户#2：客户等级调整审批中
-  {
-    id: 17,
-    entityType: 'customer',
-    entityId: 2,
-    category: '等级调整',
-    serialNo: 'SP-2026-0718-047',
-    flowName: '客户等级调整审批',
-    status: '审批中',
-    initiator: '张伟',
-    initiateTime: '2026-07-18 10:00',
-    nodes: [
-      {
-        id: 1701,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '张伟',
-        result: '通过',
-        comment: '客户合作稳定，申请上调等级',
-        time: '2026-07-18 10:00'
-      },
-      {
-        id: 1702,
-        seq: 2,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '审批中',
-        comment: '',
-        time: null
-      }
-    ]
-  },
-  // 客户#3：客户信用额度审批通过
-  {
-    id: 18,
-    entityType: 'customer',
-    entityId: 3,
-    category: '信用额度',
-    serialNo: 'SP-2026-0715-044',
-    flowName: '客户信用额度审批',
-    status: '审批通过',
-    initiator: '刘洋',
-    initiateTime: '2026-07-15 09:30',
-    nodes: [
-      {
-        id: 1801,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '刘洋',
-        result: '通过',
-        comment: '客户申请授信，申请审批',
-        time: '2026-07-15 09:30'
-      },
-      {
-        id: 1802,
-        seq: 2,
-        nodeName: '财务经理',
-        approver: '孙丽',
-        result: '通过',
-        comment: '信用评估良好',
-        time: '2026-07-15 15:00'
-      },
-      {
-        id: 1803,
-        seq: 3,
-        nodeName: '分管副总',
-        approver: '孙磊',
-        result: '通过',
-        comment: '同意授信 50 万',
-        time: '2026-07-16 10:00'
-      }
-    ]
-  },
   // 商机#5：立项审批已退回
   {
     id: 23,
@@ -332,120 +188,6 @@ const APPROVAL_FLOWS: ApprovalFlowInstance[] = [
         result: '退回',
         comment: '毛利率偏低，请重新核算成本',
         time: '2026-07-12 16:20'
-      }
-    ]
-  },
-  // 客户#5：客户等级调整审批通过
-  {
-    id: 24,
-    entityType: 'customer',
-    entityId: 5,
-    category: '等级调整',
-    serialNo: 'SP-2026-0720-049',
-    flowName: '客户等级调整审批',
-    status: '审批通过',
-    initiator: '张伟',
-    initiateTime: '2026-07-20 09:00',
-    nodes: [
-      {
-        id: 2401,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '张伟',
-        result: '通过',
-        comment: '客户成交额提升，申请上调等级',
-        time: '2026-07-20 09:00'
-      },
-      {
-        id: 2402,
-        seq: 2,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '通过',
-        comment: '同意上调至 A 级',
-        time: '2026-07-20 14:30'
-      }
-    ]
-  },
-  // 商机#4：报价审批中（销售总监待审）
-  {
-    id: 28,
-    entityType: 'opportunity',
-    entityId: 4,
-    category: '报价审批',
-    serialNo: 'SP-2026-0714-041',
-    flowName: '商机报价审批流程',
-    status: '审批中',
-    initiator: '陈杰',
-    initiateTime: '2026-07-14 10:00',
-    nodes: [
-      {
-        id: 2801,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '陈杰',
-        result: '通过',
-        comment: '客户要求正式报价，申请审批',
-        time: '2026-07-14 10:00'
-      },
-      {
-        id: 2802,
-        seq: 2,
-        nodeName: '商务负责人',
-        approver: '刘洋',
-        result: '通过',
-        comment: '价格测算无误',
-        time: '2026-07-14 15:30'
-      },
-      {
-        id: 2803,
-        seq: 3,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '审批中',
-        comment: '',
-        time: null
-      }
-    ]
-  },
-  // 商机#1：报价审批通过（同一商机的第 2 条，成本测算之后的报价）
-  {
-    id: 29,
-    entityType: 'opportunity',
-    entityId: 1,
-    category: '报价审批',
-    serialNo: 'SP-2026-0718-045',
-    flowName: '商机报价审批流程',
-    status: '审批通过',
-    initiator: '陈杰',
-    initiateTime: '2026-07-18 09:00',
-    nodes: [
-      {
-        id: 2901,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '陈杰',
-        result: '通过',
-        comment: '立项后编制正式报价，申请审批',
-        time: '2026-07-18 09:00'
-      },
-      {
-        id: 2902,
-        seq: 2,
-        nodeName: '商务负责人',
-        approver: '刘洋',
-        result: '通过',
-        comment: '报价合理',
-        time: '2026-07-18 14:20'
-      },
-      {
-        id: 2903,
-        seq: 3,
-        nodeName: '销售总监',
-        approver: '赵敏',
-        result: '通过',
-        comment: '同意对外报价',
-        time: '2026-07-19 09:40'
       }
     ]
   },
@@ -528,79 +270,6 @@ const APPROVAL_FLOWS: ApprovalFlowInstance[] = [
         result: '审批中',
         comment: '',
         time: null
-      }
-    ]
-  },
-  // 客户#4：信用额度审批中（分管副总待审）
-  {
-    id: 32,
-    entityType: 'customer',
-    entityId: 4,
-    category: '信用额度',
-    serialNo: 'SP-2026-0722-053',
-    flowName: '客户信用额度审批',
-    status: '审批中',
-    initiator: '刘洋',
-    initiateTime: '2026-07-22 09:00',
-    nodes: [
-      {
-        id: 3201,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '刘洋',
-        result: '通过',
-        comment: '客户申请提高授信额度',
-        time: '2026-07-22 09:00'
-      },
-      {
-        id: 3202,
-        seq: 2,
-        nodeName: '财务经理',
-        approver: '孙丽',
-        result: '通过',
-        comment: '信用评估通过',
-        time: '2026-07-22 14:40'
-      },
-      {
-        id: 3203,
-        seq: 3,
-        nodeName: '分管副总',
-        approver: '孙磊',
-        result: '审批中',
-        comment: '',
-        time: null
-      }
-    ]
-  },
-  // 客户#1：信用额度审批已退回（同一客户的第 2 条）
-  {
-    id: 33,
-    entityType: 'customer',
-    entityId: 1,
-    category: '信用额度',
-    serialNo: 'SP-2026-0724-057',
-    flowName: '客户信用额度审批',
-    status: '已退回',
-    initiator: '刘洋',
-    initiateTime: '2026-07-24 10:20',
-    nodes: [
-      {
-        id: 3301,
-        seq: 1,
-        nodeName: '发起申请',
-        approver: '刘洋',
-        result: '通过',
-        comment: '客户申请授信 100 万',
-        time: '2026-07-24 10:20'
-      },
-      {
-        id: 3302,
-        seq: 2,
-        nodeName: '财务经理',
-        approver: '孙丽',
-        result: '退回',
-        comment: '近半年回款账期偏长，建议降低授信额度后重报',
-        time: '2026-07-24 16:00'
       }
     ]
   },
@@ -720,8 +389,8 @@ const CATEGORY_ORDER: Record<string, string[]> = {
   ],
   contract: ['合同审批', '合同变更', '合同顺延', '合同作废', '合同终止'],
   // 线索转商机先于商机自身的审批发生，排最前
-  opportunity: ['线索转商机', '商机转招投标', '报价审批'],
-  customer: [...CUSTOMER_APPROVAL_CATEGORIES, '等级调整', '信用额度'],
+  opportunity: ['线索转商机', '商机转招投标'],
+  customer: [...CUSTOMER_APPROVAL_CATEGORIES],
   blankDraftApproval: ['无合同报备'],
   biddingFee: [
     '投标费用申请',
@@ -854,7 +523,12 @@ function getDerivedFlows(entityType?: string, entityId?: number | string): Appro
         entityType: 'biddingFee',
         entityId: a.targetId
       }))
-    return [...getBiddingFeeApprovalFlows(entityId), ...voids]
+    // 费用延期只在工作台审批中心处理：详情里只读，不挂就地审批
+    // （审批中心按 listAllFeeApprovalFlowsMock 的原始 handleable 判定，不受此处影响）
+    const fees = getBiddingFeeApprovalFlows(entityId).map((f: any) =>
+      f.category === '费用延期' ? { ...f, handleable: false } : f
+    )
+    return [...fees, ...voids]
   }
   if (entityType !== 'bidding') return []
   const reviews = mockDocReviews

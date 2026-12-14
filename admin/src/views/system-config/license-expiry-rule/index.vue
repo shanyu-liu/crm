@@ -1,4 +1,4 @@
-<!-- 证照到期提醒规则配置页：按证照类型设置提前提醒天数，到期待办派给证照创建人并在工作台体现 -->
+<!-- 证照到期提醒规则配置页：按证照类型设置提前提醒天数，到期待办派给证照创建人与负责人并在工作台体现 -->
 <template>
   <div class="license-expiry-rule">
     <ElCard shadow="never" class="config-card">
@@ -6,12 +6,12 @@
         <div class="card-header">
           <span class="card-title">证照到期提醒规则</span>
           <!-- 整张规则表为一个日志实体，entityId 固定 1 -->
-          <AuditLogButton entity-type="licenseExpiryRule" :entity-id="1" />
+          <AuditLogButton v-if="can('audit-log')" entity-type="licenseExpiryRule" :entity-id="1" />
         </div>
       </template>
       <p class="rule-tip">
         证照有效期截止日前 N
-        天起（已过期的也算），系统给证照创建人派一条「到期预警」待办，在工作台待办中处理；同一张证照同一截止日只派一次，续期（改截止日）或删除证照后未处理的待办自动关闭。证照类型来自数据字典「证照类型」，在字典中新增的类型会自动出现在下表；修改即时生效
+        天起（已过期的也算），系统给证照创建人、负责人各派一条「到期预警」待办（同一人只派一条），在工作台待办中处理；同一张证照同一截止日每人只派一次，续期（改截止日）、更换负责人或删除证照后未处理的待办自动关闭。证照类型来自数据字典「证照类型」，在字典中新增的类型会自动出现在下表；修改即时生效
       </p>
       <ElTable
         v-loading="loading"
@@ -33,6 +33,7 @@
             <ElSelect
               v-model="row.mode"
               style="width: 150px"
+              :disabled="!can('edit')"
               @change="(v: LicenseExpiryMode) => onModeChange(row as LicenseExpiryRuleNode, v)"
             >
               <ElOption v-if="!row.isTop" label="沿用上级" value="inherit" />
@@ -51,6 +52,7 @@
                 :step="1"
                 step-strictly
                 controls-position="right"
+                :disabled="!can('edit')"
                 @change="scheduleSave(row as LicenseExpiryRuleNode, DAYS_SAVE_DELAY)"
               />
               <span class="unit-text">天</span>
@@ -83,8 +85,13 @@
   } from '@/api/licenseExpiryRule'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import { errorText } from '@/views/system-config/assign-rule/useRegionRuleSave'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'LicenseExpiryRule' })
+
+  // 按钮权限：本页改动即自动保存，无保存权限时禁用行内选择与天数输入，避免改值触发保存后被接口拒绝
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:license-expiry-rule:${action}`)
 
   const rules = ref<LicenseExpiryRuleNode[]>([])
   const loading = ref(false)

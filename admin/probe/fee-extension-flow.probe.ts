@@ -1,11 +1,11 @@
 // 投标费用延期审批流状态探针
 //
-// 缺陷回归：种子加载期曾把延期状态改名为「已通过/已驳回」，而审批流映射与审批写入都用「通过/驳回」，
-// 映射查不到即兜底「审批中」→ 已审完的存量延期在审批流程里显示为审批中，且与新审批的状态值不一致。
+// 缺陷回归：种子与审批写入的延期状态曾不是同一套写法，审批流映射查不到即兜底「审批中」
+// → 已审完的存量延期在审批流程里显示为审批中。D29 起延期状态统一为 待审核/已通过/已驳回/已撤回。
 // 被测：
-//   1) 种子延期状态全在枚举 待审核/通过/驳回 内
-//   2) 每条延期的审批流状态与其审批结果一致（通过→审批通过、驳回→已退回、待审核→审批中）
-//   3) 新审批（通过/驳回）写入后，审批流同样正确，且与存量同一套状态值
+//   1) 种子延期状态全在枚举 待审核/已通过/已驳回/已撤回 内
+//   2) 每条延期的审批流状态与其审批结果一致（已通过→审批通过、已驳回→已退回、待审核→审批中）
+//   3) 新审批（已通过/已驳回）写入后，审批流同样正确，且与存量同一套状态值
 
 import { boot } from './entry'
 
@@ -19,20 +19,21 @@ function eq(actual: unknown, expected: unknown, label: string) {
 }
 const out = (s: string) => process.stdout.write(s + '\n')
 
-const FLOW = { 待审核: '审批中', 通过: '审批通过', 驳回: '已退回' }
-const NODE = { 待审核: '审批中', 通过: '通过', 驳回: '退回' }
+const FLOW = { 待审核: '审批中', 已通过: '审批通过', 已驳回: '已退回', 已撤回: '已撤回' }
+const NODE = { 待审核: '审批中', 已通过: '通过', 已驳回: '退回', 已撤回: '撤回' }
 
 async function main() {
   await boot()
   const fee = await import('@/mock/biddingFee')
-  const exts = fee.getFeeListMock({ pageSize: 3000 }).list.flatMap((item) =>
-    fee.getExtensionListMock(item.id)
-  )
+  const exts = fee
+    .getFeeListMock({ pageSize: 3000 })
+    .list.flatMap((item) => fee.getExtensionListMock(item.id))
   eq(exts.length > 0, true, '种子有延期记录')
   const { getBondExtensionReportMock, getBondReportFeeDetailMock } =
     await import('@/mock/bidBondOverdueReport')
   const { periods } = getBondExtensionReportMock()
-  const monthReports = periods.filter((period) => period.kind === 'month')
+  const monthReports = periods
+    .filter((period) => period.kind === 'month')
     .map((period) => getBondExtensionReportMock(period.key))
   const reportRows = monthReports.flatMap((report) => report.rows)
   eq(reportRows.length > 0, true, '履约保证金延期汇总包含历史月份数据')
@@ -40,16 +41,41 @@ async function main() {
     for (const row of report.rows) {
       eq(row.approvedOn.slice(0, 7), report.period.key, '延期记录按审批通过月份归期')
       eq(fee.getFeeDetailMock(row.feeId).feeType, '履约保证金', '延期汇总只统计履约保证金')
-      eq(exts.find((ext) => ext.id === row.extensionId)?.status, '通过', '延期汇总只统计获批记录')
+      eq(exts.find((ext) => ext.id === row.extensionId)?.status, '已通过', '延期汇总只统计获批记录')
       const detail = getBondReportFeeDetailMock(report.period.key, row.feeId, true)
       const application = detail?.extensions.find((item) => item.id === row.extensionId)
       eq(application?.newDueDate, row.newDueDate, '汇总详情显示这次申请提交的延期日期')
       eq(application?.reason, row.reason, '汇总详情显示这次申请提交的延期原因')
     }
   }
+  // D84：汇总行带人员档案编号与工号；申请人选项按编号去重，同名两人分两项
+  eq(
+    reportRows.some((row) => typeof row.applicantId === 'number'),
+    true,
+    '延期汇总行带申请人人员档案编号（防空跑）'
+  )
+  eq(
+    reportRows.every((row) => row.applicantId === null || typeof row.applicantId === 'number'),
+    true,
+    '延期汇总行申请人编号为数字或 null'
+  )
+  const { bondApplicantOptions } = await import('@/utils/bidBondOverduePeriods')
+  const sameName = bondApplicantOptions([
+    { applicant: '张伟', applicantId: 101, applicantCode: 'GH-202601-0001' },
+    { applicant: '张伟', applicantId: 102, applicantCode: 'GH-202601-0002' },
+    { applicant: '张伟', applicantId: 101, applicantCode: 'GH-202601-0001' },
+    { applicant: '李娜', applicantId: null, applicantCode: '' }
+  ])
+  eq(sameName.length, 2, '申请人选项：同名两人分两项、同编号去重、缺编号不进选项')
+  eq(sameName.map((item) => item.value).join(','), '101,102', '申请人选项按人员档案编号取值')
+  eq(new Set(sameName.map((item) => item.label)).size, 2, '同名两人的显示名带工号可区分')
 
   const flowOf = (e: any) =>
-    fee.getBiddingFeeApprovalFlows(e.feeId).find((x: any) => x.category === '费用延期' && x.serialNo.endsWith(String(e.id).padStart(4, '0')))
+    fee
+      .getBiddingFeeApprovalFlows(e.feeId)
+      .find(
+        (x: any) => x.category === '费用延期' && x.serialNo.endsWith(String(e.id).padStart(4, '0'))
+      )
 
   const counts: Record<string, number> = {}
   for (const e of exts) {
@@ -57,9 +83,17 @@ async function main() {
     eq(e.status in FLOW, true, `延期#${e.id} 状态在枚举内（${e.status}）`)
     const flow = flowOf(e)
     eq(flow?.status, FLOW[e.status as keyof typeof FLOW], `延期#${e.id}(${e.status}) 审批流状态`)
-    eq(flow?.nodes?.[1]?.result, NODE[e.status as keyof typeof NODE], `延期#${e.id}(${e.status}) 审批节点结果`)
+    eq(
+      flow?.nodes?.[1]?.result,
+      NODE[e.status as keyof typeof NODE],
+      `延期#${e.id}(${e.status}) 审批节点结果`
+    )
   }
-  eq((counts['通过'] || 0) > 0 && (counts['驳回'] || 0) > 0, true, '种子覆盖通过与驳回（防空跑）')
+  eq(
+    (counts['已通过'] || 0) > 0 && (counts['已驳回'] || 0) > 0,
+    true,
+    '种子覆盖已通过与已驳回（防空跑）'
+  )
 
   // 新审批：取两条待审核且费用未作废的延期，分别通过 / 驳回
   const pending = exts.filter((e: any) => e.status === '待审核')
@@ -76,7 +110,7 @@ async function main() {
   }
   eq(done.length, 2, '新审批样本取到 2 条（防空跑）')
   for (const [e, pass] of done) {
-    const st = pass ? '通过' : '驳回'
+    const st = pass ? '已通过' : '已驳回'
     eq(e.status, st, `新审批延期#${e.id} 写入状态`)
     eq(flowOf(e)?.status, FLOW[st], `新审批延期#${e.id} 审批流状态`)
   }
@@ -89,9 +123,15 @@ async function main() {
   const { currentUserCanAccessData } = await import('@/mock/currentDataScope')
   const { assertBiddingWritable } = await import('@/mock/biddingEditGuard')
   const target = fee
-    .getFeeListMock({ feeType: '履约保证金', applyStatus: '审批通过', payoutStatus: '出款成功', pageSize: 3000 })
+    .getFeeListMock({
+      feeType: '履约保证金',
+      applyStatus: '审批通过',
+      payoutStatus: '出款成功',
+      pageSize: 3000
+    })
     .list.find((item) => {
-      if (item.isVoided || fee.getExtensionListMock(item.id).some((e) => e.status === '待审核')) return false
+      if (item.isVoided || fee.getExtensionListMock(item.id).some((e) => e.status === '待审核'))
+        return false
       try {
         assertBiddingWritable(item.biddingId)
         return true
@@ -127,16 +167,24 @@ async function main() {
   fee.reviewExtensionMock({ id: ext.id, pass: true })
   const reminder = findReminderBySourceMock('biddingFeeRefund', target.id)
   eq(reminder?.assigneeId, 1, '申请人负责回款待办')
-  eq(reminder?.deadline, `${newDueDate} 18:00`, '延期后按新日期生成待办')
+  eq(reminder?.deadline, `${newDueDate} 23:59`, '延期后按新日期生成待办（当日 23:59）')
   eq(reminder?.id !== previousReminder?.id, true, '通过时生成新提醒')
-  eq(JSON.stringify(reminder?.ccIds), JSON.stringify([finance.id, delivery.id, market.id]), '跨角色抄送去重')
+  eq(
+    JSON.stringify(reminder?.ccIds),
+    JSON.stringify([finance.id, delivery.id, market.id]),
+    '跨角色抄送去重'
+  )
   setAuditOperator(finance.name, finance.id)
   const ccReminder = getReminderListMock({ status: 1 }).find((item) => item.id === reminder?.id)
   eq(ccReminder?.readOnly, true, '跨部门财务人员可查看抄送提醒')
   eq(ccReminder?.copiedToMe, true, '服务按通讯录身份判定本人抄送')
   eq(filterByRelation([ccReminder], 'cc', 9999).length, 1, '工作台优先使用服务端抄送判定')
   setAuditOperator(outsider.name, outsider.id)
-  eq(getReminderListMock({ status: 1 }).some((item) => item.id === reminder?.id), false, '未被抄送的人不可见')
+  eq(
+    getReminderListMock({ status: 1 }).some((item) => item.id === reminder?.id),
+    false,
+    '未被抄送的人不可见'
+  )
   setAuditOperator('超级管理员', 1)
   // 回款待办改为只能靠业务反馈关闭：申请人手动完成须被守卫拦截，待办保持待处理
   let manualBlocked = false
@@ -171,7 +219,11 @@ async function main() {
   const rejected = fee.addExtensionMock(nextRequest)
   fee.reviewExtensionMock({ id: rejected.id, pass: false, comment: '探针驳回' })
   setAuditOperator(finance.name, finance.id)
-  eq(visibleCopies().some((item) => item.id === reminder.id), true, '驳回仍保留上一轮的抄送')
+  eq(
+    visibleCopies().some((item) => item.id === reminder.id),
+    true,
+    '驳回仍保留上一轮的抄送'
+  )
   setAuditOperator('超级管理员', 1)
   const approved = fee.addExtensionMock(nextRequest)
   fee.reviewExtensionMock({ id: approved.id, pass: true })

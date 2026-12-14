@@ -18,13 +18,13 @@
             v-model="filter.managerId"
             clearable
             filterable
-            placeholder="搜索并选择客户经理"
+            placeholder="搜索并选择市场人员"
           >
             <ElOption v-for="user in users" :key="user.id" :label="user.name" :value="user.id" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="创建人"
-          ><ElInput v-model="filter.creatorName" clearable placeholder="按创建人筛选"
+          ><RemotePersonSelect v-model="filter.creatorId" placeholder="请选择创建人"
         /></ElFormItem>
         <ElFormItem label="创建时间"
           ><ElDatePicker
@@ -38,22 +38,31 @@
       </FilterBar>
     </ElCard>
     <ElCard shadow="never" class="table-card">
-      <!-- 表头行：统计摘要靠左、操作按钮靠右，与其他配置页一致不额外占一行 -->
+      <!-- 表头行：操作按钮靠右，条数改由底部分页展示（与爬虫配置等列表一致） -->
       <div class="table-header">
-        <span class="result-summary"
-          >共 {{ rows.length }} 条配置，覆盖 {{ provinceCount }} 个省级地区</span
-        >
         <div class="actions">
-          <ElButton :icon="Document" :loading="busy" @click="exportRows">导出 Excel</ElButton>
-          <ElButton :icon="Upload" @click="importVisible = true">批量导入</ElButton>
-          <ElButton :icon="Tickets" @click="openAllLogs">操作日志</ElButton>
-          <ElButton type="primary" :icon="Plus" @click="openForm()">新增映射</ElButton>
+          <ElButton v-if="can('export')" :icon="Document" :loading="busy" @click="exportRows">
+            导出 Excel
+          </ElButton>
+          <ElButton v-if="can('import')" :icon="Upload" @click="importVisible = true">
+            批量导入
+          </ElButton>
+          <ElButton v-if="can('audit-log')" :icon="Tickets" @click="logsVisible = true">
+            操作日志
+          </ElButton>
+          <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="openForm()">
+            新增映射
+          </ElButton>
         </div>
       </div>
       <div v-loading="loading" class="table-container">
         <ElTable v-if="rows.length" :data="rows" stripe height="100%">
           <ElTableColumn label="配置范围" width="130" align="center">
-            <template #default="{ row }">{{ row.city ? '市级' : '省级' }}</template>
+            <template #default="{ row }">
+              {{ row.city ? '市级' : '省级' }}
+              <!-- 按市筛选且该市没有单独配置时，列出的是实际生效的省级映射（3.5.8.3-5） -->
+              <ElTag v-if="row.inheritedFromProvince" size="small" type="info">沿用省级</ElTag>
+            </template>
           </ElTableColumn>
           <ElTableColumn label="区域" min-width="220" align="center">
             <template #default="{ row }">{{
@@ -64,6 +73,7 @@
           <ElTableColumn prop="creatorName" label="创建人" min-width="140" align="center" />
           <ElTableColumn prop="createTime" label="创建时间" min-width="180" align="center" />
           <ElTableColumn
+            v-if="hasAnyRowAction"
             label="操作"
             width="240"
             align="center"
@@ -72,18 +82,42 @@
           >
             <template #default="{ row }">
               <div class="row-actions">
-                <ElButton link type="primary" @click="openForm(row as RegionMarketManager)"
+                <ElButton
+                  v-if="can('edit')"
+                  link
+                  type="primary"
+                  @click="openForm(row as RegionMarketManager)"
                   >编辑</ElButton
                 >
-                <ElButton link type="danger" @click="removeRow(row as RegionMarketManager)"
+                <ElButton
+                  v-if="can('delete')"
+                  link
+                  type="danger"
+                  @click="removeRow(row as RegionMarketManager)"
                   >删除</ElButton
                 >
-                <AuditLogButton entity-type="regionMarketManager" :entity-id="row.id" />
+                <AuditLogButton
+                  v-if="can('audit-log')"
+                  entity-type="regionMarketManager"
+                  :entity-id="row.id"
+                />
               </div>
             </template>
           </ElTableColumn>
         </ElTable>
         <ElEmpty v-else description="暂无映射关系" />
+      </div>
+      <!-- 列表分页（3.5.8.3-4），样式与爬虫配置等列表一致 -->
+      <div class="pagination-container">
+        <ElPagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.pageSize"
+          :page-sizes="[10, 20, 50]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handlePageSizeChange"
+          @current-change="load"
+        />
       </div>
     </ElCard>
     <ImportDialog
@@ -92,7 +126,7 @@
       :fields="REGION_MARKET_IMPORT_FIELDS"
       :notice="[
         '配置范围填写省级或市级；省级配置的城市留空。',
-        '省份/直辖市和城市请填写标准名称，市场人员填写组织架构中的在职人员姓名。',
+        '省份/直辖市和城市请填写标准名称，市场人员填写组织架构中已启用人员的工号、姓名（工号）或姓名；同名人员须带工号。',
         '同一区域可配置多名市场人员，但同一人员不可重复配置。'
       ]"
       :preload="preloadRegionMarketImport"
@@ -100,36 +134,7 @@
       :submit-row="submitRegionMarketImportRow"
       @success="handleImportSuccess"
     />
-    <ElDrawer v-model="logsVisible" title="操作日志 · 区域与市场人员映射关系" size="760px">
-      <ElTable v-loading="logsLoading" :data="logs" height="100%" stripe>
-        <ElTableColumn type="expand"
-          ><template #default="{ row }"
-            ><ElTable :data="row.changes" size="small"
-              ><ElTableColumn prop="label" label="变更字段" width="180" /><ElTableColumn
-                prop="before"
-                label="变更前" /><ElTableColumn prop="after" label="变更后" /></ElTable></template
-        ></ElTableColumn>
-        <ElTableColumn prop="createTime" label="时间" width="170" /><ElTableColumn
-          prop="entityName"
-          label="区域"
-          min-width="160"
-        /><ElTableColumn prop="actionLabel" label="操作" width="90" /><ElTableColumn
-          prop="operator"
-          label="操作人"
-          width="110"
-        /><ElTableColumn prop="summary" label="变更摘要" min-width="220" show-overflow-tooltip />
-      </ElTable>
-      <template #footer
-        ><ElPagination
-          v-model:current-page="logPage"
-          v-model:page-size="logPageSize"
-          :total="logTotal"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="loadLogs"
-          @size-change="handleLogPageSizeChange"
-      /></template>
-    </ElDrawer>
+    <MappingLogDrawer v-model="logsVisible" />
     <ElDialog v-model="visible" :title="form.id ? '编辑映射' : '新增映射'" width="560px">
       <ElForm label-width="110px">
         <ElFormItem label="配置范围" required>
@@ -195,7 +200,8 @@
   } from '@/api/regionMarketManager'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ImportDialog from '@/components/ImportDialog/index.vue'
-  import { getSystemAuditLogs, type SystemAuditLog } from '@/api/auditLog'
+  import MappingLogDrawer from './components/MappingLogDrawer.vue'
+  import { useAuth } from '@/composables/useAuth'
   import {
     REGION_MARKET_IMPORT_FIELDS,
     enrichRegionMarketImportRow,
@@ -203,23 +209,32 @@
     submitRegionMarketImportRow
   } from './importConfig'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
 
   defineOptions({ name: 'RegionMarketManager' })
+
+  // 按钮权限：编辑、删除、操作日志全部无权限时隐藏操作列
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:region-market-manager:${action}`)
+  const hasAnyRowAction = computed(() => ['edit', 'delete', 'audit-log'].some((a) => can(a)))
   const rows = ref<RegionMarketManager[]>([]),
     users = ref<ManagerOption[]>([]),
     loading = ref(false),
     busy = ref(false)
-  const provinceCount = computed(() => new Set(rows.value.map((row) => row.province)).size)
+  // 列表分页状态（3.5.8.3-4）
+  const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
   const filter = reactive({
     region: [] as string[],
     managerId: undefined as number | undefined,
-    creatorName: '',
+    // 创建人存人员档案编号（D82）
+    creatorId: null as number | null,
     dateRange: undefined as [string, string] | undefined
   })
   const appliedFilter = ref({
     region: [] as string[],
     managerId: undefined as number | undefined,
-    creatorName: '',
+    // 创建人存人员档案编号（D82）
+    creatorId: null as number | null,
     dateRange: undefined as [string, string] | undefined
   })
   const visible = ref(false),
@@ -231,28 +246,18 @@
     const province = CHINA_REGIONS.find((item) => item.value === region.value[0])
     return province?.children?.length ? province.children : province ? [province] : []
   })
-  const logsVisible = ref(false),
-    logsLoading = ref(false),
-    logs = ref<SystemAuditLog[]>([]),
-    logPage = ref(1),
-    logPageSize = ref(20),
-    logTotal = ref(0)
+  const logsVisible = ref(false)
   const form = ref<{ id?: number; managerId?: number }>({})
   async function load() {
     loading.value = true
     try {
-      const regionFilter = appliedFilter.value.region
-      rows.value = await fetchAllPages((page) =>
-        getRegionMarketManagers({
-          province: regionFilter[0],
-          city: regionFilter[1],
-          managerId: appliedFilter.value.managerId,
-          creatorName: appliedFilter.value.creatorName || undefined,
-          startTime: appliedFilter.value.dateRange?.[0],
-          endTime: appliedFilter.value.dateRange?.[1],
-          ...page
-        })
-      )
+      const { data } = await getRegionMarketManagers({
+        ...buildQuery(),
+        page: pagination.page,
+        pageSize: pagination.pageSize
+      })
+      rows.value = data?.list || []
+      pagination.total = data?.pagination?.total || 0
     } catch (e: any) {
       ElMessage.error(e.message || '获取映射关系失败')
     } finally {
@@ -263,9 +268,21 @@
     Object.assign(filter, {
       region: [],
       managerId: undefined,
-      creatorName: '',
+      creatorId: null,
       dateRange: undefined
     })
+  }
+  /** 由已生效的筛选条件组装查询参数，列表与导出共用 */
+  function buildQuery() {
+    const applied = appliedFilter.value
+    return {
+      province: applied.region[0],
+      city: applied.region[1],
+      managerId: applied.managerId,
+      creatorId: applied.creatorId ?? undefined,
+      startTime: applied.dateRange?.[0],
+      endTime: applied.dateRange?.[1]
+    }
   }
   function handleSearch() {
     appliedFilter.value = {
@@ -273,15 +290,17 @@
       region: [...filter.region],
       dateRange: filter.dateRange ? ([...filter.dateRange] as [string, string]) : undefined
     }
+    // 条件变化后从第一页开始查
+    pagination.page = 1
+    void load()
+  }
+  function handlePageSizeChange() {
+    pagination.page = 1
     void load()
   }
   function handleReset() {
     resetFilter()
     handleSearch()
-  }
-  function handleLogPageSizeChange() {
-    logPage.value = 1
-    void loadLogs()
   }
   function handleImportSuccess() {
     void load()
@@ -325,46 +344,19 @@
         }
       )
       await deleteRegionMarketManager(row.id)
+      ElMessage.success('删除成功')
+      // 删除当前页最后一条时回退一页
+      if (rows.value.length === 1 && pagination.page > 1) pagination.page--
       await load()
     } catch (e: any) {
       if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '删除失败')
     }
   }
-  async function openAllLogs() {
-    logsVisible.value = true
-    logPage.value = 1
-    await loadLogs()
-  }
-  async function loadLogs() {
-    logsLoading.value = true
-    try {
-      const { data } = await getSystemAuditLogs({
-        entityType: 'regionMarketManager',
-        page: logPage.value,
-        pageSize: logPageSize.value
-      })
-      logs.value = data?.list || []
-      logTotal.value = data?.pagination?.total || 0
-    } catch (e: any) {
-      ElMessage.error(e.message || '获取操作日志失败')
-    } finally {
-      logsLoading.value = false
-    }
-  }
   async function exportRows() {
     busy.value = true
     try {
-      const regionFilter = appliedFilter.value.region
       const allRows = await fetchAllPages((page) =>
-        getRegionMarketManagers({
-          province: regionFilter[0],
-          city: regionFilter[1],
-          managerId: appliedFilter.value.managerId,
-          creatorName: appliedFilter.value.creatorName || undefined,
-          startTime: appliedFilter.value.dateRange?.[0],
-          endTime: appliedFilter.value.dateRange?.[1],
-          ...page
-        })
+        getRegionMarketManagers({ ...buildQuery(), ...page })
       )
       const { exportRowsToExcel } = await import('@/utils/exportExcel')
       exportRowsToExcel(
@@ -393,7 +385,7 @@
         .then((list) => {
           users.value = list.filter((user) => user.status !== 0)
         })
-        .catch((error: any) => ElMessage.error(error.message || '获取客户经理列表失败'))
+        .catch((error: any) => ElMessage.error(error.message || '获取市场人员列表失败'))
     ])
   })
 </script>
@@ -432,7 +424,7 @@
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end; /* 条数已移到底部分页，操作按钮保持靠右 */
     margin-bottom: 16px;
   }
 
@@ -447,20 +439,11 @@
     overflow: auto;
   }
 
-  .result-summary {
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
-  }
-
-  .province-list {
-    border-top: none;
-  }
-
-  .province-heading {
+  .pagination-container {
     display: flex;
-    gap: 10px;
-    align-items: center;
-    font-weight: 600;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    margin-top: 16px;
   }
 
   .row-actions {

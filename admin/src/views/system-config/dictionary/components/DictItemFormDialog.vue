@@ -36,7 +36,7 @@
         <ElSelect
           fit-input-width
           v-model="form.parentItemId"
-          placeholder="存在映射关系时选择（可空）"
+          placeholder="同一字典内分级时选择（可空），跨字典对应请在枚举映射中配置"
           filterable
           clearable
           style="width: 100%"

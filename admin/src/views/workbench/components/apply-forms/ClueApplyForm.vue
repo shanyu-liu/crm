@@ -77,7 +77,7 @@
       ['业务区域', o.businessRegion],
       ['行业线', o.industryLine || '-'],
       ['商机来源', sourceMap[o.source] || o.source],
-      ['线索等级', optionLabel(LEAD_LEVEL_OPTIONS, o.leadLevel)],
+      ['商机等级', optionLabel(LEAD_LEVEL_OPTIONS, o.leadLevel)],
       ['所属部门', o.deptName || o.deptId],
       ['线索获取日期', o.leadObtainDate],
       ['预算', o.budget],

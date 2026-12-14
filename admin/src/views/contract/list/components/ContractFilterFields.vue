@@ -10,20 +10,15 @@
   </ElFormItem>
   <ElFormItem label="客户类别">
     <ElSelect v-model="form.customerCategory" fit-input-width placeholder="请选择" clearable>
-      <ElOption
-        v-for="o in categoryOptions"
-        :key="o.value"
-        :label="o.label"
-        :value="o.value"
-      />
+      <ElOption v-for="o in categoryOptions" :key="o.value" :label="o.label" :value="o.value" />
     </ElSelect>
   </ElFormItem>
-  <ElFormItem label="签订主体">
+  <ElFormItem label="我方合同主体">
     <ElSelect
       v-model="form.signSubjectId"
       fit-input-width
       filterable
-      placeholder="请选择我方签订主体"
+      placeholder="请选择我方合同主体"
       clearable
     >
       <ElOption v-for="s in subjects" :key="s.id" :label="s.subjectName" :value="s.id" />
@@ -78,7 +73,11 @@
     <ElInput v-model="form.customerContact" placeholder="输入客户经办人" clearable />
   </ElFormItem>
   <ElFormItem label="招投标项目">
-    <ElInput v-model="form.biddingName" placeholder="输入关联招投标项目" clearable />
+    <RemoteNameSelect
+      v-model="form.biddingName"
+      :fetcher="searchBiddingNames"
+      placeholder="请选择招投标项目"
+    />
   </ElFormItem>
   <ElFormItem label="原件归档">
     <ElSelect v-model="form.archiveOriginal" fit-input-width placeholder="请选择" clearable>
@@ -124,6 +123,8 @@
   import { getContractSubjectList, type ContractSubject } from '@/api/contractSubject'
   import { getDepartmentTree, getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchBiddingNames } from '@/components/business/RemoteNameSelect/sources'
   import { PENDING_ACTIONS } from '@/config/contractRules'
   import { CUSTOMER_ENUM } from '@/views/customer/archive/constants'
   import { useDictOptions } from '@/composables/useDictOptions'

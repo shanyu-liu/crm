@@ -334,7 +334,7 @@
   }
 
   function refreshRegionMapping(region?: string[]) {
-    const selected = region || (runtimeRef.value?.getModel().region as string[] | undefined) || []
+    const selected = region || (runtimeRef.value?.getValue('region') as string[] | undefined) || []
     const mapped = resolveRegionMarketManagers(regionMappings.value, selected)
     const owner = ownerId.value
     mappingWarning.value =
@@ -344,12 +344,13 @@
             .filter(Boolean)
             .join('、')}，当前客户经理与区域配置不一致；仍可保存。`
         : ''
-    const model = runtimeRef.value?.getModel()
-    if (model)
-      runtimeRef.value?.setField(
+    // 读值用 getValue：协同归属若被字段权限设为只读，getModel 会剔除它，合并时会丢掉已有协同人
+    const rt = runtimeRef.value
+    if (rt)
+      rt.setField(
         'assignees',
         mergeMappedAssignees(
-          (model.assignees as CustomerAssignee[]) || [],
+          (rt.getValue('assignees') as CustomerAssignee[]) || [],
           mapped.map((item) => item.managerId),
           owner
         )
@@ -570,7 +571,7 @@
         // 编辑转待生效变更：原记录审批通过前不变，故 saved 只是本次提交内容
         const { data } = await updateCustomer({ ...payload, id: props.editData.id })
         saved = { ...payload, id: props.editData.id } as Customer
-        ElMessage.success(data?.pending ? '已提交审批，审批通过后生效' : '未修改任何内容')
+        ElMessage.success(data?.pending ? '已提交变更审批，审批通过后生效' : '未修改任何内容')
       } else {
         const { data } = await addCustomer(payload)
         saved = data && typeof data === 'object' ? data : (payload as Customer)

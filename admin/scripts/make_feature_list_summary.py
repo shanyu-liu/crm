@@ -1,7 +1,7 @@
 import zipfile, os
 from pathlib import Path
 from xml.sax.saxutils import escape
-src=Path(r'F:\Crm\docs\01-需求与规划\20261110-CRM平台-SRS需求规格说明书-V1.0.md')
+src=Path(r'F:\Crm\docs\01-需求与规划\20261211-CRM平台-SRS需求规格说明书-V1.0.md')
 out=Path(r'F:\临时\CRM平台-功能清单-V1.0.docx')
 text=src.read_text(encoding='utf-8')
 start=text.index('### 3.2 需求功能清单')
@@ -40,7 +40,7 @@ rels='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xm
 styles='''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Microsoft YaHei" w:eastAsia="Microsoft YaHei"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'''
 sect='<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="650" w:bottom="720" w:left="650"/></w:sectPr>'
 title=p('CRM平台功能清单',True,'1F4E78',40,'center')
-sub=p('依据：20261110-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-11-10',False,'666666',16,'center')
+sub=p('依据：20261211-CRM平台-SRS需求规格说明书-V1.0  |  编制日期：2026-12-14',False,'666666',16,'center')
 intro=p(f'本清单按需求说明书第 3.2 节，以一级模块和二级菜单为单位汇总，共 {len(rows)} 项。',False,'000000',18)
 grid='<w:tblGrid>'+''.join(f'<w:gridCol w:w="{w}"/>' for w in W)+'</w:tblGrid>'
 table='<w:tbl><w:tblPr><w:tblW w:w="16900" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>'+grid+row(['序号','一级模块','二级菜单','功能概述'],True)+''.join(row([i,r[0],r[1],r[2]],False,i) for i,r in enumerate(rows,1))+'</w:tbl>'

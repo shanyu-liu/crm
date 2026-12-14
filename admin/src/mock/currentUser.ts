@@ -9,7 +9,12 @@
  */
 import { getAuditOperator, getAuditOperatorId } from './auditLog'
 // organization 只在函数体内调用：它顶层依赖 auth/position/permission，本模块不在顶层求值，不会撞 TDZ
-import { getUserNameByIdMock, isUserActiveMock, uniqueUserIdByName } from './organization'
+import {
+  getUserDetailMock,
+  getUserNameByIdMock,
+  isUserActiveMock,
+  uniqueUserIdByName
+} from './organization'
 
 /** 超级管理员人员编号（档案与登录账号同为 1） */
 export const SUPER_ADMIN_ID = 1
@@ -33,6 +38,22 @@ export function currentUser() {
   return { id: accountId == null ? uniqueUserIdByName(name) : null, name, accountId }
 }
 
+/**
+ * GET /admin/sys/user/current-person
+ * 当前登录人的人员档案（工号、部门等）：按 currentUser() 认定的档案编号取。
+ * 登录账号编号与档案编号不同源，前端拿到的是账号编号，不能自行拿去查档案
+ * @returns 档案记录；未关联人员档案时返回 null
+ */
+export function getCurrentPersonMock() {
+  const id = currentUser().id
+  if (id == null) return null
+  try {
+    return getUserDetailMock(Number(id))
+  } catch {
+    return null
+  }
+}
+
 /** 当前登录人是否超级管理员 */
 export function isSuperAdmin() {
   const u = currentUser()
@@ -49,29 +70,30 @@ export function assertSuperAdmin(action = '该操作') {
 /**
  * 校验人员存在且已启用（通用方案 E），返回档案姓名
  * @param id 人员编号
- * @param label 报错时的字段名，如「负责人」
+ * @param [label='人员'] 报错时的字段名，如「负责人」
+ * @param [action='指派'] 停用时提示的被拒动作；认领场景传「认领」
  */
-export function assertActiveUser(id, label = '人员') {
+export function assertActiveUser(id, label = '人员', action = '指派') {
   if (id === null || id === undefined || id === '') throw new Error(`请选择${label}`)
   const name = getUserNameByIdMock(id)
   if (!name) throw new Error(`${label}不存在`)
-  if (!isUserActiveMock(id)) throw new Error(`${label}「${name}」已停用，不能指派`)
+  if (!isUserActiveMock(id)) throw new Error(`${label}「${name}」已停用，不能${action}`)
   return name
 }
 
 /**
  * 校验当前人是本节点审批人（通用方案 F）
  * 超级管理员可代任一节点处理，返回的处理人名称注明「代 XX」
+ * 认人只按人员档案编号：节点只记了姓名时，仅当该姓名在档案中唯一才换成编号比对；
+ * 重名、查无此人或当前登录人未关联档案（me.id 为空）一律不认定为本人，不按姓名猜人
  * @param approver { id?, name? } 节点指定审批人；都为空时只有超级管理员可处理
  * @returns 写入审批记录的处理人名称
  */
 export function assertApprover(approver = {}) {
   const me = currentUser()
   const hasId = approver.id !== null && approver.id !== undefined && approver.id !== ''
-  const isMine =
-    hasId && me.id != null
-      ? Number(approver.id) === Number(me.id)
-      : !!approver.name && approver.name === me.name
+  const approverId = hasId ? Number(approver.id) : uniqueUserIdByName(approver.name)
+  const isMine = approverId != null && me.id != null && approverId === Number(me.id)
   if (isMine) return me.name
   if (isSuperAdmin()) {
     const target = approver.name || (hasId ? getUserNameByIdMock(approver.id) : '')

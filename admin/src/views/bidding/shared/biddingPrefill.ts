@@ -19,6 +19,9 @@ export interface BiddingPrefillPayload {
   opportunityName?: string
   bidType?: string
   originalContractId?: number | null
+  /** 投标负责人：写死为立项分配指定的人，表单内锁定不可改 */
+  ownerId?: number | null
+  ownerName?: string
 }
 
 /**
@@ -41,7 +44,10 @@ export function buildBiddingPrefill(opp: Opportunity): BiddingPrefillPayload {
     // 仅供预填客户不可选时提示用，表单不据此显示（显示名取客户档案候选）
     customerName: opp.customerName || '',
     // 来源商机名称：表单内「来源商机」只读区块展示，来源锁定不可改
-    opportunityName: opp.name
+    opportunityName: opp.name,
+    // 投标负责人取立项分配指定的人，要换人只能在立项分配改派
+    ownerId: opp.biddingAssigneeId ?? null,
+    ownerName: opp.biddingAssigneeName || ''
   }
   if (opp.sourceRefType === SOURCE_REF_TYPE_CONTRACT_EXPIRY && opp.sourceRefId != null) {
     payload.bidType = BID_TYPE_RENEWAL

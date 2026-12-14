@@ -66,8 +66,7 @@ export interface BidDocMaking {
   reviewActualDate: string | null
   /**
    * 不可作废的原因（服务端派生，非存储字段）；空串表示可申请作废
-   * 已有通过轮次或审核在途的标书禁止作废，判据跨该标书全部审核轮次——
-   * 通过后可再重新发起审核，只看最新一轮会让「历史上通过过」的标书重新变成可作废
+   * 只在有在途审核轮次（待审核/审核中）时禁止作废（D44），已通过的轮次不再拦截
    */
   voidBlockReason: string
   /** 不可编辑的原因（服务端派生）：审核在途（待审核/审核中）时不允许编辑；空串表示可编辑 */
@@ -146,6 +145,8 @@ export interface BidDocReview {
   reReviewCount: number
   /** 申请人 */
   applicant: string
+  /** 申请人的人员档案编号（历史记录可能缺失为 null） */
+  applicantId: number | null
   /** 创建人 */
   creatorName: string
   /** 最终审核人 */
@@ -229,8 +230,8 @@ export function getDocReviewList(params?: {
   reviewType?: string
   /** 审核状态精确筛选 */
   reviewStatus?: string
-  /** 申请人模糊筛选 */
-  applicant?: string
+  /** 申请人：所选人员的人员档案编号（精确匹配，缺编号的记录不命中；D83） */
+  applicantId?: number
   /** 提交时间区间起 */
   startTime?: string
   /** 提交时间区间止 */

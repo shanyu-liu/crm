@@ -40,7 +40,7 @@ export const ENTITY_FIELD_CATALOG = {
       { key: 'customerId', label: '所属客户ID', type: 'number', refEntity: 'customer' },
       { key: 'customerName', label: '所属客户', type: 'string' },
       { key: 'budget', label: '项目预算(万元)', type: 'number' },
-      { key: 'region', label: '项目所在区域', type: 'string' },
+      { key: 'region', label: '所属地区', type: 'array' },
       { key: 'failReason', label: '未中标原因', type: 'string' },
       { key: 'resultRemark', label: '结果备注', type: 'string' }
     ]

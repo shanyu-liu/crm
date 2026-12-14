@@ -19,15 +19,16 @@
           placeholder="请输入待办任务内容"
         />
       </ElFormItem>
-      <ElFormItem label="负责人" prop="assignee">
+      <ElFormItem label="负责人" prop="assigneeId">
+        <!-- 认人只按人员编号：选项值用编号，重名人员不会互相串 -->
         <ElSelect
           fit-input-width
-          v-model="form.assignee"
+          v-model="form.assigneeId"
           placeholder="请选择负责人"
           filterable
           style="width: 100%"
         >
-          <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.name" />
+          <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
         </ElSelect>
       </ElFormItem>
       <ElFormItem label="截止时间" prop="dueDate">
@@ -53,6 +54,7 @@
   import { addVisitTodo, updateVisitTodo, type VisitTodo } from '@/api/visit'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'TodoEditDialog' })
 
@@ -73,11 +75,15 @@
   const userOptions = ref<{ id: number; name: string }[]>([])
   const isEdit = computed(() => !!props.todo?.id)
 
-  const form = reactive({ content: '', assignee: '', dueDate: '' })
+  const form = reactive<{ content: string; assigneeId: number | undefined; dueDate: string }>({
+    content: '',
+    assigneeId: undefined,
+    dueDate: ''
+  })
 
   const rules: FormRules = {
     content: [{ required: true, message: '请输入待办任务内容', trigger: 'blur' }],
-    assignee: [{ required: true, message: '请选择负责人', trigger: 'change' }],
+    assigneeId: [{ required: true, message: '请选择负责人', trigger: 'change' }],
     dueDate: [{ required: true, message: '请选择截止时间', trigger: 'change' }]
   }
 
@@ -87,8 +93,8 @@
     try {
       // 只列启用人员
       userOptions.value = await fetchAllPages((p) => getUserList({ status: 1, ...p }))
-    } catch (error: any) {
-      ElMessage.warning(error?.message || '负责人列表加载失败')
+    } catch (error: unknown) {
+      ElMessage.warning(errorText(error, '负责人列表加载失败'))
     }
   }
 
@@ -100,7 +106,7 @@
       loadUsers()
       const t = props.todo
       form.content = t?.content || ''
-      form.assignee = t?.assignee || ''
+      form.assigneeId = t?.assigneeId ?? undefined
       form.dueDate = t?.dueDate || ''
       formRef.value?.clearValidate()
     }
@@ -123,7 +129,7 @@
       const payload = {
         visitId: props.visitId,
         content: form.content.trim(),
-        assignee: form.assignee,
+        assigneeId: form.assigneeId as number,
         dueDate: form.dueDate || ''
       }
       const { data } = isEdit.value
@@ -132,8 +138,10 @@
       ElMessage.success(isEdit.value ? '待办已更新' : '待办已新增')
       emit('success', data as VisitTodo)
       emit('update:open', false)
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 仅服务端返回明确原因时提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }

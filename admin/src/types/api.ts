@@ -155,6 +155,8 @@ export interface LoginParams {
   password: string
   /** 验证码（可选） */
   captcha?: string
+  /** 验证码 ID（带验证码时必传，对应获取验证码接口返回的 captchaId） */
+  captchaId?: string
 }
 
 /**

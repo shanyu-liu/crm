@@ -1,12 +1,17 @@
-<!-- 招投标未中标线索生成规则配置页：设置项目结束前的天数窗口，未中标项目在窗口内自动生成跟进线索 -->
+<!-- 招投标未中标线索规则配置页：设置项目结束前的天数窗口，未中标项目在窗口内自动生成跟进线索 -->
 <template>
   <div class="bidding-loss-clue-rule">
     <ElCard shadow="never" class="config-card">
       <template #header>
         <div class="card-header">
-          <span class="card-title">招投标未中标线索生成规则</span>
+          <!-- 页面标题与菜单名、操作日志名称统一为「招投标未中标线索规则」 -->
+          <span class="card-title">招投标未中标线索规则</span>
           <!-- 单例配置的日志入口挂区块级，entityId 固定 1 -->
-          <AuditLogButton entity-type="biddingLossClueRule" :entity-id="1" />
+          <AuditLogButton
+            v-if="can('audit-log')"
+            entity-type="biddingLossClueRule"
+            :entity-id="1"
+          />
         </div>
       </template>
       <ElForm :model="config" label-width="140px" class="config-form">
@@ -25,7 +30,7 @@
               <ElSwitch v-model="config.assignByMarketOwner" :disabled="!config.enabled" />
             </div>
             <p class="rule-tip"
-              >开启后，未中标生成的线索分配给招投标记录上的市场负责人；未匹配到在职人员时按线索分配规则处理</p
+              >开启后，未中标生成的线索分配给招投标记录上的市场负责人；本人已停用时转其已启用的上级，都找不到时按线索分配规则处理</p
             >
           </div>
         </ElFormItem>
@@ -50,6 +55,15 @@
           </div>
         </ElFormItem>
 
+        <!-- 线索字段由「招投标未中标→跟进线索」转换配置带出，配置停用时本规则不生成线索 -->
+        <ConversionConfigSwitch
+          source-entity="bidding"
+          trigger-scene="bidFail"
+          target-entity="clue"
+          :rule-enabled="config.enabled"
+          :disabled="!can('edit')"
+        />
+
         <ElFormItem label="规则说明">
           <div class="field-content">
             <ElInput
@@ -63,7 +77,7 @@
           </div>
         </ElFormItem>
 
-        <ElFormItem>
+        <ElFormItem v-if="can('edit')">
           <ElButton type="primary" :loading="configLoading" @click="handleSaveConfig"
             >保存配置</ElButton
           >
@@ -82,10 +96,16 @@
     type BiddingLossClueRule
   } from '@/api/biddingLossClue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import ConversionConfigSwitch from '@/components/business/ConversionConfigSwitch/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'BiddingLossClueRule' })
 
-  // 招投标未中标线索生成规则（单例全局配置）
+  // 按钮权限：无保存权限时隐藏「保存配置」并禁用转换配置启停，表单仍可浏览，提交由接口守卫兜底
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:bidding-loss-clue-rule:${action}`)
+
+  // 招投标未中标线索规则（单例全局配置）
   const config = reactive<BiddingLossClueRule>({
     enabled: true,
     endDays: 90,

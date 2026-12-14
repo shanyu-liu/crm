@@ -14,8 +14,11 @@ import { recordAudit, recordUpdate, getAuditOperator } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { stampBizCode, nextBizCode } from './bizCode'
-// 登录账号：auth.ts 只 import auditLog，此处引用不成环（仅在函数体内读取）
+// 登录账号：auth.ts 只 import auditLog 与 accountStatus，此处引用不成环（仅在函数体内读取）
 import { MOCK_USERS } from './auth'
+// 账号停用查询从无依赖的 accountStatus 直接引入，不经 auth 转手，任何求值顺序下都不会落入 TDZ
+import { registerAccountActiveResolver } from './accountStatus'
+import { notifyUserDeactivated } from './userLifecycle'
 import { nowDateTime } from '@/utils/dataprocess/format'
 
 // 注册部门审计字段中文名与状态枚举
@@ -715,6 +718,12 @@ mockUsers.push(
 // 业务编号补齐（工号 GH-年月-流水-校验位）
 stampBizCode(mockUsers, 'user')
 
+// 登录时按绑定档案判断账号是否停用（3.5.8.6-3）：绑定的档案已被删除时按停用处理，不再放行
+registerAccountActiveResolver((personId) => {
+  const person = mockUsers.find((u) => u.id === Number(personId))
+  return !!person && Number(person.status) === 1
+})
+
 // 演示种子申请单只记了申请人姓名：按初始档案（此刻姓名唯一）定格「姓名 → 人员 ID」，
 // 运行时再建同名用户也不会把历史申请单归到新人名下或因重名变成无法判定
 const SEED_PERSON_ID_BY_NAME = (() => {
@@ -980,11 +989,17 @@ export function getUserListMock(params = {}) {
   } = params || {}
   let filtered = [...mockUsers]
 
-  // 关键词匹配：姓名 / 账号 / 手机号
+  // 关键词匹配：姓名 / 账号 / 手机号 / 工号（工号不区分大小写，同名人员可按工号区分）
   if (keyword) {
+    const codeKeyword = String(keyword).toUpperCase()
     filtered = filtered.filter(
       (u) =>
-        u.name?.includes(keyword) || u.username?.includes(keyword) || u.phone?.includes(keyword)
+        u.name?.includes(keyword) ||
+        u.username?.includes(keyword) ||
+        u.phone?.includes(keyword) ||
+        String(u.code || '')
+          .toUpperCase()
+          .includes(codeKeyword)
     )
   }
   if (departmentId !== undefined && departmentId !== null && departmentId !== '') {
@@ -1094,9 +1109,7 @@ export function getUserCodeByIdMock(id) {
  * 为什么在模块加载期就地改写种子（而非读取时派生）：列表按 `ownerName` 做 includes 筛选，
  * 若读取时才派生姓名，就会出现「界面显示档案名、筛选比对旧种子名」的静默失效。
  *
- * 前置假设：**用户档案里姓名唯一**（当前 37 条无重名）。姓名不唯一时按姓名反查本身就有歧义，
- * 此处取首个 ID 只是不崩，等于把本函数要消灭的「姓名与 ID 指向两个主体」换了个位置重现，
- * 故新增用户档案时须保证姓名不与既有人员重复。
+ * 重名处理：姓名在档案里不唯一时按姓名反查有歧义，不猜人，保留种子原编号（认人只按编号）。
  *
  * @param {Array} records 业务种子数组（就地改写）
  * @param {Array<[string,string]>} pairs 成对字段名，形如 [['ownerId','ownerName']]
@@ -1104,10 +1117,15 @@ export function getUserCodeByIdMock(id) {
 export function alignPersonIdsByName(records, pairs) {
   // 该函数在应用启动即随各业务 mock 顶层执行，传错参会表现为整站白屏而非局部报错，故先早退
   if (!Array.isArray(records) || !Array.isArray(pairs)) return
+  // 只认档案里唯一的姓名：重名时不猜人，保留种子原编号（认人只按编号）
   const idByName = new Map()
+  const dupNames = new Set()
   mockUsers.forEach((u) => {
-    if (u.name && !idByName.has(u.name)) idByName.set(u.name, u.id)
+    if (!u.name) return
+    if (idByName.has(u.name)) dupNames.add(u.name)
+    else idByName.set(u.name, u.id)
   })
+  dupNames.forEach((n) => idByName.delete(n))
   records.forEach((record) => {
     if (!record) return
     pairs.forEach(([idKey, nameKey]) => {
@@ -1115,7 +1133,13 @@ export function alignPersonIdsByName(records, pairs) {
       // 姓名为空（待分配、系统衍生记录）不动；姓名不在档案里也不动，宁可留空工号也不错指他人
       if (!name) return
       const realId = idByName.get(name)
-      if (realId != null && record[idKey] !== realId) record[idKey] = realId
+      if (realId != null) {
+        if (record[idKey] !== realId) record[idKey] = realId
+      } else if (dupNames.has(name)) {
+        // 重名：原编号只在恰好指向一个同名的人时保留，否则置空（不让编号指向不同名的人）
+        const owner = mockUsers.find((u) => u.id === Number(record[idKey]))
+        if (owner?.name !== name) record[idKey] = null
+      }
     })
   })
 }
@@ -1127,7 +1151,11 @@ export function getDepartmentNameByIdMock(id) {
   return dept ? dept.name || '' : ''
 }
 
-/** 按姓名反查用户 ID（待办派发给只记了姓名的发起人），查不到返回 null */
+/**
+ * 按姓名取首个同名用户 ID，查不到返回 null。
+ * 重名时会认错人：业务代码一律改用 uniqueUserIdByName（认人只按编号，存量只按唯一姓名回填），
+ * 本函数只保留给测试与探针按已知唯一姓名取编号
+ */
 export function getUserIdByNameMock(name) {
   if (!name) return null
   return mockUsers.find((u) => u.name === name)?.id ?? null
@@ -1232,7 +1260,8 @@ export function resolveActiveSuperiorMock(userId) {
   const visited = new Set()
   while (dept && !visited.has(dept.id)) {
     visited.add(dept.id)
-    const leaderId = getUserIdByNameMock(dept.leader)
+    // 部门负责人只记了姓名：按唯一姓名认人，重名不猜人
+    const leaderId = uniqueUserIdByName(dept.leader)
     if (leaderId != null && leaderId !== user.id && isUserActiveMock(leaderId)) {
       return { ownerId: leaderId, ownerName: getUserNameByIdMock(leaderId) }
     }
@@ -1300,7 +1329,7 @@ export function isUserSubordinateMock(superiorId, userId) {
   const visited = new Set()
   while (dept && !visited.has(dept.id)) {
     visited.add(dept.id)
-    if (getUserIdByNameMock(dept.leader) === Number(superiorId)) return true
+    if (uniqueUserIdByName(dept.leader) === Number(superiorId)) return true
     dept = dept.parentId == null ? null : depts.find((d) => d.id === Number(dept.parentId))
   }
   return false
@@ -1399,6 +1428,7 @@ export function updateUserMock(id, data) {
   // 改动前也取实时名：部门/岗位/角色改名后，before 若用种子快照、after 按实时名重建，
   // 用户什么都没改保存也会记一条「所属部门：旧名 → 新名」伪改动
   const before = withUserRefNames(mockUsers[index])
+  const wasActive = Number(mockUsers[index].status) === 1
   const patch = { ...data }
   // 同步嵌套的部门/岗位/角色展示对象
   if (data.departmentId !== undefined) {
@@ -1431,6 +1461,8 @@ export function updateUserMock(id, data) {
     // 与 before 对称取实时名：部分更新（如只改状态）不重建部门/岗位/角色名，否则会记反向伪改动
     userAuditShape(withUserRefNames(mockUsers[index]))
   )
+  // 编辑表单里把状态改成停用，与单独切换状态同样联动
+  if (wasActive && Number(mockUsers[index].status) !== 1) notifyUserDeactivated(id, 'disable')
   return true
 }
 
@@ -1466,6 +1498,7 @@ export function deleteUserMock(id) {
     // 删除前数据留档：与新增/批量删除共用同一形状函数，保证快照口径一致
     data: userAuditShape(removed)
   })
+  notifyUserDeactivated(id, 'delete')
   return true
 }
 
@@ -1488,6 +1521,7 @@ export function batchDeleteUsersMock(ids = []) {
       // 删除前数据留档：与新增走同一形状函数，否则同一实体两处快照口径不一
       data: userAuditShape(removed)
     })
+    notifyUserDeactivated(id, 'delete')
   })
   return true
 }
@@ -1509,6 +1543,8 @@ export function updateUserStatusMock(id, status) {
     before: { status: beforeStatus },
     after: { status }
   })
+  // 启用 → 停用时通知业务模块关闭该人名下的待办
+  if (Number(beforeStatus) === 1 && Number(status) !== 1) notifyUserDeactivated(id, 'disable')
   return true
 }
 

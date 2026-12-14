@@ -1,7 +1,7 @@
-// 招投标未中标线索生成规则接口层：单例全局配置的读取与保存
+// 招投标未中标线索规则接口层：单例全局配置的读取与保存
 import request from '@/utils/http'
 
-/** 招投标未中标线索生成规则（单例） */
+/** 招投标未中标线索规则（单例） */
 export interface BiddingLossClueRule {
   /** 是否启用自动生成，关闭则未中标不再自动生成跟进线索 */
   enabled: boolean
@@ -14,7 +14,7 @@ export interface BiddingLossClueRule {
 }
 
 /**
- * 获取招投标未中标线索生成规则
+ * 获取招投标未中标线索规则
  * GET /admin/crm/bidding/loss-clue-rule
  */
 export function getBiddingLossClueRule() {
@@ -22,7 +22,7 @@ export function getBiddingLossClueRule() {
 }
 
 /**
- * 保存招投标未中标线索生成规则
+ * 保存招投标未中标线索规则
  * PUT /admin/crm/bidding/loss-clue-rule
  * @param data 规则配置
  */

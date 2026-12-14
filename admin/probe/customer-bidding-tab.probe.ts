@@ -3,7 +3,7 @@
 // mock 全 @ts-nocheck，tsc/eslint 对以下运行时关系零感知，只能实跑：
 //   1) 新增 customer → bidding 的 import 边没打乱求值顺序（mock 注册表能起、relations 端点可调）
 //   2) relations.biddings 与招投标侧按 customerId 的全量口径逐客户一致（含作废、不含已合并）
-//   3) 状态取标书审核派生值（与招投标列表同口径），行字段与列编排 7 列的 dataKey 一一对应
+//   3) 项目状态取立项审批状态 + 作废标记（与招投标列表同口径），行字段与列编排 7 列的 dataKey 一一对应
 //   4) 列编排位置 rel_bidding 已登记且 7 列（编码带实体前缀，dataKey 指回记录属性名）
 
 import { boot } from './entry'
@@ -35,7 +35,7 @@ const pageList = (url: string, params: any = {}) =>
 const relations = (id: number) => call('GET', `/admin/crm/customer/relations/${id}`) as any
 
 // 行字段（记录属性名 = 编排 dataKey）：relations 行与招投标列表逐字段比对
-const COLS = ['code', 'name', 'ownerName', 'bidDeadline', 'status', 'createTime']
+const COLS = ['code', 'name', 'ownerName', 'bidDeadline', 'approvalStatus', 'voided', 'createTime']
 // 列编排 dictCode：字典「一码一名」改码后带实体前缀，经 dataKey 指回上面的记录属性名
 // （以 src/mock/dict/fieldPlacements.ts 的 CUSTOMER_REL_BIDDING 编排为准，含新增的投标结果列）
 const PLACEMENT_CODES = [
@@ -51,7 +51,7 @@ const PLACEMENT_CODES = [
 const PLACEMENT_KEYS = [
   'code',
   'name',
-  'status',
+  'approvalStatus',
   'ownerName',
   'bidDeadline',
   'bidResult',
@@ -63,7 +63,7 @@ async function main() {
   // 招投标侧全量（列表默认排除作废，作废 Tab 单独取；列表本身已排除已合并）
   const all = [
     ...pageList('/admin/crm/bidding/list'),
-    ...pageList('/admin/crm/bidding/list', { status: '项目作废' })
+    ...pageList('/admin/crm/bidding/list', { voided: true })
   ]
   ok(all.length >= 40, `招投标总数 ${all.length} 应 ≥40（防空跑）`)
   const byCustomer = new Map<number, any[]>()
@@ -89,8 +89,8 @@ async function main() {
       ;[...COLS, 'bidResult'].forEach((k) =>
         eq(r[k] ?? '', e[k] ?? '', `客户#${cid}｜项目#${r.id}.${k} 与列表一致`)
       )
-      ok(!!r.code && !!r.name && !!r.status, `项目#${r.id}｜编号/名称/状态非空`)
-      if (r.status === '项目作废') hasVoid = true
+      ok(!!r.code && !!r.name && !!r.approvalStatus, `项目#${r.id}｜编号/名称/项目状态非空`)
+      if (r.voided === true) hasVoid = true
       rowsChecked++
     })
   })

@@ -69,17 +69,27 @@
           </DynamicTable>
         </div>
       </template>
-      <!-- 质疑只允许登记回复，不提供作废入口；工作台详情下也可登记回复 -->
+      <!-- 只有待审核的质疑可登记回复（已回复/已关闭不可重复提交）；作废走作废审批并进入工作台；工作台详情下也可登记回复 -->
       <template #actions="{ row }">
-        <template v-if="!readonly || allowHandle">
+        <template v-if="(!readonly || allowHandle) && row.voidStatus !== '已作废'">
           <ElButton
-            v-if="row.status !== '已关闭'"
+            v-if="row.status === '待审核' && row.voidStatus !== '作废审批中'"
             link
             type="primary"
             @click="openReply(row as OpenChallenge)"
           >
             登记回复
           </ElButton>
+        </template>
+        <!-- 作废审批统一在工作台审批中心处理，作废审批中的质疑不再出操作 -->
+        <template v-if="!readonly">
+          <ElButton
+            v-if="row.voidStatus !== '作废审批中' && row.voidStatus !== '已作废'"
+            link
+            type="danger"
+            @click="openVoid('challenge', row as Record<string, unknown>)"
+            >作废</ElButton
+          >
         </template>
       </template>
     </DynamicTable>
@@ -96,18 +106,11 @@
         <span class="review-name">{{ rv.name }}</span>
         <span class="review-ops">
           <VoidStatusTag :status="rv.voidStatus" with-label />
-          <!-- 复盘不提供删除，统一作废审批；作废审批中只留审批入口，已作废只读留痕 -->
+          <!-- 复盘不提供删除，统一作废审批（在工作台审批中心处理）；作废审批中、已作废只读 -->
           <template v-if="!readonly">
-            <ElButton
-              v-if="rv.voidStatus === '作废审批中'"
-              link
-              type="primary"
-              @click="openVoid('review', rv, 'approve')"
-              >审批作废</ElButton
-            >
-            <template v-else-if="rv.voidStatus !== '已作废'">
+            <template v-if="rv.voidStatus !== '作废审批中' && rv.voidStatus !== '已作废'">
               <ElButton link type="primary" @click="openReviewForm(rv)">编辑</ElButton>
-              <ElButton link type="danger" @click="openVoid('review', rv, 'apply')">作废</ElButton>
+              <ElButton link type="danger" @click="openVoid('review', rv)">作废</ElButton>
             </template>
           </template>
         </span>
@@ -198,28 +201,22 @@
           </div>
         </template>
         <template #actions="{ row }">
-          <!-- 工作台待办入口：未登记完成且未作废的措施可登记完成情况 -->
+          <!-- 未登记完成且未作废的措施可登记完成情况：项目详情与工作台待办两处入口都可用 -->
           <ElButton
-            v-if="allowHandle && canRegisterDone(row as ImprovementItem)"
+            v-if="(!readonly || allowHandle) && canRegisterDone(row as ImprovementItem)"
             link
             type="primary"
             @click="openComplete(row as ImprovementItem)"
           >
             登记完成情况
           </ElButton>
+          <!-- 作废审批在工作台审批中心处理，作废审批中的措施不再出作废入口 -->
           <template v-if="!readonly">
             <ElButton
-              v-if="row.voidStatus === '作废审批中'"
-              link
-              type="primary"
-              @click="openVoid('improvement', row as Record<string, unknown>, 'approve')"
-              >审批作废</ElButton
-            >
-            <ElButton
-              v-else-if="row.voidStatus !== '已作废'"
+              v-if="row.voidStatus !== '作废审批中' && row.voidStatus !== '已作废'"
               link
               type="danger"
-              @click="openVoid('improvement', row as Record<string, unknown>, 'apply')"
+              @click="openVoid('improvement', row as Record<string, unknown>)"
               >作废</ElButton
             >
           </template>
@@ -249,14 +246,12 @@
       @success="onCompleted"
     />
 
-    <!-- 质疑 / 复盘作废申请/审批弹窗 -->
+    <!-- 质疑 / 复盘 / 改进措施作废申请弹窗 -->
     <VoidApprovalDialog
       v-model="voidVisible"
-      :mode="voidMode"
       :target-type="voidType"
       :target-id="voidTargetId"
       :target-label="voidLabel"
-      :reason="voidReason"
       @success="onVoidSuccess"
     />
   </div>
@@ -296,7 +291,7 @@
     { readonly: false, allowHandle: false }
   )
   // 向父级上报（质疑 + 复盘）合计条数，供详情抽屉 Tab 标题显示括号数字
-  // void-changed：作废申请/审批后新增审批流程，通知父级刷新
+  // void-changed：作废申请提交后新增审批流程，通知父级刷新
   // handled：质疑回复 / 措施完成登记后，通知父级刷新（联动工作台待办）
   const emit = defineEmits<{
     'count-change': [count: number]
@@ -388,9 +383,9 @@
     emit('handled')
   }
 
-  // 措施可登记完成情况：未作废且未登记完成
+  // 措施可登记完成情况：未作废、不在作废审批中且未登记完成（与服务端拦截口径一致）
   function canRegisterDone(row: ImprovementItem) {
-    return row.voidStatus !== '已作废' && !row.completed
+    return row.voidStatus !== '已作废' && row.voidStatus !== '作废审批中' && !row.completed
   }
 
   // 打开改进措施完成情况登记
@@ -411,17 +406,14 @@
     reviewVisible.value = true
   }
 
-  // 质疑 / 复盘作废申请/审批弹窗（两类共用一个弹窗）
+  // 质疑 / 复盘 / 改进措施作废申请弹窗（三类共用一个弹窗）
   const voidVisible = ref(false)
-  const voidMode = ref<'apply' | 'approve'>('apply')
   const voidType = ref<'challenge' | 'review' | 'improvement'>('review')
   const voidTargetId = ref<number | null>(null)
   const voidLabel = ref('')
-  const voidReason = ref('')
   function openVoid(
     type: 'challenge' | 'review' | 'improvement',
-    row: Record<string, unknown> | BiddingReview,
-    mode: 'apply' | 'approve'
+    row: Record<string, unknown> | BiddingReview
   ) {
     const r = row as Record<string, unknown>
     const text = String(r.content || '')
@@ -433,12 +425,10 @@
         : type === 'improvement'
           ? `改进措施「${r.action}」`
           : `质疑「${text.length > 20 ? `${text.slice(0, 20)}…` : text}」`
-    voidReason.value = (r.voidReason as string) || ''
-    voidMode.value = mode
     voidVisible.value = true
   }
 
-  /** 作废申请/审批完成：刷新对应列表，并通知父级刷新审批流程 */
+  /** 作废申请提交后：刷新对应列表的作废状态，并通知父级刷新审批流程 */
   function onVoidSuccess() {
     if (voidType.value === 'challenge') loadChallenges()
     else loadReviews()

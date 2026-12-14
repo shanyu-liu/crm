@@ -25,10 +25,19 @@
       </ElRadioGroup>
       <ElAlert type="info" :closable="false" show-icon class="tip-alert">
         <template #title>
-          {{ archiveType === '扫描件' ? '扫描件文件名需包含合同编号，系统按文件名匹配合同' : '上传原件归档表格，表头需包含合同编号，可选合同名称、纸质份数、归档说明' }}
+          {{
+            archiveType === '扫描件'
+              ? '扫描件文件名需包含合同编号，系统按文件名匹配合同'
+              : '上传原件归档表格，表头需包含合同编号，可选合同名称、纸质份数、归档说明'
+          }}
         </template>
       </ElAlert>
-      <ElButton v-if="archiveType === '原件'" :icon="Download" class="template-button" @click="downloadOriginalTemplate">
+      <ElButton
+        v-if="archiveType === '原件'"
+        :icon="Download"
+        class="template-button"
+        @click="downloadOriginalTemplate"
+      >
         下载导入模板
       </ElButton>
       <ElUpload
@@ -41,9 +50,16 @@
         :accept="archiveType === '扫描件' ? '.pdf,.png,.jpg,.jpeg' : '.xls,.xlsx'"
       >
         <ElIcon class="upload-icon"><UploadFilled /></ElIcon>
-        <div class="upload-text">将{{ archiveType === '扫描件' ? '扫描件' : '归档表格' }}拖到此处，或<em>点击选择文件</em></div>
+        <div class="upload-text"
+          >将{{ archiveType === '扫描件' ? '扫描件' : '归档表格' }}拖到此处，或<em
+            >点击选择文件</em
+          ></div
+        >
         <template #tip>
-          <FileUploadTip :accept="archiveType === '扫描件' ? '.pdf,.png,.jpg,.jpeg' : '.xls,.xlsx'" :multiple="archiveType === '扫描件'" />
+          <FileUploadTip
+            :accept="archiveType === '扫描件' ? '.pdf,.png,.jpg,.jpeg' : '.xls,.xlsx'"
+            :multiple="archiveType === '扫描件'"
+          />
         </template>
       </ElUpload>
     </div>
@@ -66,7 +82,12 @@
           placeholder="请选择档案管理员"
           style="width: 240px"
         >
-          <ElOption v-for="u in archivists" :key="u.id" :label="u.name" :value="u.id" />
+          <ElOption
+            v-for="u in archivists"
+            :key="u.id"
+            :label="u.code ? `${u.name}（${u.code}）` : u.name"
+            :value="u.id"
+          />
         </ElSelect>
       </div>
       <ElTabs v-model="previewTab">
@@ -75,7 +96,7 @@
             <ElTableColumn type="index" label="序号" width="60" align="center" />
             <ElTableColumn
               prop="fileName"
-              :label="archiveType === '扫描件' ? '扫描件' : '表格行'"
+              :label="sourceLabel"
               min-width="240"
               align="center"
               show-overflow-tooltip
@@ -105,7 +126,13 @@
             >
               导出失败明细
             </ElButton>
-            <span class="invalid-hint">失败的扫描件不会提交，请修正文件名后重新上传或人工处理</span>
+            <span class="invalid-hint">
+              {{
+                archiveType === '扫描件'
+                  ? '失败的扫描件不会提交，请修正文件名后重新上传或人工处理'
+                  : '失败的表格行不会提交，请修正表格后重新上传或人工处理'
+              }}
+            </span>
           </div>
           <ElTable :data="result.failures" border stripe height="290" empty-text="无失败数据">
             <ElTableColumn type="index" label="序号" width="60" align="center" />
@@ -116,7 +143,7 @@
             </ElTableColumn>
             <ElTableColumn
               prop="fileName"
-              :label="archiveType === '扫描件' ? '扫描件' : '表格行'"
+              :label="sourceLabel"
               min-width="240"
               align="center"
               show-overflow-tooltip
@@ -131,7 +158,7 @@
       <ElResult
         :icon="submitFailures.length ? 'warning' : 'success'"
         :title="submitFailures.length ? '提交完成（部分失败）' : '提交完成'"
-        :sub-title="`成功 ${submittedCount} 份，失败 ${submitFailures.length} 份；成功的待档案管理员确认`"
+        :sub-title="`成功 ${submittedCount} 份，失败 ${submitFailures.length} 份；成功的已提交归档审批`"
       />
       <template v-if="submitFailures.length">
         <div class="invalid-toolbar">
@@ -148,7 +175,7 @@
           </ElTableColumn>
           <ElTableColumn
             prop="fileName"
-            :label="archiveType === '扫描件' ? '扫描件' : '表格行'"
+            :label="sourceLabel"
             min-width="200"
             align="center"
             show-overflow-tooltip
@@ -199,10 +226,11 @@
 
 <script setup lang="ts">
   import * as XLSX from 'xlsx'
-  import { ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { ElMessage, type UploadFile, type UploadFiles } from 'element-plus'
   import { UploadFilled, Download } from '@element-plus/icons-vue'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
+  import { isUploadOversize, uploadOversizeMessage } from '@/utils/uploadFormat'
   import { batchRecognize, batchArchive, type BatchRecognizeResult } from '@/api/contractFlow'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
@@ -211,7 +239,7 @@
   import { reportExportAudit } from '@/utils/auditReport'
   import { generateImportTemplate, type ImportFieldDef } from '@/utils/importExcel'
   import { getContractList } from '@/api/contract'
-  import { EFFECTIVE_STATUSES } from '@/config/contractRules'
+  import { ARCHIVABLE_STATUSES } from '@/config/contractRules'
 
   type MatchedItem = BatchRecognizeResult['items'][number]
   type SubmitFailure = MatchedItem & { reason: string }
@@ -226,6 +254,8 @@
 
   const visible = ref(false)
   const archiveType = ref<'扫描件' | '原件'>('扫描件')
+  // 来源列名：扫描件按文件、原件按表格行，页面与导出共用
+  const sourceLabel = computed(() => (archiveType.value === '扫描件' ? '扫描件' : '表格行'))
   const loading = ref(false)
   // 步骤：0 上传 / 1 预览确认 / 2 完成
   const step = ref(0)
@@ -235,14 +265,21 @@
   const submittedCount = ref(0)
   const submitFailures = ref<SubmitFailure[]>([])
   const submitProgress = ref('')
-  // 档案管理员候选：启用人员，与单条归档申请同口径
-  const archivists = ref<{ id: number; name: string }[]>([])
+  // 档案管理员候选：启用人员，与单条归档申请同口径；标签带工号，同名人员可区分
+  const archivists = ref<{ id: number; name: string; code?: string }[]>([])
   const archivistId = ref<number | undefined>()
 
   const ORIGINAL_IMPORT_FIELDS: ImportFieldDef[] = [
     { prop: 'contractCode', label: '合同编号', required: true, type: 'text', width: 24 },
     { prop: 'contractName', label: '合同名称', required: false, type: 'text', width: 32 },
-    { prop: 'paperCount', label: '纸质份数', required: false, type: 'number', width: 14, hint: '正整数，留空默认为1' },
+    {
+      prop: 'paperCount',
+      label: '纸质份数',
+      required: false,
+      type: 'number',
+      width: 14,
+      hint: '正整数，留空默认为1'
+    },
     { prop: 'applyNote', label: '归档说明', required: false, type: 'text', width: 32 }
   ]
 
@@ -270,8 +307,12 @@
   )
   watch(visible, (val) => emit('update:open', val))
 
-  /** 选择文件：同名文件只保留一份，避免同一份扫描件重复识别 */
+  /** 选择文件：超过单文件上限的剔除；同名文件只保留一份，避免同一份扫描件重复识别 */
   function handleFileChange(file: UploadFile, files: UploadFiles) {
+    if (file.status === 'ready' && isUploadOversize(file.size)) {
+      ElMessage.error(uploadOversizeMessage(file.name))
+      files = files.filter((f) => f.uid !== file.uid)
+    }
     // 每次按文件名整体去重（保留首个）：同批多选时上次剔除结果可能尚未回传到 ElUpload
     const seen = new Set<string>()
     const unique = files.filter((f) => !seen.has(f.name) && !!seen.add(f.name))
@@ -323,36 +364,57 @@
     const nameColumn = column('合同名称')
     const countColumn = column('纸质份数')
     const noteColumn = column('归档说明')
-    const contracts = await fetchAllPages((page) => getContractList({ statuses: EFFECTIVE_STATUSES.join(','), ...page }))
+    const contracts = await fetchAllPages((page) =>
+      getContractList({ statuses: ARCHIVABLE_STATUSES.join(','), ...page })
+    )
     const byCode = new Map(contracts.map((contract) => [contract.code.toUpperCase(), contract]))
     const items: MatchedItem[] = []
     const failures: BatchRecognizeResult['failures'] = []
     const seen = new Set<number>()
     rows.forEach((row, index) => {
-      const code = String(row[codeColumn] ?? '').trim().toUpperCase()
+      const code = String(row[codeColumn] ?? '')
+        .trim()
+        .toUpperCase()
       if (!code) return
       const contract = byCode.get(code)
       let reason = !contract ? `未找到有效合同 ${code}` : ''
       const count = countColumn >= 0 && row[countColumn] !== '' ? Number(row[countColumn]) : 1
       if (!reason && contract?.archiveOriginal === '是') reason = '合同原件已归档'
-      if (!reason && contract && nameColumn >= 0 && String(row[nameColumn] ?? '').trim() && String(row[nameColumn]).trim() !== contract.name) reason = '合同名称与合同编号不匹配'
+      if (
+        !reason &&
+        contract &&
+        nameColumn >= 0 &&
+        String(row[nameColumn] ?? '').trim() &&
+        String(row[nameColumn]).trim() !== contract.name
+      )
+        reason = '合同名称与合同编号不匹配'
       if (!reason && seen.has(contract!.id)) reason = '表格中合同编号重复'
       if (!reason && (!Number.isInteger(count) || count < 1)) reason = '纸质份数须为正整数'
-      if (reason || !contract) failures.push({ fileName: `第${index + 2}行 ${code}`, reason: reason || '合同不存在' })
+      if (reason || !contract)
+        failures.push({ fileName: `第${index + 2}行 ${code}`, reason: reason || '合同不存在' })
       else {
         seen.add(contract.id)
         items.push({
           fileName: `第${index + 2}行`,
           contractId: contract.id,
           contractCode: contract.code,
-          contractName: nameColumn >= 0 && String(row[nameColumn]).trim() ? String(row[nameColumn]).trim() : contract.name,
+          contractName:
+            nameColumn >= 0 && String(row[nameColumn]).trim()
+              ? String(row[nameColumn]).trim()
+              : contract.name,
           paperCount: count,
           applyNote: noteColumn >= 0 ? String(row[noteColumn] ?? '').trim() : ''
         })
       }
     })
     if (!items.length && !failures.length) throw new Error('表格中没有可导入的数据行')
-    result.value = { recognized: items.length + failures.length, matched: items.length, failed: failures.map((failure) => failure.fileName), items, failures }
+    result.value = {
+      recognized: items.length + failures.length,
+      matched: items.length,
+      failed: failures.map((failure) => failure.fileName),
+      items,
+      failures
+    }
     previewTab.value = failures.length ? 'invalid' : 'valid'
     step.value = 1
   }
@@ -380,7 +442,14 @@
             await batchArchive({
               archivistId: archivist,
               archiveType: archiveType.value,
-              items: [{ contractId: item.contractId, fileName: item.fileName, paperCount: item.paperCount, applyNote: item.applyNote }]
+              items: [
+                {
+                  contractId: item.contractId,
+                  fileName: item.fileName,
+                  paperCount: item.paperCount,
+                  applyNote: item.applyNote
+                }
+              ]
             })
             okCount++
           } catch (error: unknown) {
@@ -420,7 +489,8 @@
     exportFailures(
       '批量归档匹配失败明细',
       [
-        { prop: 'fileName', label: '扫描件' },
+        // 导出列名随归档类型切换，与页面列名一致
+        { prop: 'fileName', label: sourceLabel.value },
         { prop: 'reason', label: '失败原因' }
       ],
       result.value?.failures || []
@@ -432,7 +502,7 @@
     exportFailures(
       '批量归档提交失败明细',
       [
-        { prop: 'fileName', label: '扫描件' },
+        { prop: 'fileName', label: sourceLabel.value },
         { prop: 'contractCode', label: '合同编号' },
         { prop: 'contractName', label: '合同名称' },
         { prop: 'reason', label: '失败原因' }

@@ -199,6 +199,143 @@ function probeFlow() {
   eq(opp.source, 5, '商机来源为线索转化')
   eq(opp.sourceClueId, c.id, '商机追溯来源线索')
 }
+/** 断言抛错且错误信息含指定文案 */
+function throwsMsg(fn: () => unknown, msgPart: string, label: string) {
+  asserted++
+  try {
+    fn()
+    failures.push(`${label}｜应抛错却成功`)
+  } catch (e: any) {
+    const msg = String(e?.message ?? e)
+    if (msg.includes(msgPart)) passed++
+    else failures.push(`${label}｜错误信息不含「${msgPart}」，实际：${msg}`)
+  }
+}
+
+/** 找一个对 ownerId 无数据范围的非超管人员（非本人、非上级） */
+function outsiderOf(ownerId: number) {
+  const org = orgMod
+  for (let id = 2; id < 200; id++) {
+    const name = org.getUserNameByIdMock(id)
+    if (!name || id === ownerId || org.isUserSubordinateMock(id, ownerId)) continue
+    return { id, name }
+  }
+  return null
+}
+let orgMod: any
+
+/** FIX-9 3-7) 作废 / 恢复有效按负责人数据范围校验 */
+function probeVoidRestoreScope() {
+  asAdmin()
+  const c = pickConvertable(true)
+  ok(!!c, '3-7｜存在有负责人的有效线索样本')
+  if (!c) return
+  const outsider = outsiderOf(c.ownerId)
+  ok(!!outsider, '3-7｜存在越权人员样本')
+  if (!outsider) return
+  asUser(outsider.name, outsider.id)
+  throwsMsg(
+    () => call('POST', `/admin/crm/clue/void/${c.id}`, { data: { invalidReason: '越权' } }),
+    '无权访问该线索',
+    '3-7｜越权作废被拒'
+  )
+  asAdmin()
+  eq(detail(c.id).validStatus !== 2, true, '3-7｜越权作废未落库')
+  call('POST', `/admin/crm/clue/void/${c.id}`, { data: { invalidReason: '探针作废' } })
+  asUser(outsider.name, outsider.id)
+  throwsMsg(
+    () => call('POST', `/admin/crm/clue/restore/${c.id}`),
+    '无权访问该线索',
+    '3-7｜越权恢复有效被拒'
+  )
+  // 负责人本人可恢复
+  asUser(orgMod.getUserNameByIdMock(c.ownerId), c.ownerId)
+  call('POST', `/admin/crm/clue/restore/${c.id}`)
+  asAdmin()
+  eq(detail(c.id).validStatus, 1, '3-7｜负责人本人恢复有效成功')
+}
+
+/** FIX-9 6-1) 公海线索详情、跟进记录所有人可看；添加跟进仍按负责人校验 */
+function probeSeaPoolDetail() {
+  asAdmin()
+  const sea = (
+    call('GET', '/admin/crm/clue-sea/list', { params: { page: 1, pageSize: 100 } }) as any
+  ).list as any[]
+  const s = sea[0]
+  ok(!!s, '6-1｜公海池有线索样本')
+  if (!s) return
+  asUser('李四', 3)
+  let viewed: any = null
+  try {
+    viewed = detail(s.id)
+  } catch {
+    viewed = null
+  }
+  eq(viewed?.id, s.id, '6-1｜非超管可查看公海线索详情')
+  let follows: any = null
+  try {
+    follows = call('GET', `/admin/crm/clue/follow/list/${s.id}`)
+  } catch {
+    follows = null
+  }
+  ok(Array.isArray(follows), '6-1｜非超管可查看公海线索跟进记录')
+  throwsMsg(
+    () =>
+      call('POST', '/admin/crm/clue/follow/add', {
+        data: { clueId: s.id, followType: '电话', content: '探针公海线索跟进内容' }
+      }),
+    '无权访问',
+    '6-1｜未认领不能添加跟进'
+  )
+  throwsMsg(
+    () => call('PUT', `/admin/crm/clue/update/${s.id}`, { data: { ...s } }),
+    '认领后才能编辑',
+    '6-1｜未认领不能编辑'
+  )
+  // 非公海的他人线索仍按数据范围拦截
+  asAdmin()
+  const owned = pickConvertable(true)
+  const outsider = owned && outsiderOf(owned.ownerId)
+  if (owned && outsider) {
+    asUser(outsider.name, outsider.id)
+    throwsMsg(() => detail(owned.id), '无权访问该线索', '6-1｜非公海他人线索详情仍拦截')
+  }
+  asAdmin()
+}
+
+/** FIX-9 6-3) 超时释放跳过转商机在途线索；在途线索不可认领 */
+function probeStaleReleaseLocked() {
+  asAdmin()
+  const pending = clueMod.mockClues.find((c: any) => c.convertApprovalStatus === '审批中')
+  ok(!!pending, '6-3｜存在转商机审批中线索样本')
+  if (!pending) return
+  const ownerBefore = pending.ownerId
+  ok(ownerBefore != null, '6-3｜在途样本有负责人')
+  // 对照组：未在途、有负责人的有效线索，开启后应被释放，证明扫描确实执行了。
+  // 须排除今天刚生成的线索：系统定时检查在读取线索时也会生成合同到期线索（插在最前），这类线索未满 1 天本就不该释放
+  const today = new Date().toISOString().slice(0, 10)
+  const fresh = clueMod.mockClues
+    .filter((c: any) => String(c.createTime || '').slice(0, 10) >= today)
+    .map((c: any) => c.id)
+  const control = pickConvertable(true, fresh)
+  // 开启线索超时释放、阈值 1 天：种子跟进时间都早于今天，候选全部超时
+  call('PUT', '/admin/crm/stale-lead-release-rule', { data: { clueEnabled: true, clueDays: 1 } })
+  call('GET', '/admin/crm/clue/list', { params: { page: 1, pageSize: 20 } })
+  call('PUT', '/admin/crm/stale-lead-release-rule', { data: { clueEnabled: false } })
+  eq(control?.ownerId ?? null, null, '6-3｜对照组未在途线索已被超时释放（扫描生效）')
+  eq(pending.ownerId, ownerBefore, '6-3｜转商机审批中线索未被超时释放')
+  // 认领守卫：构造在途且无负责人的线索（旁路请求场景）
+  const saved = { ownerId: pending.ownerId, ownerName: pending.ownerName }
+  pending.ownerId = null
+  pending.ownerName = ''
+  throwsMsg(
+    () => call('POST', `/admin/crm/clue-sea/claim/${pending.id}`),
+    '该线索转商机审批中，不可认领',
+    '6-3｜转商机审批中线索认领被拒'
+  )
+  Object.assign(pending, saved)
+}
+
 /** 6) 审批中心来源 */
 function probeCenter() {
   asAdmin()
@@ -242,6 +379,8 @@ function probeManualOwner() {
       customerId: 1,
       contactName: '张三',
       contactPhone: '13800000000',
+      // 手工新增商机业务区域必填（3.5.4.1-4），样本须带上
+      businessRegion: '北京市/北京市',
       budget: 10,
       businessTypes: [1],
       industryLine: '能源',
@@ -265,6 +404,10 @@ async function main() {
   probeSeed()
   probeConvertFilter()
   probeFlow()
+  orgMod = await import('@/mock/organization')
+  probeVoidRestoreScope()
+  probeSeaPoolDetail()
+  probeStaleReleaseLocked()
   probeCenter()
   probeManualOwner()
   out(`断言 ${passed}/${asserted} 通过`)

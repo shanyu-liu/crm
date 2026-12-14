@@ -29,7 +29,7 @@
   const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
   // 下载权限提示：与企业资信页证照详情同口径（预览不受限）
-  const ACCESS_DENIED_TIP = '需借阅审批通过且在借阅期内方可下载'
+  const ACCESS_DENIED_TIP = '需本人借阅审批通过且在借阅期内方可下载（借阅审批在工作台处理）'
 
   const license = ref<CreditLicense | null>(null)
 

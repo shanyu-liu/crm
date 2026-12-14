@@ -6,8 +6,6 @@ import type { AppRouteRecord } from '@/types/router'
 
 type AuthItem = NonNullable<AppRouteRecord['meta']['authList']>[number]
 
-const userStore = useUserStore()
-
 /**
  * 按钮权限（前后端模式通用）
  * 用法：
@@ -17,29 +15,30 @@ const userStore = useUserStore()
 export const useAuth = () => {
   const route = useRoute()
   const { isFrontendMode } = useCommon()
-  const { info } = storeToRefs(userStore)
+  // store 在调用时取：模块顶层取会在 app.use(pinia) 之前求值（页面模块被提前 import 时即抛 no active Pinia）
+  const { buttons, isSuperAdmin } = storeToRefs(useUserStore())
 
-  // 前端按钮权限（例如：['add', 'edit']）
-  const frontendAuthList = info.value?.buttons ?? []
-
-  // 后端路由 meta 配置的权限列表（例如：[{ authMark: 'add' }]）
-  const backendAuthList: AuthItem[] = Array.isArray(route.meta.authList)
-    ? (route.meta.authList as AuthItem[])
-    : []
+  // 后端路由 meta 配置的权限列表（例如：[{ authMark: 'add' }]），随路由切换实时取
+  const backendAuthList = computed<AuthItem[]>(() =>
+    Array.isArray(route.meta.authList) ? (route.meta.authList as AuthItem[]) : []
+  )
 
   /**
    * 检查是否拥有某权限标识（前后端模式通用）
+   * 超级管理员恒有全部权限；前端模式读登录人按角色实时计算的按钮权限（store 响应式，切换账号即生效）
    * @param auth 权限标识
    * @returns 是否有权限
    */
   const hasAuth = (auth: string): boolean => {
+    if (isSuperAdmin.value) return true
+
     // 前端模式
     if (isFrontendMode.value) {
-      return frontendAuthList.includes(auth)
+      return buttons.value.includes(auth)
     }
 
     // 后端模式
-    return backendAuthList.some((item) => item?.authMark === auth)
+    return backendAuthList.value.some((item) => item?.authMark === auth)
   }
 
   return {

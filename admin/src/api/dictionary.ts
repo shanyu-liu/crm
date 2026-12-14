@@ -257,6 +257,8 @@ export interface DictDefinition {
   enumName?: string
   /** 共用同一枚举字典的其他字段「模块·字段名」（仅详情返回），改字典项会同时影响它们 */
   sharedFields?: string[]
+  /** 运行时解析到本定义的编排数（仅详情返回，含降级解析的外部编排），大于 0 时不可修改所属位置 */
+  locationUsage?: number
   /** 创建人姓名（列表展示，缺省由服务端补默认） */
   creatorName?: string
   createTime: string
@@ -632,8 +634,13 @@ export interface PlacementFieldItem extends DictFieldPlacement {
   defaultValue?: string | number | boolean | string[] | null
   /** 关联字典分类的校验配置（设计器校验规则页回填用），null 表示未配置 */
   validation?: FieldValidation | null
-  /** 关联字典分类整体状态：0 表示该字段所属分类已停用 */
+  /** 关联字段定义整体状态：0 表示该字段的定义已停用 */
   dictStatus: number
+  /**
+   * 字段权限：1 表示当前人员对该字段只读（可见不可编辑），由取数接口按角色字段权限标注，缺省可编辑。
+   * 不可见的字段取数接口直接不返回；设计态（scene=design）不标注
+   */
+  readonly?: number
 }
 
 /**
@@ -710,6 +717,11 @@ export interface FieldsByLocationParams {
   menu: string
   subPage: string
   subModule: string
+  /**
+   * 取数场景：design 为字段编排设计态 / 角色字段权限配置，需看到位置内全部字段，豁免字段权限过滤；
+   * 缺省为业务运行态，按当前人员字段权限过滤不可见字段、标注只读字段
+   */
+  scene?: 'design'
 }
 
 /**

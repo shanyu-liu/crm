@@ -281,10 +281,7 @@ export function ensureBiddingCostSeeds() {
   seeded = true
   const projects = adapter
     .list()
-    .filter(
-      (b) =>
-        !b.merged && b.status !== '项目作废' && !['已提交', '审批中'].includes(b.approvalStatus)
-    )
+    .filter((b) => !b.merged && !b.voided && !['已提交', '审批中'].includes(b.approvalStatus))
     .slice(0, 24)
   projects.forEach((bidding, index) => {
     const files = adapter.files(bidding)

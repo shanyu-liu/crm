@@ -65,7 +65,6 @@
           label-width="120px"
           :extra-options="extraOptions"
           :hidden-codes="hiddenCodes"
-          :disabled-codes="disabledCodes"
           @field-change="onFieldChange"
         />
       </DetailSection>
@@ -95,12 +94,13 @@
 </template>
 <script setup lang="ts">
   import DetailDescriptions from '@/components/business/DetailDescriptions/index.vue'
-  import { ref, computed, watch, nextTick } from 'vue'
+  import { ref, computed, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import type { FieldOption } from '@/components/DynamicForm/DynamicFieldControl.vue'
+  import { errorText } from '@/utils/errorText'
   import {
     handleReviewNode,
     BID_CHECK_STATUS,
@@ -123,16 +123,13 @@
   const submitting = ref(false)
   const result = ref<'通过' | '驳回'>('通过')
 
-  // 每次打开重置结论，避免上次选的「驳回」残留到下一条记录
+  // 每次打开重置结论，避免上次选的「驳回」残留到下一条记录。
+  // 两个校验状态不预填（表单为空），记录保持「未校验」初始态，由审核人提交前自行选择
   watch(
     () => props.open,
     (open) => {
       if (!open) return
       result.value = '通过'
-      nextTick(() => {
-        runtimeRef.value?.setField('formatCheckStatus', '通过')
-        runtimeRef.value?.setField('requiredCheckStatus', '通过')
-      })
     }
   )
 
@@ -170,16 +167,7 @@
     formatCheckStatus: checkStatusOptions.value,
     requiredCheckStatus: checkStatusOptions.value
   }))
-  const disabledCodes = computed(() =>
-    result.value === '通过' ? ['formatCheckStatus', 'requiredCheckStatus'] : []
-  )
 
-  /**
-   * 按审核结论决定驳回原因的显隐
-   * 走 hiddenCodes 而非引擎联动规则：规则的源字段必须是本位置的编排字段，
-   * 而「审核结论」是引擎外的页面状态，规则条件表达不了
-   * （两个清单的显隐反过来——源就是本位置的校验状态字段，故交给联动规则 14/15）
-   */
   /**
    * 只读态条件字段：与表单 hiddenCodes 同口径，但判据取已落库的本轮结果——
    * 驳回原因仅驳回后出现
@@ -191,6 +179,12 @@
     return codes
   })
 
+  /**
+   * 按审核结论决定驳回原因的显隐
+   * 走 hiddenCodes 而非引擎联动规则：规则的源字段必须是本位置的编排字段，
+   * 而「审核结论」是引擎外的页面状态，规则条件表达不了
+   * （两个清单的显隐反过来——源就是本位置的校验状态字段，故交给联动规则 14/15）
+   */
   const hiddenCodes = computed(() => {
     const codes: string[] = []
     // 通过时无驳回原因可填
@@ -203,13 +197,13 @@
     const rt = runtimeRef.value
     if (!rt) return
     if (val !== '通过') return
-    const model = rt.getModel()
+    // 读单个字段用 getValue：getModel 会剔除字段权限只读的键，只读时会误判为未选
     // 清「不通过」会连带触发下面的清单清空（两处都置空，不依赖执行顺序）
-    if (model.formatCheckStatus === '不通过') {
+    if (rt.getValue('formatCheckStatus') === '不通过') {
       rt.setField('formatCheckStatus', undefined)
       rt.setField('formatIssues', '')
     }
-    if (model.requiredCheckStatus === '不通过') {
+    if (rt.getValue('requiredCheckStatus') === '不通过') {
       rt.setField('requiredCheckStatus', undefined)
       rt.setField('missingList', '')
     }
@@ -233,14 +227,17 @@
     const node = activeNode.value
     if (!props.review || !node || !rt) return
     if (!(await rt.validate())) return
-    const model = rt.getModel()
-    const formatCheckStatus = (model.formatCheckStatus as string) || ''
-    const requiredCheckStatus = (model.requiredCheckStatus as string) || ''
+    // 负载按字段逐个显式组装且要做条件必填判断，读值统一用 getValue：
+    // getModel 会剔除字段权限只读的键，只读时会误判为未填而挡住提交
+    const read = (key: string) => (rt.getValue(key) as string) || ''
+    const formatCheckStatus = read('formatCheckStatus')
+    const requiredCheckStatus = read('requiredCheckStatus')
+    const reviewSummary = read('reviewSummary')
     // 清单整项在校验状态非「不通过」时已隐藏，model 残留不带进提交负载
-    const formatIssues = formatCheckStatus === '不通过' ? (model.formatIssues as string) || '' : ''
-    const missingList = requiredCheckStatus === '不通过' ? (model.missingList as string) || '' : ''
+    const formatIssues = formatCheckStatus === '不通过' ? read('formatIssues') : ''
+    const missingList = requiredCheckStatus === '不通过' ? read('missingList') : ''
     // 结论为通过时驳回原因整项已隐藏，即便 model 里有残留也不带进提交负载
-    const rejectReason = result.value === '驳回' ? (model.rejectReason as string) || '' : ''
+    const rejectReason = result.value === '驳回' ? read('rejectReason') : ''
     if (!formatCheckStatus || !requiredCheckStatus) {
       ElMessage.warning('请先填写格式校验与必填项校验结果')
       return
@@ -273,9 +270,9 @@
         nodeOrder: node.nodeOrder,
         result: result.value,
         operatorId: props.currentUserId as number,
-        comment: (model.reviewSummary as string) || '',
+        comment: reviewSummary,
         rejectReason,
-        reviewSummary: (model.reviewSummary as string) || '',
+        reviewSummary,
         formatCheckStatus,
         formatIssues,
         requiredCheckStatus,
@@ -284,8 +281,10 @@
       ElMessage.success(result.value === '通过' ? '已通过' : '已驳回')
       emit('update:open', false)
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 服务端返回明确原因时才提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }

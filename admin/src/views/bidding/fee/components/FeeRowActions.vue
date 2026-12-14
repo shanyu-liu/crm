@@ -1,6 +1,8 @@
 <!-- 费用行操作菜单（费用列表页 / 项目详情费用页签共用）：按 2026-10-16 操作项截图逐项排列。
-     提交后表单锁定：提交 / 作废 / 修改 只对「未提交」开放；作废审批中只留「审批作废」。
-     申请还款 / 转化 / 经营费用报销 / 延期申请：前提都是费用申请「审批通过」且出款「出款成功」。
+     提交后表单锁定：提交 / 作废 / 修改 只对「未提交」开放；作废审批中 / 已作废时写入类操作全部置灰，
+     仅保留超期反馈查看已有记录（作废审批在工作台审批中心处理，本菜单不提供审批入口）。
+     申请还款 / 转化 / 经营费用报销 / 延期申请：前提都是费用申请「审批通过」且出款「出款成功」；
+     还款与延期另放行投标保证金转来的履约保证金（无需出款），与超期判定同口径。
      延期申请、超期反馈排在末尾，仅保证金类可用；超期反馈在超期未还（或已有反馈记录可查看）时可点。
      申请还款：四种费用都可申请，有可还款金额才可点；投标保证金转来的履约保证金（无需出款）审批通过即可还款。
      费用转化（都占用可用额度，转化单均为「1111不需支付」）：
@@ -10,20 +12,8 @@
      终止支付：申请审批通过且钱还没付出去（未出款成功）才可发起。
      转化 / 报销 / 终止支付弹窗由本组件自管，完成后 emit changed 让父级刷新。 -->
 <template>
-  <ElButton
-    v-if="row.voidStatus === '作废审批中'"
-    link
-    type="primary"
-    :disabled="disabled"
-    @click="emit('void-approve', row)"
-    >审批作废</ElButton
-  >
-  <ElDropdown
-    v-else-if="row.voidStatus !== '已作废'"
-    trigger="click"
-    :disabled="disabled"
-    @command="onCommand"
-  >
+  <!-- 传入 permPrefix 时按权限过滤下拉项，全部无权限则整个下拉不渲染 -->
+  <ElDropdown v-if="items.length" trigger="click" :disabled="disabled" @command="onCommand">
     <ElButton link type="primary" :disabled="disabled">
       操作<ElIcon class="el-icon--right"><ArrowDown /></ElIcon>
     </ElButton>
@@ -77,13 +67,15 @@
     updateFee,
     repayableOf,
     addTerminatePay,
-    BID_WON_STATUS,
+    BID_WON_RESULT,
     PAYOUT_NO_PAY,
     PAYOUT_TERMINATED,
     TRANSFER_COST_FEE_TYPES,
     type BiddingFee,
     type FeeConvertTarget
   } from '@/api/biddingFee'
+  import { useAuth } from '@/composables/useAuth'
+  import { FEE_ROW_ITEM_PERM, type FeeRowItemKey } from '../feeRowPerms'
   import FeeConvertDialog from './FeeConvertDialog.vue'
   import ReimburseDialog from './ReimburseDialog.vue'
 
@@ -93,11 +85,12 @@
     row: BiddingFee
     /** 整体禁用（如所属项目已作废） */
     disabled?: boolean
+    /** 按钮权限前缀（如 bidding:fee）：传入时按 `${permPrefix}:${动作}` 过滤下拉项；缺省不过滤（详情页签由外层整体授权） */
+    permPrefix?: string
   }>()
   const emit = defineEmits<{
     edit: [row: BiddingFee]
     'void-apply': [row: BiddingFee]
-    'void-approve': [row: BiddingFee]
     /** 延期申请（保证金类） */
     extend: [row: BiddingFee]
     /** 超期反馈（保证金类超期未还） */
@@ -110,18 +103,10 @@
     changed: []
   }>()
 
-  type ItemKey =
-    | 'submit'
-    | 'void'
-    | 'edit'
-    | 'repay'
-    | 'toAgency'
-    | 'toCost'
-    | 'toPerformance'
-    | 'reimburse'
-    | 'terminate'
-    | 'extend'
-    | 'overdue'
+  type ItemKey = FeeRowItemKey
+
+  // 按钮权限：仅在传入 permPrefix 时生效，超管恒有全部权限
+  const { hasAuth } = useAuth()
 
   // 可延期的费用类型
   const BOND_FEE_TYPES = ['投标保证金', '履约保证金']
@@ -178,12 +163,12 @@
     return ''
   }
 
-  const items = computed(() => {
+  const allItems = computed(() => {
     const row = props.row
     const draft = row.applyStatus === '未提交'
     const bond = BOND_FEE_TYPES.includes(row.feeType)
     const doc = row.feeType === DOC_FEE
-    const won = row.biddingStatus === BID_WON_STATUS
+    const won = row.biddingResult === BID_WON_RESULT
     const locked = '费用申请已提交，不可操作'
     const termReason = terminateReason()
     // 转化申请被驳回的拆出费用：只留痕查看，全部操作置灰
@@ -241,7 +226,8 @@
         key: 'extend',
         label: '延期申请',
         icon: Timer,
-        enabled: bond && paidOut.value,
+        // 出款前提与还款同口径：投标保证金转来的履约保证金（无需出款）也可延期，与超期判定一致
+        enabled: bond && repayPaidOut.value,
         reason: bond ? PAID_OUT_REASON : '仅履约保证金、投标保证金可申请延期'
       },
       // 超期反馈：保证金类预计回款时间已过且未还清（overdueDays 由服务端派生），打开后可查看历次反馈
@@ -255,7 +241,28 @@
     ]
     if (rejected)
       return list.map((it) => ({ ...it, enabled: false, reason: '转化申请已驳回，不可操作' }))
+    // 作废审批中 / 已作废：写入类操作全部置灰（提示与服务端 assertFeeNotVoided 同文案）；
+    // 超期反馈仅在已有反馈记录时可点，用于查看历次记录（此类费用不判定超期，抽屉内不可提交）
+    if (row.voidStatus === '作废审批中' || row.voidStatus === '已作废') {
+      const voidReason =
+        row.voidStatus === '已作废'
+          ? '该费用记录已作废，不可再操作'
+          : '该费用记录作废审批中，暂不可操作'
+      const viewable = bond && Number(row.overdueFeedbackCount) > 0
+      return list.map((it) =>
+        it.key === 'overdue' && viewable
+          ? { ...it, enabled: true }
+          : { ...it, enabled: false, reason: voidReason }
+      )
+    }
     return list
+  })
+
+  /** 实际展示的下拉项：传入 permPrefix 时剔除无权限项，缺省全部展示 */
+  const items = computed(() => {
+    const prefix = props.permPrefix
+    if (!prefix) return allItems.value
+    return allItems.value.filter((it) => hasAuth(`${prefix}:${FEE_ROW_ITEM_PERM[it.key]}`))
   })
 
   /** 列表行直接提交：服务端按已保存内容做提交校验，缺项时提示先「修改」补全 */

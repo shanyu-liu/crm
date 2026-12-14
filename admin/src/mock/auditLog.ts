@@ -13,6 +13,8 @@ import { AUDIT_ENTITIES, getAuditEntityLabel } from '@/config/auditEntities'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { getMockRequestSource } from '@/utils/http/mockRegistry'
 import { getBaselineEntityTypes } from './auditBaseline'
+import { parsePersonIdParam, samePersonId } from './personFilter'
+import { auditFixedOperatorName } from '@/config/auditOperators'
 
 /** 系统自动触发（定时扫描、联动关闭等）的操作人，不能记成当时恰好登录的人 */
 export const SYSTEM_OPERATOR = '系统'
@@ -46,6 +48,7 @@ export interface AuditLogEntry {
   action: AuditAction
   actionLabel: string // 操作类型中文（如 新增 / 编辑）
   operator: string // 操作人
+  operatorId?: number | null // 操作人的人员档案编号（D82）；「系统」「未登录」等非人员为 null
   changes: AuditFieldChange[] // 字段级差异（create/delete 可为空）
   summary: string // 一句话摘要（无字段差异时展示）
   createTime: string // 时间戳
@@ -58,7 +61,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   delete: '删除',
   status: '状态变更',
   assign: '分配',
-  action: '操作'
+  action: '其他操作'
 }
 
 // 审计日志存储（内存，倒序：最新在前）。初始填充演示种子数据。
@@ -82,6 +85,8 @@ let nextAuditId = SEED_AUDIT_LOGS.reduce((max, l) => Math.max(max, l.id), 0) + 1
 let currentOperator = '超级管理员'
 // 当前操作人 ID：申请单须记申请人 ID，同名人员各自取所在部门，不能只凭姓名
 let currentOperatorId: number | null = 1
+// 是否有真实登录人：上面两项的默认值是超管，仅供业务 mock 留痕，会话接口不能据此把未登录认成超管
+let operatorSet = false
 // 登录人落 localStorage：刷新页面后 mock 模块重新求值，不落盘会静默回落为超级管理员
 const OPERATOR_STORAGE_KEY = 'crm_mock_operator'
 restoreOperator()
@@ -93,6 +98,7 @@ function restoreOperator() {
     if (saved?.name) {
       currentOperator = saved.name
       currentOperatorId = saved.id ?? null
+      operatorSet = true
     }
   } catch {
     // 存储内容损坏时保持默认操作人
@@ -104,6 +110,7 @@ export function setAuditOperator(name: string, id?: number | null) {
   if (name) currentOperator = name
   // 只传姓名时清空 ID，避免留着上一个人的 ID 写出姓名与 ID 错配的申请单
   if (name) currentOperatorId = id ?? null
+  if (name) operatorSet = true
   if (name && typeof localStorage !== 'undefined') {
     localStorage.setItem(
       OPERATOR_STORAGE_KEY,
@@ -116,7 +123,13 @@ export function setAuditOperator(name: string, id?: number | null) {
 export function clearAuditOperator() {
   currentOperator = '超级管理员'
   currentOperatorId = 1
+  operatorSet = false
   if (typeof localStorage !== 'undefined') localStorage.removeItem(OPERATOR_STORAGE_KEY)
+}
+
+/** 是否有真实登录人（登录或从本地存储恢复过）；登出后为 false，默认的超管操作人不算登录 */
+export function isAuditOperatorSet(): boolean {
+  return operatorSet
 }
 
 /** 读取当前操作人（业务 mock 需在自身记录里留操作人时取此值，避免各处重复写死默认名） */
@@ -241,6 +254,11 @@ export interface RecordAuditInput {
   /** 操作人；缺省取当前登录人。系统自动触发的动作传 SYSTEM_OPERATOR */
   operator?: string
   /**
+   * 操作人档案编号；调用方已持有操作人身份时显式传（如撤回类传当前登录人编号），
+   * 不传时按 operator 解析。不按姓名反推，避免重名时记成另一个人（D87 审查）
+   */
+  operatorId?: number | null
+  /**
    * 创建方式（仅 create）：手工新增 / 批量导入 / 线索转化 / 系统自动生成 / 快捷创建 等。
    * 缺省为「手工新增」；批量导入期间由来源标记自动覆盖为「批量导入」
    */
@@ -264,6 +282,9 @@ function decorateCreate(
     changes: [{ field: 'createMethod', label: '创建方式', before: '', after: method }, ...changes]
   }
 }
+
+// 已删除记录的删除前快照（只供读取守卫判定归属，不对外展示）
+const deletedAuditRecords = new Map<string, Record<string, any>>()
 
 /**
  * 记录一条操作日志
@@ -300,10 +321,45 @@ export function recordAudit(input: RecordAuditInput): void {
     action: input.action,
     actionLabel: ACTION_LABELS[input.action],
     operator: input.operator || currentOperator,
+    operatorId:
+      input.operatorId !== undefined ? input.operatorId : auditOperatorIdResolver(input.operator),
     changes: rows,
     summary,
     createTime: now()
   })
+  // 删除留档：记录删掉后读取守卫查不到归属人，凭删除前快照判定还能不能看它的日志
+  if (input.action === 'delete' && input.data) {
+    deletedAuditRecords.set(`${input.entityType}:${input.entityId}`, { ...input.data })
+  }
+}
+
+/**
+ * 取已删除记录的删除前快照，供读取守卫在记录已不存在时按原归属人判定
+ * @returns 快照副本；未删除或删除时没留快照返回 undefined
+ */
+export function getDeletedAuditRecord(
+  entityType: string,
+  entityId: number | string
+): Record<string, any> | undefined {
+  const snap = deletedAuditRecords.get(`${entityType}:${entityId}`)
+  return snap ? { ...snap } : undefined
+}
+
+/**
+ * 取日志位点：配合 rollbackAuditTo 在多步写操作失败整体回滚时撤掉位点之后写入的日志
+ * @returns 下一条日志将使用的 id
+ */
+export function auditCheckpoint(): number {
+  return nextAuditId
+}
+
+/**
+ * 撤掉位点之后写入的日志（id 单调递增、新日志在数组头部）。
+ * 仅限同步执行的多步写操作：中途若有 await，其他请求插入的日志会被一并撤掉
+ * @param checkpoint auditCheckpoint 返回的位点
+ */
+export function rollbackAuditTo(checkpoint: number): void {
+  while (auditLogs.length && auditLogs[0].id >= checkpoint) auditLogs.shift()
 }
 
 /** recordUpdate 选项 */
@@ -347,13 +403,124 @@ export function recordUpdate(
 }
 
 const auditReadGuards = new Map<string, (id: number | string) => boolean>()
+// 不按数据范围过滤的实体（显式白名单）：系统配置类（组织与权限、数据字典、规则配置、爬虫、主体、区域映射）、
+// 登录登出、数据导出、批量导入（SRS 3.5.8.6 查看范围），企业资信与标书材料（3.5.5.4、3.5.5.5 不区分数据范围）。
+// entityConversion 是字段转换配置本身的增删改（只记配置名、来源实体、字段规则，不含业务记录内容），属系统配置类。
+// 既无读取守卫又不在此表的实体，日志一律不可见（超级管理员除外）：新增业务模块漏注册守卫时宁可看不到，也不对所有人放开。
+// 白名单实体的日志对能进入系统操作日志页（菜单权限控制）的用户全部可见（3.5.8.6「不按负责人数据范围过滤」）。
+// 新增白名单实体时，若其字段标签（auditFieldLabels）含手机号、邮箱、证件号等个人敏感字段，须先确认可否按此范围公开；
+// 现有 user 实体登记了手机号、邮箱，属组织与权限模块，按 3.5.8.6 保留在白名单内
+const SCOPE_FREE_AUDIT_ENTITIES = new Set([
+  'contractSubject',
+  'biddingUnitSubject',
+  'regionMarketManager',
+  'biddingAssignReceiver',
+  'clueViewScope',
+  'opportunityViewScope',
+  'biddingMaterial',
+  'biddingMaterialCategory',
+  'creditBasic',
+  'creditLicense',
+  'department',
+  'position',
+  'user',
+  'role',
+  'menu',
+  'dictDefinition',
+  'dictItem',
+  'dictFieldPlacement',
+  'dictLinkageRule',
+  'dictMapping',
+  'crawlerPlatform',
+  'clueAssignRule',
+  'expiryClueRule',
+  'biddingLossClueRule',
+  'renewalWindowRule',
+  'licenseExpiryRule',
+  'biddingOpenRemindRule',
+  'staleLeadReleaseRule',
+  'loginSession',
+  'dataExport',
+  'dataImport',
+  'entityConversion'
+])
+// 全量放行判定（超级管理员看全部，含已删除记录的日志）：由 mock/index.ts 注入，
+// 本模块不 import currentUser——它反向 import 本模块，顶层互引会撞 TDZ
+let auditReadBypass: () => boolean = () => false
 
-/** 注册业务日志的读取权限校验，实体日志和系统日志共用。 */
+/**
+ * 注册业务日志的读取权限校验，实体日志和系统日志共用。
+ * 口径同 3.5.1.9 数据范围：看不到该记录的，也看不到它的日志；未注册守卫的实体只有在
+ * SCOPE_FREE_AUDIT_ENTITIES 白名单内才放行，否则日志不可见（超级管理员除外）
+ */
 export function registerAuditReadGuard(
   entityType: string,
   canRead: (id: number | string) => boolean
 ) {
   auditReadGuards.set(entityType, canRead)
+}
+
+/** 注入全量放行判定（超级管理员），放行时不再逐条走读取守卫 */
+export function registerAuditReadBypass(bypass: () => boolean) {
+  auditReadBypass = bypass
+}
+
+// 操作人档案编号解析（D82）：同样由 mock/index.ts 注入，避免本模块 import currentUser / organization 撞 TDZ。
+// 入参为显式传入的操作人名称（缺省为当前登录人）；注入前返回 undefined，表示待回填
+let auditOperatorIdResolver: (operator?: string) => number | null | undefined = () => undefined
+// 按唯一姓名解析编号（D85：重名或非人员值为 null），供种子、基线日志补编号
+let auditOperatorIdByName: (name: string) => number | null = () => null
+
+/**
+ * 注入操作人档案编号解析，并给注入前已入库的日志（种子、模块加载期埋点）按唯一姓名回填一次
+ * @param resolve 运行时取编号：缺省操作人取当前登录人档案编号，显式操作人按唯一姓名
+ * @param byName 按唯一姓名取编号
+ */
+export function registerAuditOperatorIdResolver(
+  resolve: (operator?: string) => number | null,
+  byName: (name: string) => number | null
+) {
+  auditOperatorIdResolver = resolve
+  auditOperatorIdByName = byName
+  auditLogs.forEach((l) => {
+    if (l.operatorId === undefined) l.operatorId = byName(String(l.operator ?? '').trim())
+  })
+}
+
+/**
+ * 执行某实体的读取守卫；守卫内部取数出错按不可见处理，不让一条坏记录拖垮整页日志。
+ * 无守卫时只放行白名单实体，其余一律不可见
+ */
+function runReadGuard(entityType: string, entityId: number | string): boolean {
+  const guard = auditReadGuards.get(entityType)
+  if (!guard) return SCOPE_FREE_AUDIT_ENTITIES.has(entityType)
+  try {
+    return !!guard(entityId)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 按已注册的读取守卫判定能否查看某条记录的日志（超级管理员恒可见）
+ * 子记录（关键人、跟进记录、招投标附属记录等）的守卫据此继承父记录的可见性
+ * @param entityType 父记录实体类型
+ * @param entityId 父记录 id
+ */
+export function canReadAuditRecord(entityType: string, entityId: number | string): boolean {
+  return auditReadBypass() || runReadGuard(entityType, entityId)
+}
+
+/** 按读取守卫过滤日志；同一记录的多条日志只判定一次，系统日志汇总时避免逐条重复查记录 */
+function filterReadableLogs(logs: AuditLogEntry[]): AuditLogEntry[] {
+  if (auditReadBypass()) return logs
+  const cache = new Map<string, boolean>()
+  return logs.filter((log) => {
+    // 无守卫的实体也走 runReadGuard：白名单内放行，白名单外不可见
+    const key = `${log.entityType}:${log.entityId}`
+    if (!cache.has(key)) cache.set(key, runReadGuard(log.entityType, log.entityId))
+    return cache.get(key)
+  })
 }
 
 /**
@@ -375,16 +542,19 @@ export function getAuditLogsMock(params: { entityType?: string; entityId?: numbe
   // 子记录挂父 id、或 action 型基线的实体按「已有任意日志」让位，见 AuditBaselineSpec.yieldOnAnyLog
   const anyLog = new Set(explicit.map((l) => String(l.entityId)))
   const baseline = entityType
-    ? buildBaselineLogs(entityType, getAuditEntityLabel(entityType), created, anyLog).filter(
-        (l) => entityId === undefined || String(l.entityId) === String(entityId)
-      )
+    ? buildBaselineLogs(entityType, getAuditEntityLabel(entityType), created, anyLog)
+        .filter((l) => entityId === undefined || String(l.entityId) === String(entityId))
+        // 基线未带档案编号（记录无 creatorId 或派生动作另记操作人）时按唯一姓名补（D85）
+        .map((l) =>
+          l.operatorId !== undefined
+            ? l
+            : { ...l, operatorId: auditOperatorIdByName(String(l.operator ?? '').trim()) }
+        )
     : []
   // 按 id 倒序（最新在前）。id 随时间递增，规避种子("2026-07-16")与运行时
   // toLocaleString("2026/7/16") 时间格式不一致导致的字符串排序错乱。
   // 基线 id 为负，必然落在末尾，与「创建是最早一条」吻合
-  return [...explicit, ...baseline]
-    .filter((log) => auditReadGuards.get(log.entityType)?.(log.entityId) ?? true)
-    .sort((a, b) => b.id - a.id)
+  return filterReadableLogs([...explicit, ...baseline]).sort((a, b) => b.id - a.id)
 }
 
 /** 时间排序键：统一成 YYYY-MM-DD HH:mm:ss，种子缺秒或用斜杠时也可字符串比较 */
@@ -399,11 +569,11 @@ function timeKey(t: string): string {
 
 /**
  * 系统操作日志：全系统日志汇总查询（含各业务记录的基线日志、登录登出、导入导出）
- * @param params 筛选与分页：entityType 模块、action 操作类型、operator 操作人（模糊）、
- *   keyword 记录名称/摘要（模糊）、startTime/endTime 日期范围、page/pageSize
+ * @param params 筛选与分页：entityType 模块、action 操作类型、operatorId 操作人档案编号（精确匹配，D82）、
+ *   operatorFixed 固定操作人 system/anonymous（D87）、keyword 记录名称/摘要（模糊）、startTime/endTime 日期范围、page/pageSize
  */
 export function getSystemAuditLogsMock(params: Record<string, any> = {}) {
-  const { entityType, action, operator, keyword, startTime, endTime } = params
+  const { entityType, action, operatorId, operatorFixed, keyword, startTime, endTime } = params
   const page = Number(params.page) || 1
   const pageSize = Number(params.pageSize) || 20
   const types = entityType
@@ -411,7 +581,10 @@ export function getSystemAuditLogsMock(params: Record<string, any> = {}) {
     : [...new Set([...Object.keys(AUDIT_ENTITIES), ...getBaselineEntityTypes()])]
   // 逐实体复用单实体查询，基线让位口径与操作日志抽屉完全一致
   const all = types.flatMap((t) => getAuditLogsMock({ entityType: t }))
-  const op = String(operator || '').trim()
+  // 非法编号（如 'abc'）按未选处理
+  const wantedOp = parsePersonIdParam(operatorId)
+  // 固定操作人（D87）：不在白名单内的取值按未选处理
+  const wantedFixed = auditFixedOperatorName(operatorFixed)
   const kw = String(keyword || '').trim()
   const from = startTime ? `${startTime} 00:00:00` : ''
   const to = endTime ? `${endTime} 23:59:59` : ''
@@ -420,7 +593,10 @@ export function getSystemAuditLogsMock(params: Record<string, any> = {}) {
     .filter(
       (l) =>
         (!action || l.action === action) &&
-        (!op || String(l.operator || '').includes(op)) &&
+        // 操作人按档案编号精确匹配（D82），同名两人可区分；编号为空的日志（「系统」「未登录」等）不命中，不按姓名兜底
+        (wantedOp == null || samePersonId(l.operatorId, wantedOp)) &&
+        // 固定项按操作人名称等于该值、且无档案编号精确匹配，同名人员的日志不会混入
+        (wantedFixed == null || (l.operator === wantedFixed && l.operatorId == null)) &&
         (!kw || `${l.entityName || ''}${l.summary || ''}`.includes(kw)) &&
         (!from || l.sortKey >= from) &&
         (!to || l.sortKey <= to)

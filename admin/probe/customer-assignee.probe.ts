@@ -200,7 +200,6 @@ async function probeCreateAndAssign() {
       code: undefined,
       name: '协同归属探针客户',
       taxNumber: 'PROBE-ASSIGNEE-001',
-      customerCode: 'XTGSTZ',
       assignees: [
         { type: 'user', id: base.ownerId },
         { type: 'dept', id: 33 }

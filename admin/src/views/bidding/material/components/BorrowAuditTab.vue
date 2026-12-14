@@ -16,6 +16,7 @@
         <ElOption label="待审批" value="待审批" />
         <ElOption label="已借出" value="已借出" />
         <ElOption label="已驳回" value="已驳回" />
+        <ElOption label="已撤回" value="已撤回" />
       </ElSelect>
     </div>
 
@@ -36,6 +37,10 @@
         <template #col:status="{ row }">
           <ApprovalStatusBadge :status="row.status" />
         </template>
+        <!-- 驳回理由只对已驳回记录有意义；撤回说明在「查看申请」里展示 -->
+        <template #col:approveRemark="{ row }">{{
+          (row.status === '已驳回' && row.approveRemark) || '-'
+        }}</template>
         <template #actions="{ row }">
           <ElButton link type="primary" @click="openDetail(row as MaterialBorrow)"
             >查看申请</ElButton

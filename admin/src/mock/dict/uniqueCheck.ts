@@ -14,6 +14,31 @@ function resolveDef(p) {
   return resolvePlacementDefinition(p, mockDictDefinitions)
 }
 
+/**
+ * 取某表单位置当前编排的全部字段数据键（含管理员在字段编排里新增的自定义字段）
+ * 供编辑接口做「只收表单字段」白名单（通用方案 D）；停用的编排节点不算
+ * @param location { menu, subPage, subModule }
+ * @returns {Set<string>} 数据键集合
+ */
+export function getPlacementDataKeys(location) {
+  const { menu, subPage, subModule } = location
+  const keys = new Set()
+  mockFieldPlacements
+    .filter(
+      (p) =>
+        (p.nodeType || 'field') === 'field' &&
+        p.status !== 0 &&
+        p.menu === menu &&
+        p.subPage === subPage &&
+        p.subModule === subModule
+    )
+    .forEach((p) => {
+      const key = dataKeyOf(resolveDef(p), p)
+      if (key) keys.add(key)
+    })
+  return keys
+}
+
 /** 归一化比较值：去首尾空格，空值视为未填不参与查重 */
 function normalize(v) {
   if (v === null || v === undefined) return ''

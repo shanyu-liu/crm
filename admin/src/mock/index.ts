@@ -6,24 +6,34 @@
 import { mockRoute, extractId } from '@/utils/http/mockRegistry'
 
 // ==================== 认证 ====================
+import { mockLogout, mockRefreshToken } from './auth'
+import { mockLoginWithCaptcha, mockVerifyCaptcha } from './captcha'
 import {
-  mockLogin,
-  mockGetUserMenuTree,
-  mockLogout,
-  mockGetPerms,
-  mockRefreshToken,
-  mockVerifyCaptcha,
-  MOCK_USERS
-} from './auth'
+  getSessionUserInfoMock,
+  getSessionPermsMock,
+  getSessionMenuTreeMock,
+  syncSessionOperatorName
+} from './permission/session'
+// 接口权限守卫：写接口按登录人权限标识拦截（只作用于页面请求，探针直调 handler 不受影响）
+import './permission/apiPerms'
 
-mockRoute('POST', '/admin/open/login', ({ data }) => mockLogin(data?.username, data?.password))
-mockRoute('GET', '/admin/open/person', () => MOCK_USERS[0].userInfo)
-mockRoute('GET', '/admin/open/permmenu', () => mockGetUserMenuTree())
+// 请求带验证码时先校验验证码（3.5.8.6-3），未带时按账号密码登录；
+// 登录成功后把操作人姓名同步为档案当前姓名，档案改过名也能认出人
+mockRoute('POST', '/admin/open/login', ({ data }) => {
+  const result = mockLoginWithCaptcha(data)
+  syncSessionOperatorName()
+  return result
+})
+// 用户信息 / 权限标识 / 菜单树均按当前登录人绑定档案的启用角色授权实时计算，超管恒为全部
+mockRoute('GET', '/admin/open/person', () => getSessionUserInfoMock())
+mockRoute('GET', '/admin/open/permmenu', () => getSessionMenuTreeMock())
 mockRoute('POST', '/admin/open/logout', () => mockLogout())
-mockRoute('GET', '/admin/open/perms', () => mockGetPerms())
+mockRoute('GET', '/admin/open/perms', () => getSessionPermsMock())
 mockRoute('POST', '/admin/open/refreshToken', ({ data }) => mockRefreshToken(data?.refreshToken))
 // 注：图形验证码（/api/captcha/image）在 api/captcha.ts 内部直接走 mock，不经此注册表
-mockRoute('GET', '/api/captcha/verify', () => mockVerifyCaptcha())
+mockRoute('GET', '/api/captcha/verify', ({ params }) =>
+  mockVerifyCaptcha(params?.captchaId, params?.captchaCode)
+)
 
 // ==================== 组织管理：部门 / 用户 / 岗位 ====================
 import {
@@ -66,6 +76,12 @@ mockRoute('DELETE', '/admin/sys/department/delete/:id', ({ url }) => {
 // 用户
 mockRoute('GET', '/admin/sys/user/list', ({ params }) => getUserListMock(params))
 mockRoute('GET', '/admin/sys/user/detail/:id', ({ url }) => getUserDetailMock(extractId(url)))
+// 当前登录人的人员档案（按服务端认定的档案编号取；登录账号编号与档案编号不同源，前端不自行换算）
+import { getCurrentPersonMock } from './currentUser'
+mockRoute('GET', '/admin/sys/user/current-person', () => getCurrentPersonMock())
+// 当前登录人可见人员（超管全部；其余为本人及所有层级下属），负责人/创建人筛选用
+import { getVisibleUserOptionsMock } from './currentDataScope'
+mockRoute('GET', '/admin/sys/user/visible-options', () => getVisibleUserOptionsMock())
 mockRoute('POST', '/admin/sys/user/add', ({ data }) => addUserMock(data))
 mockRoute('PUT', '/admin/sys/user/update', ({ data }) => updateUserMock(data.id, data))
 mockRoute('PUT', '/admin/sys/user/update-status', ({ data }) =>
@@ -120,6 +136,15 @@ mockRoute('POST', '/admin/sys/role/batch-delete', ({ data }) => batchDeleteRoles
 mockRoute('GET', '/admin/sys/role/getMenus/:id', ({ url }) => getRoleMenusMock(extractId(url)))
 mockRoute('POST', '/admin/sys/role/setMenus', ({ data }) =>
   setRoleMenusMock(data.roleId, data.menuIds)
+)
+// 阶段4 字段权限：角色对各位置字段的可见 / 可编辑（只存受限条目，未登记即可见可编辑）
+import { getRoleFieldPermsMock, setRoleFieldPermsMock } from './permission/roleFieldPerms'
+import { filterPlacementFieldsForSession } from './permission/fieldAccess'
+mockRoute('GET', '/admin/sys/role/getFieldPerms/:id', ({ url }) =>
+  getRoleFieldPermsMock(extractId(url))
+)
+mockRoute('POST', '/admin/sys/role/setFieldPerms', ({ data }) =>
+  setRoleFieldPermsMock(data?.roleId, data?.perms)
 )
 mockRoute('DELETE', '/admin/sys/role/delete/:id', ({ url }) => {
   deleteRoleMock(extractId(url))
@@ -180,7 +205,9 @@ mockRoute('GET', '/admin/crm/customer/list', ({ params }) => {
   return { ...result, list: (result.list || []).map(enrich) }
 })
 mockRoute('GET', '/admin/crm/customer/tree', ({ params }) => getCustomerTreeMock(params))
-mockRoute('GET', '/admin/crm/customer/options', () => getCustomerOptionsMock())
+mockRoute('GET', '/admin/crm/customer/options', ({ params }) =>
+  getCustomerOptionsMock(params || {})
+)
 mockRoute('GET', '/admin/crm/customer/relations/:id', ({ url }) =>
   getCustomerRelationsMock(extractId(url))
 )
@@ -352,7 +379,7 @@ mockRoute('POST', '/admin/crm/opportunity-assign/manual', ({ data }) => {
   manualAssignMock(data.id, data.ownerId, data.ownerName)
   return {}
 })
-// 返回实际分配条数，页面按此提示（不存在、已作废、未过审的商机跳过不计）
+// 逐条执行：返回成功条数、失败明细（不存在、已作废、未过审等）与负责人未变的跳过条数
 mockRoute('POST', '/admin/crm/opportunity-assign/batch', ({ data }) =>
   batchAssignMock(data.ids, data.ownerId, data.ownerName)
 )
@@ -364,13 +391,13 @@ import {
   uploadBiddingCostEstimationMock,
   addBiddingMock,
   updateBiddingMock,
+  voidBiddingMock,
   restoreBiddingMock,
   getDocumentListMock,
   uploadDocumentMock,
   applyVoidMock,
   approveVoidMock,
   registerResultMock,
-  submitAttributionMock,
   getCompetitorListMock,
   addCompetitorMock,
   submitBiddingInitApprovalMock
@@ -404,30 +431,29 @@ mockRoute('GET', '/admin/crm/bidding/document/list/:id', ({ url }) =>
   getDocumentListMock(extractId(url))
 )
 mockRoute('POST', '/admin/crm/bidding/document/upload', ({ data }) => uploadDocumentMock(data))
-// 子记录作废（招标文件/开标结果/竞对）：申请 → 审批，不提供删除
+// 子记录作废（招标文件/标书/开标结果/竞对/质疑/复盘/改进措施/费用）：申请 → 审批，不提供删除
 mockRoute('POST', '/admin/crm/bidding/void/apply', ({ data }) => {
   applyVoidMock(data)
   return {}
 })
+// 页面不再直接调用（审批走工作台审批中心的适配层）；保留路由供 probe 脚本直接审批
 mockRoute('POST', '/admin/crm/bidding/void/approve', ({ data }) => {
   approveVoidMock(data)
   return {}
 })
+// 项目作废：必须注册在 void/apply、void/approve 之后——动态段 :id 会按注册顺序抢先匹配字面路径
+mockRoute('POST', '/admin/crm/bidding/void/:id', ({ url }) => voidBiddingMock(extractId(url)))
 // 标书材料库（知识库式：分类 / 审核 / 回收站）与证照借阅见下方 biddingMaterial 注册
-// 投标结果 / 竞对 / 归因 / 复盘
+// 投标结果 / 竞对 / 复盘
 mockRoute('POST', '/admin/crm/bidding/result/register/:id', ({ url, data }) => {
   registerResultMock(extractId(url), data)
-  return {}
-})
-mockRoute('POST', '/admin/crm/bidding/result/attribution/:id', ({ url, data }) => {
-  submitAttributionMock(extractId(url), data)
   return {}
 })
 mockRoute('GET', '/admin/crm/bidding/competitor/list/:id', ({ url }) =>
   getCompetitorListMock(extractId(url))
 )
 mockRoute('POST', '/admin/crm/bidding/competitor/add', ({ data }) => addCompetitorMock(data))
-// 招投标未中标线索生成规则（单例配置：项目结束前 N 天内为未中标项目自动生成跟进线索）
+// 招投标未中标线索规则（单例配置：项目结束前 N 天内为未中标项目自动生成跟进线索）
 mockRoute('GET', '/admin/crm/bidding/loss-clue-rule', () => getBiddingLossClueRuleMock())
 mockRoute('PUT', '/admin/crm/bidding/loss-clue-rule', ({ data }) => {
   saveBiddingLossClueRuleMock(data)
@@ -637,6 +663,8 @@ import {
   updateMaterialMock,
   getAuditListMock,
   auditMaterialMock,
+  withdrawMaterialAuditMock,
+  resubmitMaterialAuditMock,
   deleteMaterialMock,
   getRecycleListMock,
   restoreMaterialMock,
@@ -657,7 +685,7 @@ mockRoute('DELETE', '/admin/crm/bidding/material/category/delete/:id', ({ url })
   deleteCategoryMock(extractId(url))
   return {}
 })
-// 正式材料库 / 上传
+// 知识库 / 上传
 mockRoute('GET', '/admin/crm/bidding/material/list', ({ params }) => getMaterialListMock(params))
 mockRoute('POST', '/admin/crm/bidding/material/upload', ({ data }) => uploadMaterialMock(data))
 mockRoute('PUT', '/admin/crm/bidding/material/update/:id', ({ url, data }) =>
@@ -667,6 +695,13 @@ mockRoute('PUT', '/admin/crm/bidding/material/update/:id', ({ url, data }) =>
 mockRoute('GET', '/admin/crm/bidding/material/audit/list', ({ params }) => getAuditListMock(params))
 mockRoute('POST', '/admin/crm/bidding/material/audit/:id', ({ url, data }) =>
   auditMaterialMock(extractId(url), data)
+)
+// 上传人撤回待审核材料、重新提交已驳回/已撤回材料（身份取 mock 侧登录人）
+mockRoute('POST', '/admin/crm/bidding/material/withdraw/:id', ({ url }) =>
+  withdrawMaterialAuditMock(extractId(url))
+)
+mockRoute('POST', '/admin/crm/bidding/material/resubmit/:id', ({ url }) =>
+  resubmitMaterialAuditMock(extractId(url))
 )
 mockRoute('DELETE', '/admin/crm/bidding/material/delete/:id', ({ url }) => {
   deleteMaterialMock(extractId(url))
@@ -729,10 +764,22 @@ mockRoute('POST', '/admin/crm/contract/process-void/:id', ({ url, data }) => {
   processVoidContractMock(extractId(url), data)
   return {}
 })
-// 合同到期线索生成规则（单例配置：到期前 N 天由系统自动生成跟进线索）
+// 合同到期线索规则（单例配置：到期前 N 天由系统自动生成跟进线索）
 mockRoute('GET', '/admin/crm/contract/expiry-clue-rule', () => getExpiryClueRuleMock())
 mockRoute('PUT', '/admin/crm/contract/expiry-clue-rule', ({ data }) => {
   saveExpiryClueRuleMock(data)
+  return {}
+})
+// 字段转换配置：线索规则页查看与启停（biddingFee 已占用 getConversionListMock 名，这里取别名）
+import {
+  getConversionListMock as getEntityConversionListMock,
+  toggleConversionStatusMock
+} from './entityConversion'
+mockRoute('GET', '/admin/crm/entity-conversion/list', ({ params }) =>
+  getEntityConversionListMock(params)
+)
+mockRoute('PUT', '/admin/crm/entity-conversion/status/:id', ({ url, data }) => {
+  toggleConversionStatusMock(extractId(url), data?.status)
   return {}
 })
 
@@ -757,6 +804,7 @@ import {
   applyVoidContractMock,
   applyTerminateContractMock,
   getArchiveListMock,
+  getArchiveDetailMock,
   applyArchiveMock,
   voidArchiveMock,
   restoreArchiveMock,
@@ -801,6 +849,10 @@ mockRoute('POST', '/admin/crm/contract/apply-terminate/:id', ({ url, data }) => 
 })
 // 档案归档
 mockRoute('GET', '/admin/crm/contract/archive/list', ({ params }) => getArchiveListMock(params))
+// 归档记录详情：与列表同口径，按所属合同的数据范围校验
+mockRoute('GET', '/admin/crm/contract/archive/detail/:id', ({ url }) =>
+  getArchiveDetailMock(extractId(url))
+)
 mockRoute('POST', '/admin/crm/contract/archive/apply', ({ data }) => applyArchiveMock(data))
 mockRoute('POST', '/admin/crm/contract/archive/void/:id', ({ url }) => {
   voidArchiveMock(extractId(url))
@@ -927,7 +979,7 @@ mockRoute('GET', '/admin/sys/dict/definition/location-tree', () =>
   getDictLocationTreeMock(mockDictDefinitions, mockFieldPlacements)
 )
 mockRoute('GET', '/admin/sys/dict/definition/field-tree', () =>
-  getDictFieldTreeMock(mockDictDefinitions)
+  getDictFieldTreeMock(mockDictDefinitions, mockFieldPlacements)
 )
 mockRoute('GET', '/admin/sys/dict/definition/options', () => getDictDefinitionOptionsMock())
 // 枚举映射的上级 / 下级字典选项：只含有字典项的枚举字典与字段字典
@@ -995,8 +1047,9 @@ mockRoute('DELETE', '/admin/sys/dict/placement/delete/:id', ({ url }) => {
   return {}
 })
 // 页面字段编排：按位置反查字段 + 批量保存字段显示顺序
+// 阶段4 字段权限：按当前人员过滤不可见字段、标记只读字段；超管与 scene=design（字段编排设计态）不过滤
 mockRoute('GET', '/admin/sys/dict/placement/fields-by-location', ({ params }) =>
-  getFieldsByPlacementMock(params)
+  filterPlacementFieldsForSession(getFieldsByPlacementMock(params), params)
 )
 mockRoute('PUT', '/admin/sys/dict/placement/sort', ({ data }) =>
   sortFieldPlacementsMock(data?.orders)
@@ -1072,11 +1125,15 @@ import {
   addCrawlerPlatformMock,
   updateCrawlerPlatformMock,
   updateCrawlerPlatformStatusMock,
-  deleteCrawlerPlatformMock
+  deleteCrawlerPlatformMock,
+  getCrawlerKeywordOptionsMock
 } from './crawlerConfig'
 
 mockRoute('GET', '/admin/crm/crawler-platform/list', ({ params }) =>
   getCrawlerPlatformListMock(params)
+)
+mockRoute('GET', '/admin/crm/crawler-platform/keyword-options', () =>
+  getCrawlerKeywordOptionsMock()
 )
 mockRoute('GET', '/admin/crm/crawler-platform/password/:id', ({ url }) =>
   getCrawlerPlatformPasswordMock(extractId(url))
@@ -1104,24 +1161,12 @@ import {
   registerSubjectUsageCounter
 } from './contractSubject'
 import { mockContracts as subjectRefContracts } from './contract'
-import { getBiddingListMock as subjectRefBiddings } from './bidding'
 
-// 合同主体删除前的引用计数：在 index 里注册（此时各模块已求值完），避免 contractSubject 反向 import
+// 合同主体删除前的引用计数：在 index 里注册（此时各模块已求值完），避免 contractSubject 反向 import。
+// 只按收入合同引用判断；招投标「投标单位」取自投标单位主体，其引用保护见下方投标单位主体段
 registerSubjectUsageCounter(
   '份合同',
   (s: any) => subjectRefContracts.filter((c) => c.signSubjectId === s.id).length
-)
-registerSubjectUsageCounter(
-  '个招投标项目',
-  (s: any) => {
-    // 招投标按名称存投标单位；列表默认不含作废项目，作废的单独再取一次
-    const all = ['', '项目作废'].flatMap(
-      (status) => subjectRefBiddings({ page: 1, pageSize: 99999, status }).list || []
-    )
-    return all.filter((b) => b.bidderUnit === s.subjectName).length
-  },
-  // 按名称引用：被引用时主体不可改名，否则引用断开、删除守卫失效
-  true
 )
 
 mockRoute('GET', '/admin/crm/contract-subject/list', ({ params }) =>
@@ -1146,8 +1191,18 @@ import {
   addBiddingUnitSubjectMock,
   updateBiddingUnitSubjectMock,
   updateBiddingUnitSubjectStatusMock,
-  deleteBiddingUnitSubjectMock
+  deleteBiddingUnitSubjectMock,
+  registerBiddingUnitUsageCounter
 } from './biddingUnitSubject'
+import { getBiddingRowsForMockAudit as biddingUnitRefBiddings } from './bidding'
+
+// 投标单位主体引用计数：招投标「投标单位」按名称存主体，含已作废项目（已合并的不计）。
+// 取全量行而非列表接口：列表按当前用户数据范围过滤，看不到的项目也算引用，否则守卫可被绕过
+registerBiddingUnitUsageCounter(
+  '个招投标项目',
+  (s: any) =>
+    biddingUnitRefBiddings().filter((b: any) => !b.merged && b.bidderUnit === s.subjectName).length
+)
 mockRoute('GET', '/admin/crm/bidding-unit-subject/list', ({ params }) =>
   getBiddingUnitSubjectListMock(params)
 )
@@ -1181,6 +1236,54 @@ mockRoute('POST', '/admin/crm/region-market-manager/save', ({ data }) =>
 mockRoute('DELETE', '/admin/crm/region-market-manager/delete/:id', ({ url }) => {
   deleteRegionMarketManagerMock(extractId(url))
   return {}
+})
+
+// ==================== 系统配置：招投标立项分配接收人 ====================
+import {
+  getBiddingAssignReceiversMock,
+  saveBiddingAssignReceiverMock,
+  deleteBiddingAssignReceiverMock,
+  getBiddingAssignDefaultReceiverMock,
+  saveBiddingAssignDefaultReceiverMock,
+  getBiddingAssignReceiverCandidatesMock
+} from './biddingAssignReceiver'
+mockRoute('GET', '/admin/crm/bidding-assign-receiver/list', ({ params }) =>
+  getBiddingAssignReceiversMock(params)
+)
+// 接收人候选：只含在职且具备招投标立项分配菜单权限的人员
+mockRoute('GET', '/admin/crm/bidding-assign-receiver/candidates', ({ params }) =>
+  getBiddingAssignReceiverCandidatesMock(params)
+)
+mockRoute('POST', '/admin/crm/bidding-assign-receiver/save', ({ data }) =>
+  saveBiddingAssignReceiverMock(data)
+)
+mockRoute('DELETE', '/admin/crm/bidding-assign-receiver/delete/:id', ({ url }) => {
+  deleteBiddingAssignReceiverMock(extractId(url))
+  return {}
+})
+mockRoute('GET', '/admin/crm/bidding-assign-receiver/default', () =>
+  getBiddingAssignDefaultReceiverMock()
+)
+mockRoute('POST', '/admin/crm/bidding-assign-receiver/default/save', ({ data }) =>
+  saveBiddingAssignDefaultReceiverMock(data)
+)
+
+// ==================== 系统配置：线索分配 / 商机分配查看范围 ====================
+import { clueViewScope, opportunityViewScope } from './regionViewScope'
+// 两个配置同构：列表、保存、删除、默认查看人读取与保存
+// 用对象而非二维数组承载，避免元组被推断成 string | scope 的联合类型
+Object.entries({
+  'clue-view-scope': clueViewScope,
+  'opportunity-view-scope': opportunityViewScope
+}).forEach(([path, scope]) => {
+  mockRoute('GET', `/admin/crm/${path}/list`, ({ params }) => scope.list(params))
+  mockRoute('POST', `/admin/crm/${path}/save`, ({ data }) => scope.save(data))
+  mockRoute('DELETE', `/admin/crm/${path}/delete/:id`, ({ url }) => {
+    scope.remove(extractId(url))
+    return {}
+  })
+  mockRoute('GET', `/admin/crm/${path}/default`, () => scope.getDefault())
+  mockRoute('POST', `/admin/crm/${path}/default/save`, ({ data }) => scope.saveDefault(data))
 })
 
 // ==================== 线索管理：列表 / 录入 / 详情 / 删除 / 分配 ====================
@@ -1300,20 +1403,33 @@ mockRoute('DELETE', '/admin/sys/menu/delete/:id', ({ url }) => {
 })
 
 // ==================== 待办提醒（事件驱动，工作台与待办页共用） ====================
-import { getReminderListMock, completeReminderMock, ignoreReminderMock } from './reminder'
+import { getReminderListMock, completeReminderMock } from './reminder'
 
 mockRoute('GET', '/admin/crm/reminder/list', ({ params }) => getReminderListMock(params))
 mockRoute('POST', '/admin/crm/reminder/complete/:id', ({ url }) => {
   completeReminderMock(extractId(url))
   return {}
 })
-mockRoute('POST', '/admin/crm/reminder/ignore/:id', ({ url }) => {
-  ignoreReminderMock(extractId(url))
-  return {}
-})
 
 // ==================== 操作日志（审计，全系统写操作统一记录） ====================
 import { getAuditLogsMock, getSystemAuditLogsMock, recordClientAuditMock } from './auditLog'
+// 日志读取：超级管理员看全部（含已删除记录的日志）；在此注入，auditLog 不反向 import currentUser
+import { registerAuditReadBypass, registerAuditOperatorIdResolver } from './auditLog'
+import { isSuperAdmin as isAuditSuperAdmin, currentUser as auditCurrentUser } from './currentUser'
+import { uniqueUserIdByName as auditUniqueUserId } from './organization'
+import { AUDIT_FIXED_OPERATORS } from '@/config/auditOperators'
+registerAuditReadBypass(() => isAuditSuperAdmin())
+// 操作人档案编号（D82）：缺省取当前登录人档案编号；「系统」「未登录」固定为 null（D87），
+// 不按姓名反查，免得同名人员把系统日志认领走；其余显式操作人（审批处理人等）按唯一姓名，重名为 null。
+// 撤回类调用方已持有当前人身份，直接传 operatorId，不经此处按姓名反推（D87 审查）
+const isAuditFixedOperator = (op: string) => AUDIT_FIXED_OPERATORS.some((f) => f.label === op)
+registerAuditOperatorIdResolver(
+  (op) => {
+    if (!op) return auditCurrentUser().id
+    return isAuditFixedOperator(op) ? null : auditUniqueUserId(op)
+  },
+  (name) => (isAuditFixedOperator(name) ? null : auditUniqueUserId(name))
+)
 
 mockRoute('GET', '/admin/sys/audit-log/list', ({ params }) => getAuditLogsMock(params))
 // 系统操作日志：全系统汇总分页查询
@@ -1329,13 +1445,16 @@ import {
 } from './opportunityConvertApproval'
 
 mockRoute('GET', '/admin/sys/approval-flow/list', ({ params }) => getApprovalFlowsMock(params))
-// 审批处理：客户审批申请（800000 段）、合同变更（700000 段）、投标费用申请/延期/还款/结转（620000/630000/640000/650000 段）可就地处理，按实例 id 号段分发，其余流程只读
+// 审批处理：客户审批申请（800000 段）、合同变更（700000 段）、投标费用申请/还款/结转（620000/640000/650000 段）可就地处理，按实例 id 号段分发，其余流程只读
+// 投标费用延期（630000 段）只在工作台审批中心处理（approval-center/handle → handleFeeTask），此处拒绝
 mockRoute('POST', '/admin/sys/approval-flow/handle', ({ data }) => {
   const id = Number(data?.id)
-  // 投标费用延期（630000 段）/ 还款（640000 段）：就地审批即审批对应申请
+  if (id >= FEE_EXT_FLOW_ID_BASE && id < FEE_EXT_FLOW_ID_BASE + 10000) {
+    throw new Error('费用延期请在工作台审批中心处理')
+  }
+  // 投标费用申请 / 还款 / 转出 / 结转 / 超期反馈：就地审批即审批对应申请
   if (
     (id >= FEE_APPLY_FLOW_ID_BASE && id < FEE_APPLY_FLOW_ID_BASE + 10000) ||
-    (id >= FEE_EXT_FLOW_ID_BASE && id < FEE_EXT_FLOW_ID_BASE + 10000) ||
     (id >= FEE_REPAY_FLOW_ID_BASE && id < FEE_REPAY_FLOW_ID_BASE + 10000) ||
     (id >= FEE_TRANSFER_FLOW_ID_BASE && id < FEE_TRANSFER_FLOW_ID_BASE + 10000) ||
     (id >= FEE_CONVERT_FLOW_ID_BASE && id < FEE_CONVERT_FLOW_ID_BASE + 10000) ||

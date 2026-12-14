@@ -2,7 +2,7 @@
 /**
  * 客户管理 Mock 数据（客户档案）
  * 字段与页面消费保持一致（重构后新字段）：
- * - 客户：id/customerStatus/name/shortName/customerCode/taxNumber/category/customerType
+ * - 客户：id/code/customerStatus/name/shortName/taxNumber/category/customerType
  *   /province/city/address/industryLine
  *   /parentId/parentName/level/departmentId/departmentName/ownerId/ownerName
  *   /customerGrade/source/hrServiceDemand/budgetInfo/competitionInfo/cooperationInfo
@@ -20,16 +20,26 @@ import { getOpportunitiesByCustomerMock } from './opportunity'
 import { getContractsByCustomerMock } from './contract'
 import { getBiddingsByCustomerMock } from './bidding'
 // 与上一行的 contract 同属既有环路（customer ↔ contract），调用全在函数体内故不撞顶层 TDZ
-import { removeUnitsByCustomerMock } from './customerBusinessUnit'
+import {
+  countDeliveryProjectsByCustomerMock,
+  removeUnitsByCustomerMock,
+  snapshotUnitsForCustomerDelete
+} from './customerBusinessUnit'
 import { getVisitsByCustomerMock, hasVisitsByCustomerMock } from './visit'
 import { hasOverdueVisitTodos, isTaskOverdue, getVisitTodoDeadline } from '@/utils/taskDeadline'
 import {
   backfillClueCustomers,
   getCluesByCustomerMock,
+  getCluesByCustomerWithDerivedMock,
   seedInflightClueConvertApprovalsMock
 } from './clue'
 import { bindCrawlerCustomerArchive, hasCrawlerPlatformForCustomerMock } from './crawlerConfig'
-import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
+import {
+  currentUserCanAccessData,
+  assertCurrentUserCanAccessData,
+  currentUserCanAccessCustomer,
+  assertCurrentUserCanAccessCustomer
+} from './currentDataScope'
 // 人员/部门编号反查与人员 ID 对齐：organization 不 import 任何业务模块，无循环依赖
 import {
   getUserCodeByIdMock,
@@ -47,7 +57,8 @@ import {
   withAssigneeNames,
   isCustomerManagedBy
 } from './customerAssignee'
-import { recordAudit, recordUpdate } from './auditLog'
+import { recordAudit, recordUpdate, auditCheckpoint, rollbackAuditTo } from './auditLog'
+import { registerAuditReadGuard, getDeletedAuditRecord } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 // 客户审批申请：customerApproval 不 import 任何实体模块，顶层注册调用不会撞 TDZ
@@ -64,11 +75,12 @@ import {
 } from './customerApproval'
 // 唯一性查重只依赖字典/编排数据，不反向 import 业务模块；只在函数体内调用
 import { assertUniqueFields } from './dict/uniqueCheck'
-import { getFirstLetters } from '@/utils/pinyin'
 
 /** 客户基本信息表单位置（唯一性查重按该位置的字段配置） */
 const CUSTOMER_FORM_LOC = { menu: 'customer', subPage: 'customer_detail', subModule: 'basic_info' }
 import { nowDateTime } from '@/utils/dataprocess/format'
+// 客户所在地筛选与线索、商机、区域市场人员映射共用同一套省市字典
+import { matchRegionPath } from '@/utils/constants/chinaRegion'
 // 关联商机/线索列展示需将来源编码、地区路径预转为文案
 import { customerApprovalLabel } from '@/api/customerApproval'
 import { pruneHiddenNonSoeFields } from '@/api/customer'
@@ -905,7 +917,6 @@ for (let i = 0; i < 20; i++) {
     id,
     name: CUSTOMER_EXPANSION_NAMES[i],
     creditCode: `91${String(id).padStart(16, '0')}X`,
-    customerCode: undefined,
     parentId: null,
     parentName: '',
     level: 1,
@@ -975,20 +986,6 @@ function migrateStatus(old) {
 const SOURCE_MIGRATE = { 1: 6, 2: 2, 3: 3, 4: 4 }
 const CATEGORY_LIST = ['国企', '民营', '非法人']
 const CUSTOMER_TYPE_LIST = ['全国级', '省级', '地市级', '县级', '乡镇级']
-
-// 已用编码集合，保证规范化阶段客户编码唯一
-const usedCodes = new Set()
-/** 生成唯一客户编码：简称拼音首字母，冲突时追加序号 */
-function genCustomerCode(shortName) {
-  const base = getFirstLetters(shortName) || 'KH'
-  let code = base
-  let i = 1
-  while (usedCodes.has(code)) {
-    code = `${base}${i++}`
-  }
-  usedCodes.add(code)
-  return code
-}
 
 /** 非国企补充信息的空值基线（国企客户与未填时的统一形态） */
 const EMPTY_NON_SOE_INFO = {
@@ -1107,7 +1104,6 @@ function normalizeCustomer(c, index) {
     customerStatus: migrateStatus(c.customerStatus),
     name: c.name,
     shortName,
-    customerCode: genCustomerCode(shortName),
     // 用原信用代码推导税号（原型演示，保持唯一）
     taxNumber: c.creditCode || `TAX${String(c.id).padStart(6, '0')}`,
     category,
@@ -1227,7 +1223,6 @@ for (let sourceValue = 1; sourceValue <= 8; sourceValue++) {
       id,
       name,
       shortName,
-      customerCode: genCustomerCode(shortName),
       taxNumber: `91320000SOURCE${String(id).padStart(6, '0')}`,
       customerStatus: index % 2 === 0 ? 1 : 2,
       source: sourceValue,
@@ -1296,7 +1291,7 @@ mockCustomers.forEach((c) => {
   c.deliveryOwnerIds = c.id % 3 === 0 ? [first, second] : [first]
 })
 
-// 业务编号补齐（KH-年月-流水-校验位）：与 customerCode（拼音简称）是两个字段，前者标识记录、后者供人工速记
+// 业务编号补齐（KH-年月-流水-校验位）：客户记录的唯一标识，列表/详情/关联模块展示的「客户编号」即此值
 stampBizCode(mockCustomers, 'customer')
 
 /**
@@ -1312,12 +1307,22 @@ export function getCustomerCodeByIdMock(id) {
   return customer ? customer.code || '' : ''
 }
 
-/** 按客户 ID 实时反查客户名称（客户可改名，引用方不落快照），查不到返回空串 */
+/** 按客户 ID 实时反查客户档案等级，客户不存在或未定级都返回空串 */
 export function getCustomerGradeByIdMock(id) {
   if (id == null || id === '') return ''
   return mockCustomers.find((c) => c.id === Number(id))?.customerGrade || ''
 }
 
+/**
+ * 客户档案是否存在：用来区分「客户查不到」和「客户存在但未定级」，
+ * 两者在 getCustomerGradeByIdMock 里都返回空串
+ */
+export function customerExistsByIdMock(id) {
+  if (id == null || id === '') return false
+  return mockCustomers.some((c) => c.id === Number(id))
+}
+
+/** 按客户 ID 实时反查客户名称（客户可改名，引用方不落快照），查不到返回空串 */
 export function getCustomerNameByIdMock(id) {
   if (id == null) return ''
   const customer = mockCustomers.find((c) => c.id === Number(id))
@@ -1351,6 +1356,24 @@ export function getCustomerIndustryLineByIdMock(id) {
   if (id == null) return ''
   const customer = mockCustomers.find((c) => c.id === Number(id))
   return customer ? customer.industryLine || '' : ''
+}
+
+/**
+ * 按客户 ID 取客户所在地省市路径（直辖市只有省级），供系统衍生线索回退区域
+ * 系统内部取值不做数据范围校验；查不到或无省份返回空数组
+ * @param id 客户 ID
+ */
+export function getCustomerRegionPathByIdMock(id) {
+  if (id == null) return []
+  return customerRegionPathOf(mockCustomers.find((c) => c.id === Number(id)))
+}
+
+/** 客户记录的省市路径：直辖市 city 与 province 相同或为空时只取省；无省份返回空数组 */
+function customerRegionPathOf(customer) {
+  if (!customer?.province) return []
+  return customer.city && customer.city !== customer.province
+    ? [customer.province, customer.city]
+    : [customer.province]
 }
 
 /**
@@ -1402,7 +1425,7 @@ function withCustomerParentCode(c) {
   return {
     // 审批派生字段（approvalStatus 兜底 + pendingChange）随同一出口挂上，列表/详情/关联三处口径一致
     ...withApprovalMeta('customer', c),
-    parentCode: getCustomerCodeByIdMock(c.parentId),
+    parentCode: visibleParentCode(c.parentId),
     departmentCode: getDepartmentCodeByIdMock(c.departmentId),
     ownerCode: getUserCodeByIdMock(c.ownerId),
     // 协同归属：表单回显带名称，列表/详情/导出读展示文本（均按组织档案实时反查）
@@ -1414,6 +1437,16 @@ function withCustomerParentCode(c) {
       .filter(Boolean)
       .join('、')
   }
+}
+
+/**
+ * 上级客户编号：当前登录人无权查看该上级客户时置空，只留名称（与关联列表 toRelatedCustomer 同口径）
+ * @param parentId 上级客户 ID
+ */
+function visibleParentCode(parentId) {
+  if (!parentId) return ''
+  const parent = mockCustomers.find((x) => x.id === Number(parentId))
+  return parent && currentUserCanAccessCustomer(parent) ? getCustomerCodeByIdMock(parent.id) : ''
 }
 
 /**
@@ -1446,29 +1479,42 @@ export function getCustomerListMock(params = {}) {
     customerGrade,
     source,
     ownerId,
+    ownerIds,
     parentName,
+    regionPath,
     startTime,
     endTime,
     page = 1,
     pageSize = 20
   } = params || {}
   let filtered = [...mockCustomers]
-  filtered = filtered.filter((c) => currentUserCanAccessData(c.ownerId))
+  // 数据范围：主客户经理在本人范围内，或本人是协同人员 / 属于协同部门（含下级）
+  filtered = filtered.filter(currentUserCanAccessCustomer)
   if (code) filtered = filtered.filter((c) => matchBizCode(c.code, code))
   if (name) filtered = filtered.filter((c) => c.name.includes(name))
-  if (taxNumber) filtered = filtered.filter((c) => c.taxNumber === taxNumber)
+  // 税号：与客户编号同口径，去首尾空格、不区分大小写、包含匹配（列表与导出共用本查询）
+  if (taxNumber) filtered = filtered.filter((c) => matchBizCode(c.taxNumber, taxNumber))
   if (industryLine) filtered = filtered.filter((c) => c.industryLine === industryLine)
   if (category) filtered = filtered.filter((c) => c.category === category)
   if (customerType) filtered = filtered.filter((c) => c.customerType === customerType)
   if (customerStatus) filtered = filtered.filter((c) => c.customerStatus === Number(customerStatus))
   if (customerGrade) filtered = filtered.filter((c) => c.customerGrade === customerGrade)
   if (params.approvalStatus) {
-    filtered = filtered.filter((c) => customerApprovalLabel(withApprovalMeta('customer', c)) === params.approvalStatus)
+    filtered = filtered.filter(
+      (c) => customerApprovalLabel(withApprovalMeta('customer', c)) === params.approvalStatus
+    )
   }
   if (source) filtered = filtered.filter((c) => c.source === Number(source))
   // 客户经理：主客户经理或协同归属（含协同部门下的在职人员）命中即算
   if (ownerId) filtered = filtered.filter((c) => isCustomerManagedBy(c, ownerId))
+  // 客户经理多选：命中其中任一人即算，空数组不过滤
+  if (Array.isArray(ownerIds) && ownerIds.length) {
+    const ids = ownerIds.map(Number)
+    filtered = filtered.filter((c) => ids.some((id) => isCustomerManagedBy(c, id)))
+  }
   if (parentName) filtered = filtered.filter((c) => c.parentName.includes(parentName))
+  // 客户所在地：按 province/city 组成的省市路径做前缀匹配（只选省命中该省全部客户）
+  filtered = filtered.filter((c) => matchRegionPath(customerRegionPathOf(c), regionPath))
   if (startTime) filtered = filtered.filter((c) => toDateKey(c.createTime) >= toDateKey(startTime))
   if (endTime) filtered = filtered.filter((c) => toDateKey(c.createTime) <= toDateKey(endTime))
   const start = (page - 1) * pageSize
@@ -1489,7 +1535,8 @@ export function getCustomerRowsForMockAudit() {
 export function getCustomerDetailMock(id) {
   const customer = mockCustomers.find((c) => c.id === id)
   if (!customer) throw new Error('客户不存在')
-  assertCurrentUserCanAccessData(customer.ownerId, '客户')
+  // 与列表同一口径：协同人员、协同部门成员也能打开详情（关键人/经营单元分区经此校验）
+  assertCurrentUserCanAccessCustomer(customer)
   return withCustomerParentCode(customer)
 }
 
@@ -1538,9 +1585,15 @@ export function isCustomerNameTaken(name, excludeId = null) {
 }
 
 function assertApprovedTaxAvailable(value, excludeId) {
-  const normalize = (tax) => String(tax ?? '').trim().toUpperCase()
+  const normalize = (tax) =>
+    String(tax ?? '')
+      .trim()
+      .toUpperCase()
   const key = normalize(value)
-  if (key && mockCustomers.some((c) => c.id !== excludeId && isApproved(c) && normalize(c.taxNumber) === key)) {
+  if (
+    key &&
+    mockCustomers.some((c) => c.id !== excludeId && isApproved(c) && normalize(c.taxNumber) === key)
+  ) {
     throw new Error('该客户税号已存在于审批通过的客户档案，请检查')
   }
 }
@@ -1551,6 +1604,70 @@ function validateCustomerUniqueFields(data, excludeId = null) {
   assertUniqueFields(CUSTOMER_FORM_LOC, otherFields, mockCustomers, excludeId)
 }
 
+/** 两个 ID 是否指向同一对象（空值互等，数字/字符串 ID 互认） */
+function sameId(a, b) {
+  const blank = (v) => v == null || v === ''
+  if (blank(a) || blank(b)) return blank(a) && blank(b)
+  return Number(a) === Number(b)
+}
+
+/**
+ * 按人员档案取客户经理及其所在部门（不校验、不抛错，查不到返回 null）
+ * 客户经理姓名与所属部门都以档案为准，不信请求体里的名称
+ */
+function ownerArchiveOf(ownerId) {
+  const ownerName = getUserNameByIdMock(ownerId)
+  if (!ownerName) return null
+  const dept = getUserDepartmentMock(ownerId)
+  return {
+    ownerId: Number(ownerId),
+    ownerName,
+    departmentId: dept ? dept.id : null,
+    departmentName: dept ? dept.name : ''
+  }
+}
+
+/**
+ * 校验客户经理与所属部门：客户经理必填且须在人员档案中存在；所属部门一律取客户经理所在部门，
+ * 请求体带了与之不一致的部门即拒绝（手工新增、编辑、导入与旁路请求同一口径）
+ * @param ownerId 客户经理 ID
+ * @param departmentId 请求体里的所属部门 ID（未传即不比对）
+ * @returns 档案里的客户经理姓名与所在部门
+ */
+function resolveOwnerAndDept(ownerId, departmentId) {
+  if (ownerId == null || ownerId === '') throw new Error('请选择客户经理')
+  const owner = ownerArchiveOf(ownerId)
+  if (!owner) throw new Error('客户经理在系统中不存在')
+  if (departmentId != null && departmentId !== '' && !sameId(departmentId, owner.departmentId)) {
+    throw new Error('所属部门须与客户经理所在部门一致')
+  }
+  return owner
+}
+
+/**
+ * 编辑时的客户经理校验：清空客户经理即拒绝；换了客户经理或改了所属部门才比对档案。
+ * 整行回传里原样带回的旧部门不算改部门——换客户经理后部门由 mergeCustomerUpdate 按档案重取；
+ * 只有把部门改成了别的值、且与客户经理所在部门不一致才拒绝。未改动的存量记录整行回传不受影响
+ */
+function assertOwnerUpdatable(current, data) {
+  if (!('ownerId' in data) && !('departmentId' in data)) return
+  const ownerId = 'ownerId' in data ? data.ownerId : current.ownerId
+  if (ownerId == null || ownerId === '') throw new Error('请选择客户经理')
+  const ownerChanged = !sameId(ownerId, current.ownerId)
+  const deptChanged = 'departmentId' in data && !sameId(data.departmentId, current.departmentId)
+  if (ownerChanged || deptChanged) {
+    // 把部门改成空值也按"不一致"处理：部门只能取客户经理所在部门，不允许清空
+    const blankDept = deptChanged && (data.departmentId == null || data.departmentId === '')
+    const owner = resolveOwnerAndDept(ownerId, deptChanged ? data.departmentId : null)
+    if (blankDept && owner.departmentId != null && !ownerChanged) {
+      throw new Error('所属部门须与客户经理所在部门一致')
+    }
+  }
+}
+
+/** 客户经理与所属部门相关键：编辑请求体碰到任一键，就按人员档案重取客户经理姓名与所属部门 */
+const OWNER_DEPT_KEYS = ['ownerId', 'ownerName', 'departmentId', 'departmentName']
+
 /** 新增客户 */
 export function addCustomerMock(input) {
   // 新增须审批：先拆出审批人（必选），业务字段不带审批人键
@@ -1558,15 +1675,12 @@ export function addCustomerMock(input) {
   assertCustomerNameUnique(data.name)
   // 字典页开启唯一性的字段：提交时对已有客户查重
   validateCustomerUniqueFields(data)
-  // 客户编码唯一性校验（若未传由简称拼音首字母生成）
-  const customerCode = data.customerCode || genCustomerCode(data.shortName || data.name || '')
-  if (mockCustomers.some((c) => c.customerCode === customerCode)) {
-    throw new Error('该客户编码已存在，请检查')
-  }
   const parent = data.parentId ? mockCustomers.find((c) => c.id === data.parentId) : null
   const level = calcCustomerLevel(data.parentId)
   if (level > 5) throw new Error('客户层级不得超过5级')
-  const ownerId = data.ownerId ?? 1
+  // 客户经理必填（不再兜底成超级管理员），所属部门取客户经理所在部门
+  const owner = resolveOwnerAndDept(data.ownerId, data.departmentId)
+  const ownerId = owner.ownerId
   const assignees = normalizeAssignees(data.assignees, ownerId)
   assertAssigneesExist(assignees)
   const customerId = nextCustomerId++
@@ -1578,7 +1692,6 @@ export function addCustomerMock(input) {
     // 名称去首尾空格入库，与唯一性校验口径一致
     name: String(data.name ?? '').trim(),
     shortName: data.shortName || '',
-    customerCode,
     taxNumber: data.taxNumber || '',
     category: data.category || '',
     customerType: data.customerType || '',
@@ -1589,10 +1702,10 @@ export function addCustomerMock(input) {
     parentId: data.parentId ?? null,
     parentName: parent ? parent.name : '',
     level,
-    departmentId: data.departmentId ?? null,
-    departmentName: data.departmentName || '',
+    departmentId: owner.departmentId,
+    departmentName: owner.departmentName,
     ownerId,
-    ownerName: data.ownerName || '超级管理员',
+    ownerName: owner.ownerName,
     assignees,
     deliveryOwnerIds: Array.isArray(data.deliveryOwnerIds)
       ? [...new Set(data.deliveryOwnerIds.map(Number).filter(Boolean))]
@@ -1632,7 +1745,7 @@ export function addCustomerMock(input) {
 }
 
 /**
- * 客户编辑校验（税号/编码唯一、合同约束、层级上限）
+ * 客户编辑校验（名称/税号唯一、客户经理必填且部门一致、合同约束、层级上限）
  * 抽出供审批两端共用：提交变更申请时先校验、审批通过写入时再校验一次（期间别的客户可能占了税号）
  */
 function assertCustomerUpdatable(id, data) {
@@ -1647,13 +1760,8 @@ function assertCustomerUpdatable(id, data) {
     )
   }
   validateCustomerUniqueFields(merged, id)
-  if (
-    data.customerCode &&
-    mockCustomers.some((c) => c.customerCode === data.customerCode && c.id !== id)
-  ) {
-    throw new Error('该客户编码已存在，请检查')
-  }
   const current = mockCustomers.find((c) => c.id === id)
+  assertOwnerUpdatable(current, data)
   // 合作客户且有未完成合同不可改回潜在客户：实时查合同，不读静态 hasContract 种子（新签合同不会回写它）
   if (
     current.customerStatus === 2 &&
@@ -1763,6 +1871,9 @@ function mergeCustomerUpdate(current, data) {
     assignees,
     // 名称去首尾空格入库，与唯一性校验口径一致；只改空格不算改名（预览同口径，不会单为空格提审批）
     ...('name' in data ? { name: String(data.name ?? '').trim() } : {}),
+    // 请求体碰了客户经理或部门相关键：姓名与所属部门一律按人员档案重取，不信请求体里的值（与新增同口径）。
+    // 覆盖清空部门、伪造 ownerName/departmentName 等旁路写入；客户经理与部门都未传时保持原值
+    ...(OWNER_DEPT_KEYS.some((k) => k in body) ? ownerArchiveOf(nextOwnerId) || {} : {}),
     ...(isSoeOrUnset(nextCategory) ? { ...EMPTY_NON_SOE_INFO } : {}),
     parentId,
     parentName: parentChanged ? (parent ? parent.name : '') : current.parentName,
@@ -1816,6 +1927,18 @@ export function registerCustomerRefChecker(fn) {
   registerCustomerRefChecker.checkers.push(fn)
 }
 
+/**
+ * 注册客户删除时的级联清理（如关键人）：customerKeyPerson 模块顶层调本模块列表函数，
+ * 本模块反向 import 它会撞 TDZ，故由对方注册。存储挂在函数声明自身（声明提升），同 registerCustomerRefChecker
+ * @param {(customerId:number)=>(()=>void)} fn 在客户记录移除后、客户删除日志写入前调用；
+ *   必须返回撤销函数，后续步骤失败时调用它整体回滚（不返回则该步无法回滚，会留下半删数据）。
+ *   前提：级联全程同步执行，且只 splice 子数据、不原地改元素字段（单元快照为浅拷贝）
+ */
+export function registerCustomerDeleteCascade(fn) {
+  registerCustomerDeleteCascade.handlers = registerCustomerDeleteCascade.handlers || []
+  registerCustomerDeleteCascade.handlers.push(fn)
+}
+
 /** 实时判断客户是否被商机/合同/招投标/线索/拜访引用（删除守卫用，不读静态 hasContract 种子） */
 function isCustomerReferenced(id) {
   if (getContractsByCustomerMock(id).length) return true
@@ -1830,6 +1953,10 @@ function isCustomerReferenced(id) {
 export function deleteCustomerMock(id) {
   const existing = mockCustomers.find((c) => c.id === Number(id))
   if (!existing) throw new Error('客户不存在')
+  // 删除权只看主客户经理的数据范围：协同人员/协同部门能查看但不能删，单独提示免得误以为看不到
+  if (currentUserCanAccessCustomer(existing) && !currentUserCanAccessData(existing.ownerId)) {
+    throw new Error('无权删除该客户')
+  }
   assertCurrentUserCanAccessData(existing.ownerId, '客户')
   const index = mockCustomers.findIndex((c) => c.id === id)
   if (index === -1) throw new Error('客户不存在')
@@ -1843,21 +1970,64 @@ export function deleteCustomerMock(id) {
   if (isCustomerReferenced(id)) {
     throw new Error('该客户存在关联业务记录或爬虫配置，无法删除')
   }
-  const removed = mockCustomers[index]
-  mockCustomers.splice(index, 1)
-  // 级联清理该客户下的经营单元、交付项目与合同归属标记，避免留下悬空引用
-  removeUnitsByCustomerMock(id)
-  // 记录删除操作日志
-  recordAudit({
-    entityType: 'customer',
-    entityId: id,
-    entityName: removed.name,
-    action: 'delete',
-    summary: `删除客户「${removed.name}」`,
-    // 删除前数据留档：日志里可见被删掉的是什么数据
-    data: removed
-  })
+  // 经营单元下挂有交付项目不可删除（不级联删交付项目）
+  const projectCount = countDeliveryProjectsByCustomerMock(id)
+  if (projectCount) {
+    throw new Error(`该客户的经营单元下有 ${projectCount} 个交付项目，请先解除关联`)
+  }
+  removeCustomerWithCascade(index)
   return true
+}
+
+/**
+ * 删除客户本体 + 级联子数据 + 客户删除日志，整体成功或整体回滚（不会删一半）：
+ * 每步登记撤销动作，任一步抛错按逆序撤销，并撤掉本次已写的级联日志后原样抛出
+ */
+function removeCustomerWithCascade(index) {
+  const removed = mockCustomers[index]
+  const id = removed.id
+  const checkpoint = auditCheckpoint()
+  const undos = []
+  try {
+    mockCustomers.splice(index, 1)
+    undos.push(() => mockCustomers.splice(index, 0, removed))
+    // 级联清理该客户下的经营单元与合同归属标记，避免留下悬空引用（有交付项目的已在守卫拦下）
+    undos.push(snapshotUnitsForCustomerDelete())
+    removeUnitsByCustomerMock(id)
+    // 级联物理删除关键人等由对方模块注册的子数据（各自逐条记操作日志；返回撤销函数）
+    for (const fn of registerCustomerDeleteCascade.handlers || []) {
+      const undo = fn(id)
+      if (typeof undo === 'function') undos.push(undo)
+    }
+    // 记录删除操作日志（必写；写失败同样整体回滚）
+    recordAudit({
+      entityType: 'customer',
+      entityId: id,
+      entityName: removed.name,
+      action: 'delete',
+      summary: `删除客户「${removed.name}」`,
+      // 删除前数据留档：日志里可见被删掉的是什么数据
+      data: removed
+    })
+  } catch (e) {
+    // 逐个撤销、互不牵连：某步撤销自身出错也要继续撤后面的，否则最先登记的「恢复客户本体」会被跳过
+    const undoErrors = []
+    for (const undo of undos.reverse()) {
+      try {
+        undo()
+      } catch (undoErr) {
+        undoErrors.push(undoErr?.message || String(undoErr))
+      }
+    }
+    rollbackAuditTo(checkpoint)
+    const reason = e?.message || e
+    if (undoErrors.length) {
+      throw new Error(
+        `删除客户失败：${reason}；部分撤销失败，数据可能不完整：${undoErrors.join('；')}`
+      )
+    }
+    throw new Error(`删除客户失败，已撤销本次删除：${reason}`)
+  }
 }
 
 /** 配置客户层级关系（设置上级客户） */
@@ -1914,10 +2084,16 @@ export function getCustomerTreeMock(params = {}) {
 }
 
 /** 获取客户下拉选项（供商机/合同/招投标引用） */
-export function getCustomerOptionsMock() {
+export function getCustomerOptionsMock(params: { keyword?: unknown; limit?: unknown } = {}) {
   // 只给审批通过的客户：审批中/已驳回的新客户尚未生效，不能被商机/合同/线索引用
   // industryLine 供招投标「所属客户」选中后即时带出行业线
-  return mockCustomers.filter(isApproved).map((c) => ({
+  // keyword/limit 供筛选栏远程搜索：按名称模糊匹配，limit 只接受正整数，非法值视为不限制
+  const keyword = typeof params.keyword === 'string' ? params.keyword.trim() : ''
+  const limit = Number(params.limit)
+  let list = mockCustomers.filter(isApproved)
+  if (keyword) list = list.filter((c) => (c.name || '').includes(keyword))
+  if (Number.isInteger(limit) && limit > 0) list = list.slice(0, limit)
+  return list.map((c) => ({
     id: c.id,
     name: c.name,
     level: c.level,
@@ -2018,6 +2194,8 @@ seedCustomerApprovals('customer', [
 export function getCustomerRelationsMock(id) {
   const customer = mockCustomers.find((c) => c.id === id)
   if (!customer) throw new Error('客户不存在')
+  // 详情及各分区与列表同一数据范围：越权直接拒绝，不能只挡关键人/经营单元分区
+  assertCurrentUserCanAccessCustomer(customer)
 
   // 关联商机：列展示 编号/名称/地区/来源/创建时间/状态（阶段），来源编码预转文案
   const opportunities = getOpportunitiesByCustomerMock(id).map((o) => ({
@@ -2027,17 +2205,36 @@ export function getCustomerRelationsMock(id) {
     region: o.businessRegion || '',
     source: opportunitySourceMap[o.source] || '',
     stage: o.stage,
-    createTime: o.createTime
+    createTime: o.createTime,
+    // 移动端关联商机卡片与商机列表同款：客户名 / 金额 / 转化状态 / 负责人 / 下次跟进 / 作废原因
+    customerName: o.customerName || '',
+    budget: o.budget,
+    convertStatus: o.convertStatus,
+    ownerName: o.ownerName || '',
+    assignStatus: o.assignStatus,
+    nextFollowTime: o.nextFollowTime || '',
+    voidReason: o.voidReason || ''
   }))
   // 关联线索：列展示 编号/名称/地区/来源/创建时间/状态（分配状态），地区路径拼接、来源类型转文案
-  const clues = getCluesByCustomerMock(id).map((c) => ({
+  const clues = getCluesByCustomerWithDerivedMock(id).map((c) => ({
     id: c.id,
     code: c.code,
     name: c.customerName,
     region: formatClueRegion(c.regionPath),
     source: clueSourceTypeMap[c.sourceType] || '',
     assignStatus: c.assignStatus,
-    createTime: c.createTime
+    createTime: c.createTime,
+    // 移动端关联线索卡片与线索列表同款：状态 chip / 负责人 / 最近跟进；标题取当前客户名，不冗余投影客户单位名
+    ownerId: c.ownerId ?? null,
+    ownerName: c.ownerName || '',
+    validStatus: c.validStatus,
+    converted: Boolean(c.converted),
+    convertApprovalStatus: c.convertApprovalStatus ?? null,
+    recentFollowTime: c.recentFollowTime || '',
+    // 原始字段直出，移动端用与线索列表相同的 clueTitle / clueRegion / sourceTypeMap 渲染，保证文案一致
+    customerName: c.customerName || '',
+    regionPath: c.regionPath,
+    sourceType: c.sourceType
   }))
   const contracts = getContractsByCustomerMock(id).map((c) => ({
     id: c.id,
@@ -2054,7 +2251,9 @@ export function getCustomerRelationsMock(id) {
     name: b.name,
     ownerName: b.ownerName || '',
     bidDeadline: b.bidDeadline || '',
-    status: b.status,
+    // 项目状态列显示立项审批状态，作废由页面按 voided 显示「项目作废」
+    approvalStatus: b.approvalStatus || '',
+    voided: Boolean(b.voided),
     bidResult: b.bidResult || '',
     createTime: b.createTime
   }))
@@ -2070,6 +2269,8 @@ export function getCustomerRelationsMock(id) {
     applicant: v.applicant,
     visibility: v.visibility ?? 'superiors',
     canChangeVisibility: v.canChangeVisibility,
+    // 当前登录人能否编辑/删除该拜访（仅申请人本人，上级与待办负责人只读）
+    canEdit: v.canEdit,
     keyContact: v.keyContact,
     visitMethod: v.visitMethod,
     communication: v.communication,
@@ -2097,10 +2298,26 @@ export function getCustomerRelationsMock(id) {
 
 /**
  * 客户档案 → 关联列表精简投影（上级/下级客户列共用同一批字段）
+ * 不在当前登录人数据范围内的客户只给名称（其余列置空、accessible=false），页面据此不给打开详情
  * @param c 客户记录
  */
 function toRelatedCustomer(c) {
+  if (!currentUserCanAccessCustomer(c)) {
+    // 键保留齐全：列编排按键取值，缺键会让整列错位；空值由表格统一显示「-」
+    return {
+      id: c.id,
+      code: '',
+      name: c.name,
+      industryLine: '',
+      customerStatus: null,
+      customerGrade: '',
+      ownerName: '',
+      ownerCode: '',
+      accessible: false
+    }
+  }
   return {
+    accessible: true,
     id: c.id,
     code: c.code,
     name: c.name,
@@ -2191,3 +2408,11 @@ registerAuditBaseline('customer', {
   // customerStatus 与 ownerName 的变迁由 derive 的状态变更/分配日志承载，不重复进创建快照
   snapshotExclude: ['customerStatus', 'ownerName']
 })
+
+// 操作日志读取守卫（3.5.1 通用规则）：与客户详情同口径（主客户经理数据范围 + 协同归属）；
+// 已删除的客户按删除前快照判定
+registerAuditReadGuard('customer', (id) =>
+  currentUserCanAccessCustomer(
+    mockCustomers.find((c) => c.id === Number(id)) || getDeletedAuditRecord('customer', id)
+  )
+)

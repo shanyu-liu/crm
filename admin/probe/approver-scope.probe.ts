@@ -635,7 +635,7 @@ async function probeSameNameForge() {
     throws(
       () => materialMock.withdrawMaterialAuditMock(material.id, oldId),
       '同名｜新张伟直接撤回原张伟的材料被拒',
-      '仅申请人本人可撤回'
+      '仅上传人本人可撤回'
     )
     throws(
       () =>
@@ -643,7 +643,7 @@ async function probeSameNameForge() {
           data: { sourceType: 'materialAudit', sourceId: material.id, action: 'withdraw' }
         }),
       '同名｜新张伟经审批中心撤回原张伟的材料被拒',
-      '仅申请人本人可撤回'
+      '仅上传人本人可撤回'
     )
     eq(material.auditStatus, '待审核', '同名｜冒撤后材料仍待审核')
     asUser(OLD)

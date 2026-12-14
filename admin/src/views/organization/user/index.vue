@@ -65,8 +65,12 @@
         <!-- 表格卡片 -->
         <ElCard shadow="never" class="table-card">
           <div class="table-header">
-            <ElButton type="primary" plain @click="handleImport">导入</ElButton>
+            <!-- 工具栏按钮按 org:user:* 按钮权限显隐：设置岗位/角色归 edit，批量删除归 delete -->
+            <ElButton v-if="can('import')" type="primary" plain @click="handleImport"
+              >导入</ElButton
+            >
             <ElButton
+              v-if="can('edit')"
               type="primary"
               plain
               :disabled="selectedRows.length === 0"
@@ -74,6 +78,7 @@
               >设置岗位</ElButton
             >
             <ElButton
+              v-if="can('edit')"
               type="primary"
               plain
               :disabled="selectedRows.length === 0"
@@ -81,17 +86,23 @@
               >设置角色</ElButton
             >
             <ElButton
+              v-if="can('delete')"
               type="danger"
               plain
               :disabled="selectedRows.length === 0"
               @click="handleBatchDelete"
               >批量删除</ElButton
             >
-            <ElButton type="primary" plain :loading="exporting" @click="handleExport">{{
-              exporting && progressText ? progressText : '导出 Excel'
-            }}</ElButton>
-            <ColumnSettings v-model="checkList" @reset="resetColumns" />
-            <ElButton type="primary" @click="handleAdd">新增</ElButton>
+            <ElButton
+              v-if="can('export')"
+              type="primary"
+              plain
+              :loading="exporting"
+              @click="handleExport"
+              >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+            >
+            <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+            <ElButton v-if="can('add')" type="primary" @click="handleAdd">新增</ElButton>
           </div>
 
           <div class="table-container">
@@ -125,20 +136,37 @@
               <template #col:phone="{ row }">{{
                 maskPhone((row as UserRow).phone ?? '')
               }}</template>
-              <!-- 状态开关：切换启用/禁用，失败回滚 -->
+              <!-- 状态开关：切换启用/禁用，失败回滚；无 org:user:edit 时只读 -->
               <template #col:status="{ row }">
                 <ElSwitch
+                  :disabled="!can('edit')"
                   :model-value="normalizeBinarySwitchValue((row as AdminUser).status)"
                   :active-value="1"
                   :inactive-value="0"
                   @update:model-value="(val) => handleToggleStatus(row as AdminUser, val)"
                 />
               </template>
-              <!-- 操作列：编辑/操作日志/删除，不参与编排 -->
-              <template #actions="{ row }">
-                <ElButton link type="primary" @click="handleEdit(row as AdminUser)">编辑</ElButton>
-                <ElButton link type="danger" @click="handleDelete(row as AdminUser)">删除</ElButton>
-                <AuditLogButton entity-type="user" :entity-id="(row as AdminUser).id" />
+              <!-- 操作列：编辑/操作日志/删除，不参与编排；无任一行内权限时整列隐藏 -->
+              <template v-if="hasAnyRowAction" #actions="{ row }">
+                <ElButton
+                  v-if="can('edit')"
+                  link
+                  type="primary"
+                  @click="handleEdit(row as AdminUser)"
+                  >编辑</ElButton
+                >
+                <ElButton
+                  v-if="can('delete')"
+                  link
+                  type="danger"
+                  @click="handleDelete(row as AdminUser)"
+                  >删除</ElButton
+                >
+                <AuditLogButton
+                  v-if="can('audit-log')"
+                  entity-type="user"
+                  :entity-id="(row as AdminUser).id"
+                />
               </template>
             </DynamicTable>
           </div>
@@ -287,8 +315,14 @@
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'OrganizationUser' })
+
+  // 按钮权限：org:user:{动作}，超管由 hasAuth 内部放行
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`org:user:${action}`)
+  const hasAnyRowAction = computed(() => ['edit', 'delete', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {

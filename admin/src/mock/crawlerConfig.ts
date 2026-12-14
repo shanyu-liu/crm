@@ -13,6 +13,7 @@ import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { nowDateTime } from '@/utils/dataprocess/format'
+import { isValidCrawlerUrl, splitCrawlerKeywords } from '@/utils/crawlerPlatform'
 
 // 注册爬虫平台审计字段中文名（password 属敏感信息，不纳入审计差异）
 registerEntityFields(
@@ -375,6 +376,36 @@ export function getCrawlerPlatformIdByNameMock(name) {
   return mockCrawlerPlatforms.find((p) => p.name === name)?.id ?? null
 }
 
+/** 平台配置的采集关键词拆成去重列表：分隔符口径与详情展示共用 splitCrawlerKeywords */
+function platformKeywords(platform) {
+  return splitCrawlerKeywords(platform?.keywords)
+}
+
+/**
+ * 线索命中的采集关键词：来源平台配置的关键词中，在公告内容里出现的那些
+ * @param platformId 来源平台编号
+ * @param text 公告内容（线索详情）
+ * @returns 命中的关键词列表，平台不存在或无命中返回空数组
+ */
+export function matchCrawlerKeywordsMock(platformId, text) {
+  const platform = getCrawlerPlatformByIdMock(platformId)
+  const content = String(text || '')
+  return platformKeywords(platform).filter((k) => content.includes(k))
+}
+
+/**
+ * 某平台配置的采集关键词列表（供演示种子补齐公告内容）
+ * @param platformId 来源平台编号
+ */
+export function getCrawlerPlatformKeywordsMock(platformId) {
+  return platformKeywords(getCrawlerPlatformByIdMock(platformId))
+}
+
+/** 全部平台配置过的采集关键词（去重，供爬虫线索审核「命中关键词」筛选下拉） */
+export function getCrawlerKeywordOptionsMock() {
+  return [...new Set(mockCrawlerPlatforms.flatMap(platformKeywords))]
+}
+
 /** 列表脱敏：密码统一显示为 ****，不返回明文；线索数按平台编号实时统计 */
 function desensitize(item) {
   const customer = item.customerId == null ? undefined : readCustomerArchive(item.customerId)
@@ -388,13 +419,13 @@ function desensitize(item) {
 }
 
 /**
- * 客户单位选填：未填返回 null；填写则必须是已生效的客户档案。
- * 平台 name 是新增时的来源快照（客户名，未关联客户则为平台 URL），之后不随客户变更而更新。
+ * 客户单位选填：未填返回 null；填写则必须是审批通过的客户档案。
+ * 平台 name 在新增、编辑保存时按 platformNameOf 重新记录，不随客户档案改名而变化。
  */
 function resolveCrawlerCustomer(id) {
   if (id === undefined || id === null || id === '') return null
   const customer = readCustomerArchive(Number(id))
-  if (!customer?.approved) throw new Error('请选择客户档案中已生效的客户单位')
+  if (!customer?.approved) throw new Error('请选择审批通过的客户档案')
   return customer
 }
 
@@ -408,6 +439,28 @@ function normalizeCrawlTimes(value) {
   const cleaned = [...new Set(arr.map((t) => String(t).trim()).filter(Boolean))].sort()
   // 空则回落到默认时间，保证至少有一个生效时间点
   return cleaned.length ? cleaned : ['02:00']
+}
+
+/**
+ * 平台名称：关联了客户取客户当时的名称，未关联取平台URL（新增、编辑保存时各记录一次）
+ * @param customer 已校验的客户档案（未关联为 null）
+ * @param url 平台URL
+ */
+function platformNameOf(customer, url) {
+  return customer?.name || String(url ?? '')
+}
+
+/**
+ * 服务端校验平台URL与抓取关键词（与页面表单、批量导入同口径），返回去掉首尾空白的平台URL
+ * @param url 平台URL
+ * @param keywords 抓取关键词整段文本
+ */
+function assertPlatformFields(url, keywords) {
+  const trimmed = String(url ?? '').trim()
+  if (!trimmed) throw new Error('请输入平台URL')
+  if (!isValidCrawlerUrl(trimmed)) throw new Error('请输入合法的URL地址')
+  if (!splitCrawlerKeywords(keywords).length) throw new Error('请输入抓取关键词')
+  return trimmed
 }
 
 // ==================== Mock 函数 ====================
@@ -480,7 +533,9 @@ export function getCrawlerPlatformPasswordMock(id) {
 }
 
 /** 新增爬虫平台配置 */
-export function addCrawlerPlatformMock(data) {
+export function addCrawlerPlatformMock(data = {}) {
+  // 服务端最终防线：平台URL、抓取关键词的必填与格式与页面、导入同口径
+  const url = assertPlatformFields(data.url, data.keywords)
   const customer = resolveCrawlerCustomer(data.customerId)
   const now = nowDateTime()
   const id = nextPlatformId++
@@ -489,11 +544,11 @@ export function addCrawlerPlatformMock(data) {
     code: nextBizCode('crawlerPlatform', id, now),
     customerId: customer?.id ?? null,
     // 未关联客户时平台名称回落为平台URL，避免线索来源文案与停用提示出现空名称
-    name: customer?.name || String(data.url ?? ''),
-    url: data.url || '',
+    name: platformNameOf(customer, url),
+    url,
     account: data.account || '',
     password: data.password || '',
-    keywords: data.keywords || '',
+    keywords: data.keywords,
     frequency: data.frequency || 'daily',
     crawlTimes: normalizeCrawlTimes(data.crawlTimes),
     status: data.status ?? 1,
@@ -518,12 +573,41 @@ export function addCrawlerPlatformMock(data) {
 export function updateCrawlerPlatformMock(id, data) {
   const index = mockCrawlerPlatforms.findIndex((p) => p.id === id)
   if (index === -1) throw new Error('平台配置不存在')
-  const { password, name: _sourceName, ...rest } = data || {}
-  if ('customerId' in rest) rest.customerId = resolveCrawlerCustomer(rest.customerId)?.id ?? null
+  // 剔除不可改写的主键、编号、创建时间，以及列表脱敏时附加的展示字段，避免表单回传列表行时混进存储。
+  // name 不可编辑：保存时按 platformNameOf(客户, URL) 重新派生（见下方 rest.name 赋值）
+  const {
+    password,
+    name: _sourceName,
+    id: _id,
+    code: _code,
+    createTime: _createTime,
+    customerUnitName: _unitName,
+    customerGrade: _grade,
+    clueCount: _clueCount,
+    ...rest
+  } = data || {}
+  const current = mockCrawlerPlatforms[index]
+  // 未传的字段沿用原值后再校验：部分更新也不能把平台URL、抓取关键词改成空或非法值
+  const nextUrl = assertPlatformFields(
+    'url' in rest ? rest.url : current.url,
+    'keywords' in rest ? rest.keywords : current.keywords
+  )
+  if ('url' in rest) rest.url = nextUrl
+  const customer =
+    'customerId' in rest
+      ? resolveCrawlerCustomer(rest.customerId)
+      : current.customerId == null
+        ? null
+        : readCustomerArchive(current.customerId)
+  if ('customerId' in rest) rest.customerId = customer?.id ?? null
   // crawlTimes 若参与更新，与新增路径保持一致做归一化，避免绕过表单的调用写入空/重复/无序脏数据
   if ('crawlTimes' in rest) rest.crawlTimes = normalizeCrawlTimes(rest.crawlTimes)
+  // 编辑客户单位或平台URL后按新增同口径重记平台名称（客户档案改名本身不触发，仍为保存时的名称）
+  if ('customerId' in rest || 'url' in rest) {
+    rest.name = platformNameOf(customer, 'url' in rest ? nextUrl : current.url)
+  }
   const merged = {
-    ...mockCrawlerPlatforms[index],
+    ...current,
     ...rest,
     updateTime: nowDateTime()
   }

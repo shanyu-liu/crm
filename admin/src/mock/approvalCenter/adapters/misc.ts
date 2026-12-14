@@ -57,15 +57,16 @@ export function listMaterialAuditTasks(op) {
         // 上传人编号（种子加载期按唯一姓名回填，运行时上传取登录人档案编号）：撤回与申请部门按编号认人
         applicantName: m.uploader,
         applicantId: m.uploaderId,
-        submitTime: m.uploadTime,
+        // 重新提交后按最近一次提交时间显示；首次提交即上传时间
+        submitTime: m.submitTime || m.uploadTime,
         currentNode: pending ? '材料审核' : '',
         status: AUDIT_STATUS[m.auditStatus] || '待审批',
         handleable: pending && !!getMaterialCurrentUserMock().canAudit,
         path: '/bidding/material',
         summary: m.description
       }),
-      // 按钮权限取的是全局当前登录人，还须请求方本人是超管：非超管或缺 operatorId 的视角看不到
-      _pending: pending && !!getMaterialCurrentUserMock().canAudit && op.id != null && op.isAdmin,
+      // 由按钮权限控制：有材料审核按钮权限的登录人即可在待我审批中看到（超管天然具备）
+      _pending: pending && !!getMaterialCurrentUserMock().canAudit && op.id != null,
       _handled: !pending && isMyHandlerId(m.auditorId, op),
       _initiated: isMyApplication(m.uploaderId, op)
     }
@@ -92,8 +93,8 @@ export function listMaterialBorrowTasks(op) {
         bizTarget: { type: 'creditLicense', id: Number(b.materialId) },
         summary: `${b.startDate} 至 ${b.endDate}｜${b.purpose}`
       }),
-      _pending:
-        pending && !!getMaterialCurrentUserMock().canBorrowApprove && op.id != null && op.isAdmin,
+      // 由按钮权限控制：有借阅审批按钮权限的登录人即可在待我审批中看到（超管天然具备）
+      _pending: pending && !!getMaterialCurrentUserMock().canBorrowApprove && op.id != null,
       _handled: !pending && isMyHandlerId(b.handlerId, op),
       // 只按人员档案编号匹配本人申请，同名人员互不串；编号缺失的不算我发起的（不按姓名兜底）
       _initiated: isMyApplication(b.applicantId, op)
@@ -150,7 +151,8 @@ export function materialAuditDetail(sourceId) {
     // 上传材料表（UploadDialog）：材料名称 / 所属分类 / 文件 / 材料说明
     form: { kind: 'material', entity: { ...m } },
     history: [
-      submitStep(m.uploader, m.uploadTime, '上传材料'),
+      // 重新提交后取最近一次提交时间，与审批中心列表的提交时间同口径
+      submitStep(m.uploader, m.submitTime || m.uploadTime, '上传材料'),
       singleStep(
         '材料审核',
         m.auditStatus,
@@ -243,7 +245,8 @@ export function handleBlankDraftTask(sourceId, action, comment, op) {
 }
 
 export function withdrawMaterialAuditTask(sourceId, op) {
-  return withdrawMaterialAuditMock(Number(sourceId), currentUser().id)
+  // 身份由 mock 侧取登录人，不再传操作人编号
+  return withdrawMaterialAuditMock(Number(sourceId))
 }
 
 export function withdrawMaterialBorrowTask(sourceId, op) {

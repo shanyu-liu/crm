@@ -1,18 +1,12 @@
-<!-- 招投标子记录作废弹窗（招标文件/开标结果/竞对共用）：
-     apply 模式填写作废原因发起申请；approve 模式审批人通过/驳回（驳回必填意见） -->
+<!-- 招投标子记录作废申请弹窗（招标文件/标书/开标结果/竞对/质疑/复盘/改进措施/费用共用）：
+     填写作废原因发起申请；审批由审批人在工作台审批中心处理，不在本弹窗内 -->
 <template>
-  <ElDialog
-    v-model="visible"
-    :title="mode === 'apply' ? '申请作废' : '审批作废申请'"
-    width="520px"
-    append-to-body
-    @closed="resetForm"
-  >
+  <ElDialog v-model="visible" title="申请作废" width="520px" append-to-body @closed="resetForm">
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="90px">
       <ElFormItem label="作废对象">
         <span>{{ targetLabel }}</span>
       </ElFormItem>
-      <ElFormItem v-if="mode === 'apply'" label="作废原因" prop="reason">
+      <ElFormItem label="作废原因" prop="reason">
         <ElInput
           v-model="form.reason"
           type="textarea"
@@ -22,52 +16,28 @@
           placeholder="请输入作废原因"
         />
       </ElFormItem>
-      <template v-else>
-        <ElFormItem label="作废原因">
-          <span>{{ reason || '-' }}</span>
-        </ElFormItem>
-        <ElFormItem label="审批意见">
-          <ElInput
-            v-model="form.comment"
-            type="textarea"
-            :rows="3"
-            maxlength="500"
-            show-word-limit
-            placeholder="驳回时必填"
-          />
-        </ElFormItem>
-      </template>
-      <!-- 业务影响提示：如开标结果作废后项目退回已投标 -->
+      <!-- 业务影响提示：如开标结果作废后投标结果按其余结果重算 -->
       <div v-if="hint" class="void-hint">{{ hint }}</div>
     </ElForm>
     <template #footer>
       <ElButton @click="visible = false">取消</ElButton>
-      <ElButton v-if="mode === 'apply'" type="primary" :loading="submitting" @click="submitApply"
-        >提交申请</ElButton
-      >
-      <template v-else>
-        <ElButton type="danger" :loading="submitting" @click="submitApprove(false)">驳回</ElButton>
-        <ElButton type="primary" :loading="submitting" @click="submitApprove(true)">通过</ElButton>
-      </template>
+      <ElButton type="primary" :loading="submitting" @click="submitApply">提交申请</ElButton>
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed } from 'vue'
+  import { ref, reactive } from 'vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-  import { applyVoid, approveVoid, type VoidTargetType } from '@/api/bidding'
+  import { applyVoid, type VoidTargetType } from '@/api/bidding'
 
   defineOptions({ name: 'VoidApprovalDialog' })
 
   const props = defineProps<{
-    mode: 'apply' | 'approve'
     targetType: VoidTargetType
     targetId: number | null
     /** 作废对象描述，如「招标文件「xx.pdf」」 */
     targetLabel: string
-    /** 审批模式下展示的申请原因 */
-    reason?: string
     /** 业务影响提示 */
     hint?: string
   }>()
@@ -76,15 +46,10 @@
 
   const formRef = ref<FormInstance>()
   const submitting = ref(false)
-  const form = reactive({ reason: '', comment: '' })
-  // 驳回必填意见按按钮区分，在 submitApprove 里判；表单规则只管申请原因
-  const rules = computed<FormRules>(() =>
-    props.mode === 'apply'
-      ? {
-          reason: [{ required: true, whitespace: true, message: '请输入作废原因', trigger: 'blur' }]
-        }
-      : {}
-  )
+  const form = reactive({ reason: '' })
+  const rules: FormRules = {
+    reason: [{ required: true, whitespace: true, message: '请输入作废原因', trigger: 'blur' }]
+  }
 
   /** 提交作废申请 */
   async function submitApply() {
@@ -107,31 +72,9 @@
     }
   }
 
-  /** 审批：pass=true 通过，false 驳回（驳回必填意见） */
-  async function submitApprove(pass: boolean) {
-    if (props.targetId == null) return
-    const comment = form.comment.trim()
-    if (!pass && !comment) {
-      ElMessage.warning('驳回时请填写审批意见')
-      return
-    }
-    try {
-      submitting.value = true
-      await approveVoid({ targetType: props.targetType, targetId: props.targetId, pass, comment })
-      ElMessage.success(pass ? '审批通过，已作废' : '已驳回作废申请')
-      visible.value = false
-      emit('success')
-    } catch (error: any) {
-      if (error?.message) ElMessage.error(error.message)
-    } finally {
-      submitting.value = false
-    }
-  }
-
   function resetForm() {
     formRef.value?.resetFields()
     form.reason = ''
-    form.comment = ''
   }
 </script>
 

@@ -99,7 +99,7 @@
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import { addClue, updateClue, type Clue } from '@/api/clue'
   import { getCustomerOptions } from '@/api/customer'
-  import { getUserList } from '@/api/organization'
+  import { getCurrentPerson } from '@/api/organization'
   import { useUserStore } from '@/store/modules/user'
   import CustomerAttachmentField from '@/views/customer/archive/components/CustomerAttachmentField.vue'
   import type { CustomerAttachment } from '@/api/customer'
@@ -195,16 +195,16 @@
     }
   }
 
-  /** 新增线索的负责人/创建人均为当前账号对应人员，部门与工号从同一人员档案只读带出。 */
+  /**
+   * 新增线索的负责人/创建人均为当前账号对应人员，部门与工号从同一人员档案只读带出。
+   * 档案由服务端按当前登录人认定（不按姓名匹配，也不拿账号编号当档案编号：两者不同源）
+   */
   async function loadCurrentUserFields() {
     const info = userStore.info || {}
     const currentName = String(info.nickName || info.name || info.username || '').trim()
     try {
-      const { data } = await getUserList({ page: 1, pageSize: 1000 })
-      const users = data?.list || []
-      const current =
-        users.find((item: any) => currentName && item.name === currentName) ||
-        users.find((item: any) => info.id != null && Number(item.id) === Number(info.id))
+      // 未关联人员档案时 data 为 null，工号与部门留空
+      const current: any = (await getCurrentPerson())?.data
       readonlyMeta.value = {
         ...readonlyMeta.value,
         ownerName: current?.name || currentName,
@@ -236,7 +236,9 @@
     if (!runtime) return false
     if (!(await runtime.validate())) return false
     const current = runtime.getModel()
-    if (current.customerId == null) {
+    // 所属客户是必传键：用 getValue 读，避免字段权限设为只读后被 getModel 剔除而误报未选、或把 null 写回
+    const customerId = (runtime.getValue('customerId') as number | null | undefined) ?? null
+    if (customerId == null) {
       ElMessage.warning('请选择所属客户')
       return false
     }
@@ -244,7 +246,7 @@
     try {
       const model = current
       const payload = {
-        customerId: (model.customerId as number | null) ?? null,
+        customerId,
         customerUnitName: customerUnitName.value,
         contactName: (model.contactName as string) || '',
         contactPhone: (model.contactPhone as string) || '',

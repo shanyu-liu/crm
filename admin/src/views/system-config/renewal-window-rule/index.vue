@@ -6,7 +6,7 @@
         <div class="card-header">
           <span class="card-title">续标认定规则</span>
           <!-- 单例配置的日志入口挂区块级，entityId 固定 1 -->
-          <AuditLogButton entity-type="renewalWindowRule" :entity-id="1" />
+          <AuditLogButton v-if="can('audit-log')" entity-type="renewalWindowRule" :entity-id="1" />
         </div>
       </template>
       <ElForm :model="config" label-width="140px" class="config-form">
@@ -24,7 +24,7 @@
               <span class="unit-text">个月</span>
             </div>
             <p class="rule-tip">
-              招投标立项按「续标」并挂上原合同时，若原合同到期日距今超过该窗口，提示经办人确认是否确为同一标的的延续。仅提示不阻断提交——客户停招一两年后重启招标属正常情形
+              招投标立项按「续标」并关联原合同时，若原合同到期日距今超过该窗口，提示经办人确认是否确为同一标的的延续。仅提示不阻断提交——客户停招一两年后重启招标属正常情形
             </p>
           </div>
         </ElFormItem>
@@ -42,7 +42,7 @@
           </div>
         </ElFormItem>
 
-        <ElFormItem>
+        <ElFormItem v-if="can('edit')">
           <ElButton type="primary" :loading="configLoading" @click="handleSaveConfig"
             >保存配置</ElButton
           >
@@ -59,7 +59,9 @@
         <li>
           只有需要重新走招标程序的才立招投标项目；客户直接续签（不重新招标）走合同侧的续签/顺延，不在招投标模块立项
         </li>
-        <li>续标必须挂上到期后重新招标的那份在手合同作为凭据，挂不上系统内合同的一律按新标立项</li>
+        <li>
+          续标必须关联到期后重新招标的那份在手合同作为凭据，无可关联的系统内合同时一律按新标立项
+        </li>
         <li>此前投过但未中标、如今重新投同一个标的算新标——手上没有在手业绩，本质是二次获客</li>
         <li>标的范围有增减时按「主要标的延续」从宽认定，差异写在项目说明里，不在字段层面细分</li>
       </ul>
@@ -78,8 +80,13 @@
     type RenewalWindowRule
   } from '@/api/biddingRenewalRule'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'RenewalWindowRule' })
+
+  // 按钮权限：无保存权限时隐藏「保存配置」，表单仍可浏览，提交由接口守卫兜底
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:renewal-window-rule:${action}`)
 
   // 续标认定规则（单例全局配置）
   const config = reactive<RenewalWindowRule>({

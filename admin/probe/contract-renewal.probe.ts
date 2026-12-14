@@ -129,9 +129,11 @@ function checkCompleteness() {
     '缺项合同送审被拦',
     '合同信息不完整'
   )
-  for (const label of ['我方合同主体', '合同经办部门', '交付部门', '关联招投标项目', '市场人员']) {
+  for (const label of ['我方合同主体', '合同经办部门', '交付部门', '市场人员']) {
     ok(msg.includes(label), `缺项提示列出「${label}」`)
   }
+  // 关联招投标项目选「无」存为 null（不关联），是合法选择，送审完整性不判缺项
+  ok(!msg.includes('关联招投标项目'), '缺项提示不列「关联招投标项目」（null 即选了「无」）')
   ok(msg.includes('交付信息-'), '缺项提示列出交付信息缺项')
   eq(detail(id).status, '未提交', '送审被拦后状态不变')
   eq(current(id), null, '送审被拦后不生成审批单')
@@ -184,6 +186,72 @@ function checkExtend() {
   ok(passedRec, '第二次顺延记录审批通过')
   // 再顺延须晚于已顺延日期
   throws(() => extend(id, '2027-08-31'), '再顺延须晚于已顺延日期', '2027-09-30')
+  extendedId = id
+}
+
+// ==================== 2b. 顺延后列表/导出/筛选按有效到期日 ====================
+let extendedId = 0
+const PAGE_ALL = { page: 1, pageSize: 99999 }
+async function checkExtendedDueDate() {
+  const id = extendedId
+  ok(id > 0, '[顺延到期] 顺延段已产出样本合同')
+  const d = detail(id)
+  eq(d.extendedExpiryDate, '2027-09-30', '[顺延到期] 样本已顺延至 2027-09-30')
+  const q: any = await import('@/views/contract/list/filterQuery')
+  const rules: any = await import('@/config/contractRules')
+  const NEW_DUE = '2027-09-30'
+  const range = (v: string) => ({ expiryRange: [v, v] })
+  const listOf = (patch: Record<string, unknown>) => {
+    const query = q.buildContractQuery({ ...q.createContractFilterForm(), ...patch })
+    return call('GET', '/admin/crm/contract/list', { params: { ...query, ...PAGE_ALL } })
+      .list as any[]
+  }
+  const ids = (list: any[]) => list.map((c) => c.id).sort()
+  // 列表列：#col:expiryDate 与导出格式化器共用 contractDueDate
+  eq(rules.contractDueDate(d), NEW_DUE, '[顺延到期] 列表到期日期列取顺延后日期')
+  // 筛选：按新日期能命中，按原结束日期不再命中
+  const hitNew = listOf(range(NEW_DUE))
+  const hitNewIds = hitNew.map((c) => c.id)
+  ok(hitNewIds.includes(id), '[顺延到期] 按新日期筛选命中')
+  const hitOld = listOf(range(d.expiryDate))
+  ok(!hitOld.some((c) => c.id === id), '[顺延到期] 按原结束日期筛选不再命中')
+  // 全量口径：筛选命中集合 = 有效到期日落在区间内的合同
+  const want = ids(listOf({}).filter((c) => rules.contractDueDate(c) === NEW_DUE))
+  const got = ids(hitNew).join(',')
+  eq(got, want.join(','), '[顺延到期] 筛选命中集合与有效到期日口径一致')
+  // 导出：走页面同一导出组合式（列表列 + buildContractQuery），回读真实 xlsx 的到期日期列
+  const { ref } = await import('vue')
+  const { getFieldsByPlacement } = await import('@/api/dictionary')
+  const exp: any = await import('@/views/contract/list/exportConfig')
+  const loc = { menu: 'contract', subPage: 'contract_list', subModule: 'list_column' }
+  const cols = (await getFieldsByPlacement(loc as any)).data?.list || []
+  const form = { ...q.createContractFilterForm(), ...range(NEW_DUE) }
+  const saved: { blob: Blob }[] = ((globalThis as any).__probeSaved ||= [])
+  // 截获消息提示：node 里无 DOM，ElMessage 渲染会抛错，改为记录下来（同 import-export 探针）
+  const ep: any = await import('element-plus')
+  const msgs: string[] = []
+  for (const t of ['success', 'warning', 'error', 'info']) {
+    ep.ElMessage[t] = (p: unknown) =>
+      msgs.push(`${t}:${typeof p === 'string' ? p : String((p as any)?.message ?? '')}`)
+  }
+  const before = saved.length
+  await exp.useContractExport(form, ref(cols), ref([])).handleExport()
+  ok(saved.length > before, `[顺延到期] 导出生成文件｜提示：${msgs.join('；')}`)
+  if (saved.length > before) {
+    const XLSX: any = await import('xlsx')
+    const buf = new Uint8Array(await saved[saved.length - 1].blob.arrayBuffer())
+    const wb = XLSX.read(buf, { type: 'array' })
+    const sheet = wb.Sheets[wb.SheetNames[0]]
+    const aoa: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+    const header = aoa[0] || []
+    const codeIdx = header.indexOf('合同编号')
+    const dueIdx = header.indexOf('到期日期')
+    ok(codeIdx >= 0 && dueIdx >= 0, '[顺延到期] 导出含合同编号与到期日期列')
+    const row = aoa.slice(1).find((r) => r[codeIdx] === d.code)
+    ok(!!row, '[顺延到期] 按新日期筛选的导出含样本合同')
+    eq(row?.[dueIdx], NEW_DUE, '[顺延到期] 导出到期日期为顺延后日期')
+    eq(aoa.length - 1, want.length, '[顺延到期] 导出行数与列表筛选一致')
+  }
 }
 
 // ==================== 3. 续签 = 起拟新合同 ====================
@@ -263,6 +331,7 @@ async function main() {
   for (const [name, fn] of [
     ['送审完整性', checkCompleteness],
     ['顺延审批', checkExtend],
+    ['顺延后到期日期', checkExtendedDueDate],
     ['续签起拟', checkRenew],
     ['审批流可见', checkFlowsVisible]
   ] as const) {

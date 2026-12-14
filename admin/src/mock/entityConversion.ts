@@ -74,13 +74,8 @@ export const mockConversions = [
       // 客户名取所属客户现名（招投标读取时按 customerId 派生 customerName）
       { targetField: 'customerName', method: 'direct', sourceField: 'customerName' },
       { targetField: 'source', method: 'fixed', fixedValue: '投标未中标' },
-      // 招投标只有 region 文本，用转换器拆成省市数组（无法跨实体关联）
-      {
-        targetField: 'regionPath',
-        method: 'transform',
-        sourceField: 'region',
-        transformer: 'regionStringToPath'
-      },
+      // 招投标所属地区已是省市数组，直接带入；为空时由生成方回退取所属客户的客户所在地
+      { targetField: 'regionPath', method: 'direct', sourceField: 'region' },
       {
         targetField: 'detail',
         method: 'template',
@@ -211,8 +206,10 @@ export function deleteConversionMock(id) {
 export function toggleConversionStatusMock(id, status) {
   const cfg = mockConversions.find((c) => c.id === id)
   if (!cfg) throw new Error('转换配置不存在')
+  // 状态来自页面请求体，只接受数值 1 启用 / 0 停用；严格比较，避免 null、''、true 等被宽松转换放过
+  if (status !== 0 && status !== 1) throw new Error('状态值无效')
   const beforeStatus = cfg.status
-  cfg.status = Number(status)
+  cfg.status = status
   cfg.updateTime = nowDateTime()
   recordAudit({
     entityType: 'entityConversion',

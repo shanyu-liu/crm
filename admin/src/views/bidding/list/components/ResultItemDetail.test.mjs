@@ -63,9 +63,12 @@ test('结果页保留登记结果入口，不因在途审批隐藏', () => {
 
   assert.match(
     detailSource,
-    /v-if="canRegister && !isVoided"[\s\S]*@click="openResultForm\(null\)"[\s\S]*登记结果/
+    /v-if="canRegister && !isVoided && canResult"[^>]*@click="openResultForm\(null\)"[^<]*登记结果/
   )
-  assert.doesNotMatch(detailSource, /v-if="canRegister && !isVoided && !hasPendingNewResult"/)
+  // 入口只受按钮权限 canResult 控制，不因在途审批隐藏：截出该按钮开标签，断言其中不含在途判断
+  const btn = detailSource.match(/<ElButton[^>]*openResultForm\(null\)[^>]*>/)?.[0] ?? ''
+  assert.ok(btn, '找到登记结果按钮')
+  assert.doesNotMatch(btn, /hasPending/)
 })
 
 test('开标结果详情展示创建人和创建时间', () => {

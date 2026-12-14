@@ -19,6 +19,7 @@ import { fetchGetUserInfo, fetchGetMenuList } from '@/api/auth'
 import { syncDictLabels } from '@/composables/dictLabelSync'
 import { ApiStatus } from '@/utils/http/status'
 import { HttpError, isHttpError } from '@/utils/http/error'
+import { menuForUser, isForbiddenRoute, resetMenuAccess } from './menuAccess'
 
 // 是否已注册动态路由
 const isRouteRegistered = ref(false)
@@ -185,17 +186,10 @@ async function handleRouteGuard(
     void syncDictLabels()
   }
 
-  // Mock 模式：禁用动态路由注册，使用静态路由
-  // 所有路由已在 asyncRoutes 中静态配置，无需动态加载
+  // Mock 模式：所有路由已在 asyncRoutes 中静态注册，只按当前登录人裁剪菜单
   const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
   if (USE_MOCK && !isRouteRegistered.value) {
-    // 标记路由已注册（跳过动态路由逻辑）
-    isRouteRegistered.value = true
-
-    // 设置菜单数据（从已注册的路由构建，确保路径完整）
-    const menuStore = useMenuStore()
-    const menuTree = buildMenuTreeFromRoutes(router)
-    menuStore.setMenuList(menuTree)
+    await setupMockMenu(router, from)
   }
 
   // 处理动态路由注册（Mock 模式下跳过）
@@ -206,6 +200,12 @@ async function handleRouteGuard(
 
   // 处理根路径跳转到首页
   if (userStore.isLogin && isRouteRegistered.value && handleRootPathRedirect(to, next)) {
+    return
+  }
+
+  // 业务页面但当前登录人无权限（含一个可访问页面都没有时的根路径）：跳无权限页，而不是 404
+  if (userStore.isLogin && isForbiddenRoute(to)) {
+    next({ name: 'Exception403' })
     return
   }
 
@@ -349,18 +349,28 @@ async function getMenuData(router: Router): Promise<void> {
  */
 async function processFrontendMenu(router: Router): Promise<void> {
   const menuList = asyncRoutes.map((route) => menuDataToRouter(route))
-  const userStore = useUserStore()
-  const userRoles = userStore.info.userRoles
-
-  // 如果没有角色信息，显示所有菜单（超级管理员或角色未配置时）
-  const roles =
-    userRoles?.map(
-      (ur: { role: { id: number; name: string; label: string | null } }) => ur.role.name
-    ) ?? []
-
-  const filteredMenuList = filterMenuByRoles(menuList, roles)
-
+  // 按 userInfo.menuPaths 裁剪，超管保留全部；一个可访问菜单都没有时按 403 处理
+  const filteredMenuList = menuForUser(menuList, useUserStore().info)
+  if (!filteredMenuList.length) {
+    throw new HttpError('当前账号无可访问菜单，请联系管理员', ApiStatus.forbidden)
+  }
   await registerAndStoreMenu(router, filteredMenuList)
+}
+
+/**
+ * Mock 模式的菜单：路由已静态注册，从路由表构建菜单后按当前登录人裁剪（超管保留全部）。
+ * 先标记已注册再取用户信息，取失败时不会在每次导航里反复重试
+ */
+async function setupMockMenu(router: Router, from: RouteLocationNormalized): Promise<void> {
+  isRouteRegistered.value = true
+  try {
+    await fetchUserInfoIfNeeded(from)
+  } finally {
+    // 一律按 store 里的登录人裁剪：取用户信息失败但 store 已有登录人（如超管）时仍按其权限计算，
+    // store 为空则按无任何权限裁剪，不能因为出错就放开全部菜单与地址
+    const info = useUserStore().info
+    useMenuStore().setMenuList(menuForUser(buildMenuTreeFromRoutes(router), info))
+  }
 }
 
 /**
@@ -431,26 +441,6 @@ async function registerAndStoreMenu(router: Router, menuList: AppRouteRecord[]):
 }
 
 /**
- * 根据角色过滤菜单
- */
-const filterMenuByRoles = (menu: AppRouteRecord[], roles: string[]): AppRouteRecord[] => {
-  return menu.reduce((acc: AppRouteRecord[], item) => {
-    const itemRoles = item.meta?.roles
-    const hasPermission = !itemRoles || itemRoles.some((role) => roles?.includes(role))
-
-    if (hasPermission) {
-      const filteredItem = { ...item }
-      if (filteredItem.children?.length) {
-        filteredItem.children = filterMenuByRoles(filteredItem.children, roles)
-      }
-      acc.push(filteredItem)
-    }
-
-    return acc
-  }, [])
-}
-
-/**
  * 验证菜单列表是否有效
  */
 function isValidMenuList(menuList: AppRouteRecord[]): boolean {
@@ -462,6 +452,8 @@ function isValidMenuList(menuList: AppRouteRecord[]): boolean {
  */
 export function resetRouterState(): void {
   isRouteRegistered.value = false
+  // 清掉上一个账号的可访问路径，切换账号后按新账号重新计算
+  resetMenuAccess()
   const menuStore = useMenuStore()
   menuStore.removeAllDynamicRoutes()
   menuStore.setMenuList([])

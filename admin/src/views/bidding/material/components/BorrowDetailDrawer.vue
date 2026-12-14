@@ -34,6 +34,10 @@
           <ElDescriptionsItem v-if="borrow.status === '已驳回'" label="驳回理由" :span="3">{{
             borrow.approveRemark || '-'
           }}</ElDescriptionsItem>
+          <!-- 已撤回：审批人/时间为撤回人与撤回时间，撤回原因单独成行 -->
+          <ElDescriptionsItem v-if="borrow.status === '已撤回'" label="撤回原因" :span="3">{{
+            borrow.approveRemark || '-'
+          }}</ElDescriptionsItem>
         </DetailDescriptions>
       </DetailSection>
       <!-- 借阅文件：预览不受限；仅本条借阅可下载时放开下载，否则下载置灰并提示原因 -->
@@ -58,7 +62,7 @@
   const props = defineProps<{ open: boolean; borrow: MaterialBorrow | null }>()
   defineEmits<{ (e: 'update:open', v: boolean): void }>()
 
-  const DENIED_TIP = '仅申请人本人在借阅期内可下载（借阅审批在工作台处理）'
+  const DENIED_TIP = '需本人借阅审批通过且在借阅期内方可下载（借阅审批在工作台处理）'
 
   const files = computed(() => (props.borrow?.files || []).map((name) => ({ name })))
 </script>

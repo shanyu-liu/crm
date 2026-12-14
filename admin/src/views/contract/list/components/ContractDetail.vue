@@ -11,13 +11,18 @@
         <!-- 基本信息：顶部独立信息块 -->
         <DetailSection title="基本信息">
           <template #tag>
+            <!-- 状态标签与列表同口径：扫描件已归档显示为「审批通过」，归档情况看是否扫描件归档 -->
             <ElTag
               v-if="detail && !editMode"
-              :type="statusTagMap[detail.status]"
-              :style="{ color: statusColorMap[detail.status], borderColor: `color-mix(in srgb, ${statusColorMap[detail.status]} 28%, white)`, backgroundColor: `color-mix(in srgb, ${statusColorMap[detail.status]} 10%, white)` }"
+              :type="statusTagMap[displayStatus]"
+              :style="{
+                color: statusColorMap[displayStatus],
+                borderColor: `color-mix(in srgb, ${statusColorMap[displayStatus]} 28%, white)`,
+                backgroundColor: `color-mix(in srgb, ${statusColorMap[displayStatus]} 10%, white)`
+              }"
               size="small"
               disable-transitions
-              >{{ detail.status }}</ElTag
+              >{{ displayStatus }}</ElTag
             >
             <ElTag
               v-if="detail?.pendingAction && !editMode"
@@ -30,19 +35,32 @@
           </template>
           <!-- 只读态显示编辑/操作日志（日志入口统一排在最后），编辑态显示保存/取消 -->
           <template #actions>
-            <ElButton v-if="!editMode" link type="primary" @click="basicInfoExpanded = !basicInfoExpanded">
+            <ElButton
+              v-if="!editMode"
+              link
+              type="primary"
+              @click="basicInfoExpanded = !basicInfoExpanded"
+            >
               {{ basicInfoExpanded ? '收起' : '展开' }}
             </ElButton>
             <template v-if="!editMode">
               <!-- 未提交/已驳回直接改；已生效改走变更审批；审批在途与失效终态不可改 -->
-              <ElButton
-                v-if="editKind && !props.workbenchReadonly"
-                link
-                type="primary"
-                @click="editMode = true"
+              <ElButton v-if="editKind && canEdit" link type="primary" @click="editMode = true"
                 >编辑</ElButton
               >
-              <AuditLogButton entity-type="contract" :entity-id="props.contractId" />
+              <!-- 审批在途（含归档审批）锁定：编辑入口置灰并提示，审批完成后恢复 -->
+              <ElTooltip
+                v-else-if="editBlockedByPending && canEdit"
+                :content="pendingHint"
+                placement="top"
+              >
+                <span><ElButton link type="primary" disabled>编辑</ElButton></span>
+              </ElTooltip>
+              <AuditLogButton
+                v-if="hasAuth('contract:list:audit-log')"
+                entity-type="contract"
+                :entity-id="props.contractId"
+              />
             </template>
             <template v-else>
               <ElButton link @click="editMode = false">取消</ElButton>
@@ -70,7 +88,7 @@
           <ContractBasicView
             v-else-if="detail"
             :detail="detail"
-            bidding-clickable
+            :bidding-clickable="hasAuth('bidding:list:detail')"
             @view-bidding="openBiddingDetail"
           />
         </DetailSection>
@@ -82,12 +100,26 @@
         <!-- 续签/顺延：本合同的延期记录与发起入口 -->
         <ElTabPane :label="`续签/顺延 (${renewals.length})`" name="renewal">
           <div class="tab-header">
-            <ElButton v-if="canRenew && !props.workbenchReadonly" link type="primary" @click="renewVisible = true"
+            <ElButton
+              v-if="canRenew && !props.workbenchReadonly && hasAuth('contract:list:renew')"
+              link
+              type="primary"
+              @click="renewVisible = true"
               >发起续签</ElButton
             >
-            <ElButton v-if="canExtend && !props.workbenchReadonly" link type="primary" @click="extendVisible = true"
-              >发起顺延</ElButton
+            <!-- 审批在途时置灰并提示；包一层 span 让禁用态按钮的提示仍能触发 -->
+            <ElTooltip
+              v-if="isEffective && !props.workbenchReadonly && hasAuth('contract:list:extend')"
+              :disabled="canExtend"
+              :content="pendingHint"
+              placement="top"
             >
+              <span>
+                <ElButton link type="primary" :disabled="!canExtend" @click="extendVisible = true"
+                  >发起顺延</ElButton
+                >
+              </span>
+            </ElTooltip>
           </div>
           <!-- 配置驱动：列由「合同详情/续签顺延列」编排；延期方式/状态条件色标签走插槽，续签名空值引擎'-' -->
           <DynamicTable
@@ -116,7 +148,7 @@
                 size="small"
                 disable-transitions
               >
-                {{ row.status }}
+                {{ getContractStatusDisplay(row.status as string) }}
               </ElTag>
             </template>
           </DynamicTable>
@@ -175,10 +207,17 @@
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   import ContractApprovalPanel from './ContractApprovalPanel.vue'
   import ContractBasicView from './ContractBasicView.vue'
-  import { contractEditMode, EFFECTIVE_STATUSES, DEAD_STATUSES } from '@/config/contractRules'
+  import {
+    contractEditMode,
+    getContractStatusDisplay,
+    pendingActionHint,
+    EFFECTIVE_STATUSES,
+    DEAD_STATUSES
+  } from '@/config/contractRules'
 
   // 招投标详情内部又引用了合同详情（中标合同），异步加载以断开循环导入
   const BiddingDetail = defineAsyncComponent(
@@ -198,6 +237,10 @@
   )
   const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
 
+  // 按钮权限：各入口打开的合同详情统一按 contract:list:* 判定；工作台只读打开时不给编辑
+  const { hasAuth } = useAuth()
+  const canEdit = computed(() => hasAuth('contract:list:edit') && !props.workbenchReadonly)
+
   const visible = ref(false)
   const loading = ref(false)
   const basicInfoExpanded = ref(false)
@@ -208,6 +251,16 @@
   const editRef = ref<InstanceType<typeof ContractInfoEdit>>()
   // 编辑方式：direct 直接保存 / change 提交变更审批 / null 不可编辑（与 mock 服务端同一口径）
   const editKind = computed(() => (detail.value ? contractEditMode(detail.value) : null))
+  // 基本信息状态标签的显示名：与列表同口径（扫描件已归档显示为「审批通过」）
+  const displayStatus = computed(() => getContractStatusDisplay(detail.value?.status))
+  // 在审标记（作废/终止/变更/顺延/归档审批在途）的不可操作提示，空串表示未锁定
+  const pendingHint = computed(() => pendingActionHint(detail.value?.pendingAction))
+  // 仅因审批在途不可编辑：已生效合同去掉在审标记即可走变更，此时编辑按钮置灰并提示
+  const editBlockedByPending = computed(
+    () =>
+      !!detail.value?.pendingAction &&
+      contractEditMode({ ...detail.value, pendingAction: null }) !== null
+  )
   const renewals = ref<RenewalRecord[]>([])
   // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
   const approvalCount = ref(0)
@@ -217,6 +270,8 @@
   const biddingDetailVisible = ref(false)
   const biddingDetailId = ref<number | null>(null)
   function openBiddingDetail(biddingId: number) {
+    // 无招投标详情权限时兜底不打开
+    if (!hasAuth('bidding:list:detail')) return
     biddingDetailId.value = biddingId
     biddingDetailVisible.value = true
   }
@@ -234,12 +289,14 @@
       isEffective.value &&
       !renewals.value.some((r) => r.renewType === '续签' && !DEAD_STATUSES.includes(r.status))
   )
-  // 顺延：生效合同的在途审批（作废/终止/变更/顺延）都挂 pendingAction，无标记即可发起，
-  // 审批结束后可再次顺延
+  // 顺延：生效合同的在途审批（作废/终止/变更/顺延/归档）都挂 pendingAction，无标记即可发起，
+  // 审批结束后可再次顺延；在审期间入口置灰并提示
   const canExtend = computed(() => isEffective.value && !detail.value?.pendingAction)
   /** 续签行状态取续签合同的合同状态（9 值），顺延行取审批结果（3 值） */
   function renewalStatusTag(row: RenewalRecord) {
-    if (row.renewType === '续签') return statusTagMap[row.status] || 'info'
+    // 续签行显示名与列表同口径（扫描件已归档显示为「审批通过」），配色随显示名
+    if (row.renewType === '续签')
+      return statusTagMap[getContractStatusDisplay(row.status)] || 'info'
     if (row.status === '审批通过') return 'success'
     if (row.status === '已驳回') return 'danger'
     return 'warning'

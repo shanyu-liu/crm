@@ -89,17 +89,15 @@ test('立项审批已驳回的招投标项目不可作废', async () => {
     const before = bidding.getBiddingDetailMock(rejectedProjectId)
 
     assert.equal(before.approvalStatus, '已驳回')
-    assert.throws(
-      () => bidding.updateBiddingMock(rejectedProjectId, { status: '项目作废' }),
-      /立项审批已驳回的项目不可作废/
-    )
+    assert.throws(() => bidding.voidBiddingMock(rejectedProjectId), /立项审批已驳回的项目不可作废/)
 
     const after = bidding.getBiddingDetailMock(rejectedProjectId)
-    assert.equal(after.status, before.status)
+    assert.equal(after.voided, before.voided)
     assert.equal(after.approvalStatus, '已驳回')
 
-    assert.equal(bidding.updateBiddingMock(38, { status: '项目作废' }), true)
-    assert.equal(bidding.getBiddingDetailMock(38).status, '项目作废')
+    assert.equal(bidding.voidBiddingMock(38), true)
+    assert.equal(bidding.getBiddingDetailMock(38).voided, true)
+    assert.equal(bidding.getBiddingDetailMock(38).approvalStatus, '待提交')
   } finally {
     await vite.close()
   }

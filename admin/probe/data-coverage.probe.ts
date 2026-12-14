@@ -96,8 +96,7 @@ async function main() {
   const { mockDictDefinitions } = await import('@/mock/dictionary')
   const { dataKeyOf, resolvePlacementDefinition } = await import('@/mock/dict/resolveDefinition')
   // 记录按数据键存值：编码带实体前缀的字段，行上的属性名由 dataKey 决定
-  const keyOf = (p: any): string =>
-    dataKeyOf(resolvePlacementDefinition(p, mockDictDefinitions), p)
+  const keyOf = (p: any): string => dataKeyOf(resolvePlacementDefinition(p, mockDictDefinitions), p)
   const cols = fp.mockFieldPlacements.filter((p: any) => p.nodeType === 'column')
   const byLoc = new Map<string, any[]>()
   cols.forEach((c: any) => {
@@ -310,13 +309,13 @@ async function assertFixes(registry: any) {
   // 4) 招投标：地区不空、公告日期早于投标截止；竞对名次与我方结果配对
   const biddings = pickRows(get('/admin/crm/bidding/list'))
   biddings.forEach((b: any) => {
-    ok(!!b.region, `招投标#${b.id} 地区为空`)
+    ok(Array.isArray(b.region) && b.region.length > 0, `招投标#${b.id} 地区为空`)
     if (b.bidDeadline)
       ok(!!b.announceTime && b.announceTime < b.bidDeadline, `招投标#${b.id} 公告日期不早于截止`)
-    if (['已中标', '未中标'].includes(b.status)) {
+    if (['已中标', '未中标'].includes(b.bidResult)) {
       const cs = pickRows(get(`/admin/crm/bidding/competitor/list/${b.id}`))
       ok(cs.length > 0, `招投标#${b.id} 已出结果却无竞对`)
-      if (b.status === '已中标')
+      if (b.bidResult === '已中标')
         ok(
           cs.every((c: any) => !c.isWin),
           `招投标#${b.id} 我方中标但竞对也中标`

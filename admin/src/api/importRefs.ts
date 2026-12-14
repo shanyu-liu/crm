@@ -17,6 +17,10 @@ export interface ImportRefQuery {
   userNames?: string[]
   /** 用户姓名（仅启用） */
   activeUserNames?: string[]
+  /** 用户工号（全部状态）：同名人员按工号区分 */
+  userCodes?: string[]
+  /** 用户工号（仅启用） */
+  activeUserCodes?: string[]
   /** 待查重的客户名称：返回其中已被占用的（客户名称全系统唯一） */
   takenCustomerNames?: string[]
 }
@@ -33,12 +37,24 @@ export interface ImportRefCustomer {
   childNames: string[]
 }
 
+/** 命中的用户：附带所在部门（客户导入按客户经理带出所属部门） */
+export interface ImportRefUser {
+  id: number
+  name: string
+  /** 工号：同名人员的唯一区分依据 */
+  code?: string
+  /** 所在部门 ID（档案未挂部门时为 null） */
+  departmentId?: number | null
+  /** 所在部门名称 */
+  departmentName?: string
+}
+
 /** 批量反查结果：各类命中的候选，同名时可能多条 */
 export interface ImportRefResult {
   customers: ImportRefCustomer[]
   depts: Array<{ id: number; name: string }>
-  users: Array<{ id: number; name: string }>
-  activeUsers: Array<{ id: number; name: string }>
+  users: ImportRefUser[]
+  activeUsers: ImportRefUser[]
   /** 已被占用的客户名称（全部审批状态 + 在途改名） */
   takenCustomerNames: string[]
 }

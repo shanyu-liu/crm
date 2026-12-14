@@ -7,17 +7,35 @@
     size="1600px"
     @closed="handleClosed"
   >
-    <div v-loading="loading" class="clue-detail detail-split" :class="{ 'detail-split--expanded': basicInfoExpanded }">
+    <div
+      v-loading="loading"
+      class="clue-detail detail-split"
+      :class="{ 'detail-split--expanded': basicInfoExpanded }"
+    >
       <template v-if="clue">
         <!-- 信息区：限高内部滚动，避免把页签顶下去（基线见 app.scss 的 .detail-split） -->
         <DetailSection title="基本信息" class="detail-split__info">
           <template #tag>
+            <!-- 爬虫线索显示审核状态；待审核、审核无效的线索尚未进入分配，不显示分配状态 -->
             <ElTag
+              v-if="auditLabel"
+              size="small"
+              disable-transitions
+              class="business-status-tag"
+              :style="getBusinessStatusTagStyle(businessStatusTagColor(auditLabel))"
+              >{{ `审核：${auditLabel}` }}</ElTag
+            >
+            <ElTag
+              v-if="!clue.auditStatus || clue.auditStatus === 2"
               size="small"
               disable-transitions
               :type="clueAssignStatusMap[clue.assignStatus]?.tagType"
               class="business-status-tag"
-              :style="getBusinessStatusTagStyle(businessStatusTagColor(clueAssignStatusMap[clue.assignStatus]?.label))"
+              :style="
+                getBusinessStatusTagStyle(
+                  businessStatusTagColor(clueAssignStatusMap[clue.assignStatus]?.label)
+                )
+              "
               >{{ clueAssignStatusMap[clue.assignStatus]?.label }}</ElTag
             >
             <ElTag
@@ -30,35 +48,80 @@
               >{{ convertState.label }}</ElTag
             >
           </template>
-          <!-- 只读态显示转商机/编辑/操作日志（日志入口统一排在最后），编辑态显示保存/取消（编辑与列表口径一致：已转商机、无效或转商机审批中不可编辑） -->
+          <!-- 只读态显示转商机/编辑/操作日志（日志入口统一排在最后），编辑态显示保存/取消（编辑与列表口径一致：已转商机、无效或转商机审批中不可编辑；公海线索超管可编辑，其他人认领后才能编辑） -->
           <template #actions>
             <ElButton link type="primary" @click="basicInfoExpanded = !basicInfoExpanded">{{
               basicInfoExpanded ? '收起' : '展开'
             }}</ElButton>
             <template v-if="!editMode">
+              <!-- 与列表同口径：有效线索显示，不能转时置灰并用文案说明原因；已作废线索同列表「已作废」页签不显示；公海线索认领后才显示 -->
               <ElButton
-                v-if="canConvert && !props.workbenchReadonly"
+                v-if="
+                  hasAuth('clue:list:convert') &&
+                  !props.workbenchReadonly &&
+                  !props.hideConvert &&
+                  !inSeaPool &&
+                  !readOnlyAccess &&
+                  clue.validStatus !== 2
+                "
                 link
                 type="primary"
+                :disabled="convertButton.disabled"
                 :loading="converting"
                 @click="handleConvert(clue)"
-                >{{
-                  clue.convertApprovalStatus === '已驳回' ? '重新提交转商机' : '转商机'
-                }}</ElButton
+                >{{ convertButton.text }}</ElButton
               >
               <ElButton
                 v-if="
+                  hasAuth('clue:list:edit') &&
                   !props.workbenchReadonly &&
+                  !ownerlessReadonly &&
+                  !seaEditLocked &&
+                  !readOnlyAccess &&
                   !clue.converted &&
                   clue.validStatus !== 2 &&
-                  clue.convertApprovalStatus !== '审批中'
+                  !isClueConvertLocked(clue)
                 "
                 link
                 type="primary"
                 @click="editMode = true"
                 >编辑</ElButton
               >
-              <AuditLogButton entity-type="clue" :entity-id="props.clueId" />
+              <!-- 作废 / 恢复有效：与列表行内同口径（已转商机、转商机审批中不可作废）；只在负责人跟进入口提供，公海线索认领后才显示 -->
+              <ElButton
+                v-if="
+                  !props.workbenchReadonly &&
+                  hasAuth('clue:list:void') &&
+                  !props.hideConvert &&
+                  !ownerlessReadonly &&
+                  !inSeaPool &&
+                  !readOnlyAccess &&
+                  clue.validStatus !== 2
+                "
+                link
+                type="danger"
+                :disabled="clue.converted || isClueConvertLocked(clue)"
+                @click="voidVisible = true"
+                >作废</ElButton
+              >
+              <ElButton
+                v-if="
+                  hasAuth('clue:list:restore') &&
+                  !props.workbenchReadonly &&
+                  !readOnlyAccess &&
+                  !props.hideConvert &&
+                  clue.validStatus === 2
+                "
+                link
+                type="success"
+                @click="handleRestore"
+                >恢复有效</ElButton
+              >
+              <AuditLogButton
+                v-if="hasAuth('clue:list:audit-log')"
+                entity-type="clue"
+                :entity-id="props.clueId"
+              />
             </template>
             <template v-else-if="!props.workbenchReadonly">
               <ElButton link @click="editMode = false">取消</ElButton>
@@ -106,7 +169,11 @@
                 disable-transitions
                 :type="entity.validStatus === 2 ? 'danger' : 'success'"
                 class="business-status-tag"
-                :style="getBusinessStatusTagStyle(businessStatusTagColor(entity.validStatus === 2 ? '无效' : '有效'))"
+                :style="
+                  getBusinessStatusTagStyle(
+                    businessStatusTagColor(entity.validStatus === 2 ? '无效' : '有效')
+                  )
+                "
                 >{{ entity.validStatus === 2 ? '无效' : '有效' }}</ElTag
               >
             </template>
@@ -132,7 +199,11 @@
                 disable-transitions
                 :type="clueConvertStateOf(entity as Clue)?.tagType"
                 class="business-status-tag"
-                :style="getBusinessStatusTagStyle(businessStatusTagColor(clueConvertStateOf(entity as Clue)?.label))"
+                :style="
+                  getBusinessStatusTagStyle(
+                    businessStatusTagColor(clueConvertStateOf(entity as Clue)?.label)
+                  )
+                "
                 >{{ clueConvertStateOf(entity as Clue)?.label }}</ElTag
               >
               <span v-else>-</span>
@@ -146,23 +217,31 @@
               <template v-if="entity.sourceType === 3">
                 <span class="source-ref-label">关联合同：</span>
                 <ElButton
-                  v-if="entity.sourceRefId"
+                  v-if="entity.sourceRefId && hasAuth('contract:list:detail')"
                   link
                   type="primary"
-                  @click="handleViewSourceRef"
+                  @click="handleViewSourceRef(entity)"
                   >{{ formatSourceRefLabel(entity, '合同') }}</ElButton
                 >
+                <!-- 无合同详情权限时降级为纯文本 -->
+                <span v-else-if="entity.sourceRefId">{{
+                  formatSourceRefLabel(entity, '合同')
+                }}</span>
                 <span v-else>-</span>
               </template>
               <template v-else-if="entity.sourceType === 4">
                 <span class="source-ref-label">关联招投标项目：</span>
                 <ElButton
-                  v-if="entity.sourceRefId"
+                  v-if="entity.sourceRefId && hasAuth('bidding:list:detail')"
                   link
                   type="primary"
-                  @click="handleViewSourceRef"
+                  @click="handleViewSourceRef(entity)"
                   >{{ formatSourceRefLabel(entity, '项目') }}</ElButton
                 >
+                <!-- 无招投标详情权限时降级为纯文本 -->
+                <span v-else-if="entity.sourceRefId">{{
+                  formatSourceRefLabel(entity, '项目')
+                }}</span>
                 <span v-else>-</span>
               </template>
             </template>
@@ -172,10 +251,25 @@
         <ElTabs v-if="!basicInfoExpanded" v-model="activeTab" class="detail-split__tabs">
           <ElTabPane :label="`跟进记录 (${followList.length})`" name="follow">
             <div class="tab-header">
-              <ElButton v-if="!props.workbenchReadonly" link type="primary" :icon="Plus" @click="followVisible = true"
+              <ElButton
+                v-if="
+                  hasAuth('clue:list:follow') &&
+                  !props.workbenchReadonly &&
+                  !ownerlessReadonly &&
+                  !readOnlyAccess &&
+                  !isClueConvertLocked(clue)
+                "
+                link
+                type="primary"
+                :icon="Plus"
+                @click="followVisible = true"
                 >添加跟进记录</ElButton
               >
-              <AuditLogButton entity-type="clueFollow" :entity-id="props.clueId" />
+              <AuditLogButton
+                v-if="hasAuth('clue:list:audit-log')"
+                entity-type="clueFollow"
+                :entity-id="props.clueId"
+              />
             </div>
             <ElTimeline v-if="followList.length">
               <ElTimelineItem
@@ -235,33 +329,42 @@
     <!-- 关联招投标项目详情：在当前线索详情上叠加打开，关闭后回到线索详情。 -->
     <BiddingDetail v-model:open="biddingDetailVisible" :bidding-id="biddingDetailId" />
     <ContractDetail v-model:open="contractDetailVisible" :contract-id="contractDetailId" />
+    <!-- 作废：复用列表的作废抽屉（填作废原因），成功后刷新详情并通知父级列表 -->
+    <ClueVoidDrawer v-model="voidVisible" :clue-id="props.clueId" @success="handleStatusChanged" />
   </ElDrawer>
 </template>
 
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
   import { businessStatusTagColor, getBusinessStatusTagStyle } from '@/utils/businessStatusTag'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import { Plus } from '@element-plus/icons-vue'
   import {
     getClueDetail,
     getClueFollowList,
     formatClueRegion,
     clueAssignStatusMap,
+    clueAuditStatusMap,
     sourceTypeMap,
     clueConvertStateOf,
+    isClueInSeaPool,
+    restoreClue,
     type Clue,
     type ClueFollowRecord
   } from '@/api/clue'
   import { formatRefLabel } from '@/utils/businessCode'
+  import { isClueConvertLocked } from '@/utils/convertApproval'
+  import { useUserStore } from '@/store/modules/user'
+  import { useAuth } from '@/composables/useAuth'
   import ClueFollowForm from './ClueFollowForm.vue'
   import ClueInfoEdit from './ClueInfoEdit.vue'
   import ConvertToOppDialog from './ConvertToOppDialog.vue'
+  import ClueVoidDrawer from './ClueVoidDrawer.vue'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import ClueSourceDetailDrawer from './ClueSourceDetailDrawer.vue'
   import BiddingDetail from '@/views/bidding/list/components/BiddingDetail.vue'
   import ContractDetail from '@/views/contract/list/components/ContractDetail.vue'
-  import { useClueConvert } from './useClueConvert'
+  import { clueConvertButtonState, useClueConvert } from './useClueConvert'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
@@ -280,23 +383,42 @@
   const biddingDetailId = ref<number | null>(null)
   const contractDetailVisible = ref(false)
   const contractDetailId = ref<number | null>(null)
-  const props = withDefaults(defineProps<{ clueId: number | null; initialTab?: string; workbenchReadonly?: boolean }>(), {
-    initialTab: 'follow'
-  })
+  // hideConvert：爬虫线索审核、线索分配页打开详情时不提供转商机（转商机只在线索列表等负责人跟进入口进行）
+  const props = withDefaults(
+    defineProps<{
+      clueId: number | null
+      initialTab?: string
+      workbenchReadonly?: boolean
+      hideConvert?: boolean
+    }>(),
+    {
+      initialTab: 'follow',
+      hideConvert: false
+    }
+  )
   // 线索转化/编辑成功后通知父级刷新列表
   const emit = defineEmits<{ converted: [] }>()
 
-  // 是否可提交转商机审批：未转化、无在途审批 + 审核态通过（爬虫线索审核中/无效不可转，auditStatus 1待审核/3无效时禁用；手工等无审核态线索 auditStatus 为 null 不受限）
-  // 另须有负责人且未作废（validStatus=2）；服务端 assertClueConvertable 逐项校验，与此同口径
-  const canConvert = computed(() => {
-    const c = clue.value
-    if (!c || c.converted || c.convertApprovalStatus === '审批中') return false
-    if (c.auditStatus === 1 || c.auditStatus === 3) return false
-    if (!c.ownerId || c.validStatus === 2) return false
-    // 只有线索负责人本人或超管可提交（服务端按查看人派生）
-    if (c.convertSubmittable === false) return false
-    return true
-  })
+  // 转商机按钮文案与可用性：与列表同一判定（clueConvertButtonState），服务端 assertClueConvertable 兜底
+  const convertButton = computed(() =>
+    clue.value ? clueConvertButtonState(clue.value) : { text: '转商机', disabled: true }
+  )
+
+  // 无负责人线索：非超管不能添加跟进，也不能编辑非公海的无负责人线索（爬虫待审核/审核无效）；公海线索的编辑由 seaEditLocked 拦截
+  // 演示环境无角色接口，超级管理员按 id=1 判定（与 ApprovalHandleBar 同口径）
+  const SUPER_ADMIN_ID = 1
+  const userStore = useUserStore()
+  // 按钮权限：各入口打开的详情统一按 clue:list:* 判定，超管恒有全部权限
+  const { hasAuth } = useAuth()
+  const ownerlessReadonly = computed(
+    () => !!clue.value && !clue.value.ownerId && userStore.info.id !== SUPER_ADMIN_ID
+  )
+  // 公海线索：任何人（含超管）都不可转商机、作废，认领后才能操作；判定与服务端共用 isClueInSeaPool
+  const inSeaPool = computed(() => !!clue.value && isClueInSeaPool(clue.value))
+  // 公海线索编辑：超管可直接编辑，其他人认领后才能编辑（与服务端 updateClueMock 同口径）
+  const seaEditLocked = computed(() => inSeaPool.value && userStore.info.id !== SUPER_ADMIN_ID)
+  // 仅凭线索分配查看范围只读查看（D75）：隐藏编辑、添加跟进、转商机、作废；判定由服务端详情接口给出
+  const readOnlyAccess = computed(() => !!clue.value?.readOnlyAccess)
 
   // 基本信息就地编辑态 + 编辑表单引用
   const editMode = ref(false)
@@ -322,15 +444,24 @@
     )
   }
 
-  /** 在当前线索详情上叠加打开关联合同或项目详情 */
-  function handleViewSourceRef() {
-    if (!clue.value?.sourceRefId) return
-    if (clue.value.sourceType === 4) {
-      biddingDetailId.value = clue.value.sourceRefId
+  /**
+   * 在当前线索详情上叠加打开关联合同或项目详情。
+   * 由插槽传入当前渲染的 entity，保证分支判断与按钮显示用同一份数据
+   */
+  function handleViewSourceRef(entity: Record<string, any>) {
+    const refId = entity?.sourceRefId
+    if (!refId) return
+    if (entity.sourceType === 4) {
+      // 无招投标详情权限时兜底不打开
+      if (!hasAuth('bidding:list:detail')) return
+      biddingDetailId.value = refId
       biddingDetailVisible.value = true
       return
     }
-    contractDetailId.value = clue.value.sourceRefId
+    if (entity.sourceType !== 3) return
+    // 无合同详情权限时兜底不打开
+    if (!hasAuth('contract:list:detail')) return
+    contractDetailId.value = refId
     contractDetailVisible.value = true
   }
 
@@ -359,6 +490,10 @@
   const followVisible = ref(false)
   // 转化状态标签（已转商机 / 转商机审批中 / 转商机已驳回）
   const convertState = computed(() => (clue.value ? clueConvertStateOf(clue.value) : null))
+  // 审核状态标签：仅爬虫线索有审核状态（待审核 / 有效 / 无效），手工等来源为空不显示
+  const auditLabel = computed(() =>
+    clue.value?.auditStatus ? clueAuditStatusMap[clue.value.auditStatus]?.label || '' : ''
+  )
 
   // 页签：跟进记录 / 审批流程；审批流条数由 ApprovalFlow 上报（不 lazy，否则不点开数字出不来）
   const activeTab = ref('follow')
@@ -378,6 +513,34 @@
   function handleApprovalHandled() {
     if (props.clueId != null) fetchDetail(props.clueId)
     emit('converted')
+  }
+
+  // 作废抽屉开关
+  const voidVisible = ref(false)
+
+  /** 作废 / 恢复有效成功：刷新详情并通知父级列表 */
+  function handleStatusChanged() {
+    if (props.clueId != null) fetchDetail(props.clueId)
+    emit('converted')
+  }
+
+  /** 恢复有效：二次确认，与列表行内「恢复有效」同口径 */
+  async function handleRestore() {
+    if (!clue.value) return
+    try {
+      await ElMessageBox.confirm(
+        `确定将线索「${clue.value.customerUnitName || '-'}」恢复为有效吗？`,
+        '提示',
+        { type: 'warning' }
+      )
+      await restoreClue(clue.value.id)
+      ElMessage.success('已恢复有效')
+      handleStatusChanged()
+    } catch (error: any) {
+      if (error !== 'cancel' && error !== 'close') {
+        ElMessage.error(error.message || '恢复失败')
+      }
+    }
   }
 
   /** 拉取线索详情 */

@@ -41,6 +41,16 @@ export const useUserStore = defineStore(
     const getSettingState = computed(() => useSettingStore().$state)
     // 计算属性：获取工作台状态
     const getWorktabState = computed(() => useWorktabStore().$state)
+    // 计算属性：当前登录人的按钮/接口权限标识（按档案角色实时计算，登录后由用户信息接口下发）
+    const buttons = computed<string[]>(() =>
+      Array.isArray(info.value.buttons) ? info.value.buttons : []
+    )
+    // 计算属性：当前登录人可访问的页面路径
+    const menuPaths = computed<string[]>(() =>
+      Array.isArray(info.value.menuPaths) ? info.value.menuPaths : []
+    )
+    // 计算属性：是否超级管理员（超管恒有全部菜单、按钮与接口权限）
+    const isSuperAdmin = computed(() => info.value.isSuperAdmin === true)
 
     /**
      * 设置用户信息
@@ -158,6 +168,8 @@ export const useUserStore = defineStore(
       accessToken.value = ''
       // 清空刷新令牌
       refreshToken.value = ''
+      // 清空全局搜索历史：持久化在本地，不清会让下一个登录账号看到本账号访问过的页面标题
+      searchHistory.value = []
       // 清空工作台已打开页面
       useWorktabStore().opened = []
       // 移除iframe路由缓存
@@ -182,6 +194,9 @@ export const useUserStore = defineStore(
       getUserInfo,
       getSettingState,
       getWorktabState,
+      buttons,
+      menuPaths,
+      isSuperAdmin,
       setUserInfo,
       setLoginStatus,
       setLanguage,

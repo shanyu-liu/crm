@@ -57,7 +57,10 @@ export const customerPlacementBackfillFields = [
   bf(84245, customerDetailRelBidding, 'biddingProjectName', '项目名称', 'text', {
     dataKey: 'name'
   }),
-  bf(84246, customerDetailRelBidding, 'biddingStatus', '项目状态', 'select', { dataKey: 'status' }),
+  // 项目状态 = 立项审批状态（作废时显示「项目作废」），选项取 bidding_init_approval_status
+  bf(84246, customerDetailRelBidding, 'biddingStatus', '项目状态', 'select', {
+    dataKey: 'approvalStatus'
+  }),
   bf(84247, customerDetailRelBidding, 'biddingOwnerName', '投标负责人', 'text', {
     dataKey: 'ownerName'
   }),
@@ -132,7 +135,7 @@ export const customerPlacementBackfillFields = [
   }),
   bf(84312, customerDetailDeliveryProjectColumn, 'dateRange', '开始-结束日期', 'date'),
   bf(84313, visitRecordTodoColumn, 'rowIndex', '序号', 'text'),
-  bf(84314, visitRecordTodoColumn, 'visitTodoContent', 'TODO清单', 'text', { dataKey: 'content' }),
+  bf(84314, visitRecordTodoColumn, 'visitTodoContent', 'TO DO清单', 'text', { dataKey: 'content' }),
   bf(84315, visitRecordTodoColumn, 'assignee', '负责人', 'text'),
   bf(84316, visitRecordTodoColumn, 'dueDate', '截止时间', 'text'),
   bf(84317, visitRecordTodoColumn, 'visitTodoStatus', '状态', 'select', { dataKey: 'status' }),
@@ -140,7 +143,7 @@ export const customerPlacementBackfillFields = [
   bf(84319, visitRecordTodoColumn, 'createTime', '创建时间', 'datetime'),
   bf(84320, visitRecordTodoColumn, 'updateTime', '更新时间', 'datetime'),
   bf(84321, customerDetailVisitTodoColumn, 'rowIndex', '序号', 'text'),
-  bf(84322, customerDetailVisitTodoColumn, 'visitTodoContent', 'TODO清单', 'text', {
+  bf(84322, customerDetailVisitTodoColumn, 'visitTodoContent', 'TO DO清单', 'text', {
     dataKey: 'content'
   }),
   bf(84323, customerDetailVisitTodoColumn, 'assignee', '负责人', 'text'),

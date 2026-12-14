@@ -41,7 +41,6 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
     customerStatus: '客户状态',
     name: '客户名称',
     shortName: '客户简称',
-    customerCode: '客户编码',
     taxNumber: '客户税号',
     category: '所属类别',
     customerType: '客户类型',

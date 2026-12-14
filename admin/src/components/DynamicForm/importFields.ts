@@ -103,13 +103,15 @@ export function placementToImportFields(
   return (
     fields
       // 仅取字段节点，排除布局容器(group/columns/tabs，dictCode 为空)与停用字段；
-      // 停用判据与表单/详情共用 isPlacementUsable（含字典分类停用 dictStatus），三处字段集合一致
+      // 停用判据与表单/详情共用 isPlacementUsable（含字段定义停用 dictStatus），三处字段集合一致
       .filter((f) => f.nodeType === 'field' && isPlacementUsable(f))
       .slice()
       .sort((a, b) => (a.orderNum || 0) - (b.orderNum || 0))
       // 排除标记 exclude 的字段（编排里有但不参与导入）
       // overrides 与导入列 prop 均按数据键（与记录属性名一致）
       .filter((f) => !overrides[fieldKey(f)]?.exclude)
+      // 字段权限只读（取数时标 readonly=1）的字段当前人员不可改写，不进导入模板；不可见字段取数时已剔除
+      .filter((f) => f.readonly !== 1)
       .map((f) => {
         const ov = overrides[fieldKey(f)] || {}
         const def: ImportFieldDef = {

@@ -16,6 +16,11 @@ function toSet(list) {
   return new Set(list.map((s) => String(s ?? '').trim()).filter(Boolean))
 }
 
+/** 工号入参归一：在 toSet 基础上统一大写（工号前缀大写，手填小写也能命中） */
+function toCodeSet(list) {
+  return new Set([...toSet(list)].map((s) => s.toUpperCase()))
+}
+
 /** 递归遍历树，对名称命中的节点调用 pick 收集结果 */
 function walk(tree, names, pick, out) {
   for (const node of tree || []) {
@@ -25,17 +30,23 @@ function walk(tree, names, pick, out) {
   return out
 }
 
-/** 用户按姓名过滤，只回传 id 与姓名 */
-function pickUsers(names, params) {
-  if (!names.size) return []
+/** 用户按姓名或工号过滤，回传 id、姓名、工号与所在部门（同名人员各占一条，由导入页判定歧义） */
+function pickUsers(names, codes, params) {
+  if (!names.size && !codes.size) return []
   return getUserListMock({ ...params, ...ALL })
-    .list.filter((u) => names.has(u.name))
-    .map((u) => ({ id: u.id, name: u.name }))
+    .list.filter((u) => names.has(u.name) || codes.has(String(u.code || '').toUpperCase()))
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      code: u.code || '',
+      departmentId: u.department?.id ?? u.departmentId ?? null,
+      departmentName: u.department?.name || ''
+    }))
 }
 
 /**
  * 批量反查导入关联对象
- * @param data { customerUnitNames, customerNames, deptNames, userNames, activeUserNames, takenCustomerNames }
+ * @param data { customerUnitNames, customerNames, deptNames, userNames, activeUserNames, userCodes, activeUserCodes, takenCustomerNames }
  * @returns 各类命中的候选；客户附带等级/上级/下级名称（拜访导入带出用）
  */
 export function resolveImportRefsMock(data = {}) {
@@ -65,8 +76,10 @@ export function resolveImportRefsMock(data = {}) {
   return {
     customers,
     depts,
-    users: pickUsers(toSet(data.userNames), {}),
-    activeUsers: pickUsers(toSet(data.activeUserNames), { status: 1 }),
+    users: pickUsers(toSet(data.userNames), toCodeSet(data.userCodes), {}),
+    activeUsers: pickUsers(toSet(data.activeUserNames), toCodeSet(data.activeUserCodes), {
+      status: 1
+    }),
     // 客户名称全系统唯一：返回已被占用的名称（含审批中/已驳回及在途改名），供客户导入预检
     takenCustomerNames: [...toSet(data.takenCustomerNames)].filter((n) => isCustomerNameTaken(n))
   }

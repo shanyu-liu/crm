@@ -71,7 +71,8 @@ export function toPayload(
     ownerId: extra.ownerId,
     ownerName: extra.ownerName,
     deliveryDeptIds: m.deliveryDeptIds || [],
-    biddingId: m.biddingId ?? null,
+    // 下拉「无」在模型里是哨兵值（见 contractBiddingOptions），存储上不关联项目统一为 null
+    biddingId: typeof m.biddingId === 'number' ? m.biddingId : null,
     customerId: m.customerId ?? null,
     customerName: extra.customerName,
     businessUnitId: m.businessUnitId ?? null,

@@ -7,7 +7,7 @@ export const CRAWLER_IMPORT_FIELDS: ImportFieldDef[] = [
     required: false,
     type: 'text',
     width: 30,
-    hint: '选填，填写已生效客户档案的全称'
+    hint: '选填，填写审批通过的客户档案的全称'
   },
   {
     prop: 'url',

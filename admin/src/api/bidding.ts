@@ -1,6 +1,7 @@
 import request from '@/utils/http'
 import type { BidDocAttachment } from './bidDocument'
 import type { CostEstimationFile } from './opportunity'
+import type { MarketOwnerRef } from '@/utils/biddingOwners'
 
 export type { CostEstimationFile } from './opportunity'
 
@@ -44,15 +45,20 @@ export interface Bidding {
   targetAmount: number | null
   bidDeadline: string
   openTime: string | null
-  /** 内部流程状态，供审批和标书流程使用；页面投标结果读取 bidResult */
-  status: string
-  /** 投标结果：未登记为空，项目作废保留作废前的结果 */
+  /**
+   * 投标结果：已中标/未中标/已流标/已废标，未登记为空。由未作废的开标结果条目派生：
+   * 任一条已中标即已中标，否则取主条目的结果状态；已作废条目保留但不计入，全部作废后为空
+   */
   bidResult?: string
   /**
    * 项目状态（立项审批）：待提交/已提交/审批中/审批通过/已驳回
-   * 只由立项审批流程写入；已提交/审批中锁定项目信息，审批通过后投标状态由待审核推进为已立项
+   * 只由立项审批流程写入；已提交/审批中锁定项目信息
    */
   approvalStatus: string
+  /** 立项日：立项审批通过时间（只读派生）；未通过为空串，存量无申请单的项目取创建时间 */
+  initApprovedTime?: string
+  /** 是否已作废：作废后归档只读，界面项目状态显示「项目作废」；恢复后立项审批状态原样保留 */
+  voided: boolean
   /** 是否已被合并（合并态从状态维度剥离，不占用 status 值） */
   merged: boolean
   /** 中标金额(万元)：开标公示的中标金额 */
@@ -69,12 +75,6 @@ export interface Bidding {
   score: string | null
   /** 投标结果说明 */
   resultRemark: string
-  /** 未中标/废标归因（未登记时为 null） */
-  attribution?: {
-    types: string[]
-    reason: string
-    suggestion: string
-  } | null
   /** 主开标结果（最近中标条目，无中标取最近一条；未登记时为 null） */
   openResult?: OpenResult | null
   /** 全部开标结果条目（一项目可登记多条，按中标标段区分；按登记先后排列） */
@@ -91,12 +91,17 @@ export interface Bidding {
   announcementId: number | null
   /** 项目类型，候选值为支撑型/自营型和紧密型的业务类型 */
   projectType: string
-  /** 项目所在区域 */
-  region: string
+  /** 所属地区：省市路径，如 ['江苏省','南京市']，直辖市只有一级，未填为 [] */
+  region: string[]
   /** 招标公告发布时间 */
   announceTime: string | null
-  /** 市场负责人姓名，多个姓名以顿号分隔 */
+  /**
+   * 市场负责人展示串（服务端读取时派生，只读）：按填写顺序以顿号分隔，
+   * 同名人员写成「姓名（工号）」，无编号的历史项照原文。列表列、导出与筛选共用此口径
+   */
   marketOwner: string
+  /** 市场负责人条目（权威存储）：按填写顺序保存人员编号，无编号的为历史原文 */
+  marketOwners?: MarketOwnerRef[]
   /** 废标/流标原因 */
   failReason: string
   /** 关联合同 ID（中标后打通业绩归档） */
@@ -121,10 +126,12 @@ export interface Bidding {
    * winContractId 为项目首份合同 id，winContractName 为全部名称「、」拼接
    */
   winContracts?: { id: number; name: string; code: string; status: string }[]
-  /** 开标结果作废状态（仅详情接口返回，读取时派生；作废通过即结果清空，故无「已作废」） */
+  /** 开标结果作废状态（仅详情接口返回，读取时派生；项目级只汇总审批中，作废通过的条目在条目 voidStatus 上显示「已作废」） */
   resultVoidStatus?: '正常' | '作废审批中'
   /** 开标结果作废申请原因（审批中时有值） */
   resultVoidReason?: string
+  /** 仅详情接口返回：当前用户不在项目数据范围内、凭质疑审核人 / 改进措施负责人身份查看，只含基本信息 */
+  handlerOnlyAccess?: boolean
   /**
    * 原合同 ID：到期后需重新招标的那份在手合同，续标必填（bidType='续标'）
    *
@@ -171,8 +178,6 @@ export interface Bidding {
   deliveryOwnerName?: string
   createTime: string
   updateTime: string
-  /** 作废前状态（作废时留存，恢复时还原；未作废为 null） */
-  preVoidStatus?: string | null
 }
 
 /** 招标文件 */
@@ -227,14 +232,14 @@ export interface BiddingListParams {
   customerName?: string
   /** 投标单位（投标单位主体名称，模糊匹配） */
   bidderUnit?: string
-  /** 负责人姓名 */
-  ownerName?: string
-  /** 交付负责人姓名（模糊匹配） */
-  deliveryOwnerName?: string
-  /** 市场负责人（模糊匹配） */
-  marketOwner?: string
-  /** 内部流程状态；项目作废用于归档筛选 */
-  status?: string
+  /** 投标负责人的人员档案编号（精确匹配，不按姓名匹配） */
+  ownerId?: number | string
+  /** 交付负责人的人员档案编号（精确匹配，多名交付负责人中任一命中即可） */
+  deliveryOwnerId?: number | string
+  /** 市场负责人的人员档案编号（精确匹配，多名市场负责人中任一命中即可） */
+  marketOwnerId?: number | string
+  /** 作废分区：true 只返回已作废项目，缺省只返回未作废项目 */
+  voided?: boolean
   /** 投标结果（四种结果之一） */
   bidResult?: string
   /** 项目状态（立项审批五值之一） */
@@ -261,7 +266,15 @@ export function getBiddingList(params?: BiddingListParams) {
 }
 
 /**
- * 恢复作废项目：还原至作废前状态（无留存则回「待审核」）
+ * 作废招投标项目：立项审批状态与投标结果原样保留；已驳回、立项审批在途的项目不可作废
+ * POST /admin/crm/bidding/void/:id
+ */
+export function voidBidding(id: number) {
+  return request.post({ url: `/admin/crm/bidding/void/${id}` })
+}
+
+/**
+ * 恢复作废项目：取消作废标记，立项审批状态与投标结果原样保留
  * POST /admin/crm/bidding/restore/:id
  */
 export function restoreBidding(id: number) {
@@ -328,7 +341,7 @@ export function uploadDocument(data: {
   fileName: string
   fileSize: number
   description?: string
-  /** 投标截止时间：随招标文件填写并回写项目（已投标后冻结，服务端剔除） */
+  /** 投标截止时间：随招标文件填写并回写项目（任何状态下都可修改） */
   bidDeadline?: string
   /** 公告发布时间：随招标文件填写并回写项目（开标时间只在基本信息里完善，不随上传） */
   announceTime?: string | null
@@ -354,18 +367,7 @@ export function applyVoid(data: { targetType: VoidTargetType; targetId: number; 
   return request.post({ url: '/admin/crm/bidding/void/apply', data })
 }
 
-/**
- * 审批作废申请（通过：文件/竞对作废留痕、开标结果清空退回已投标；驳回：恢复正常）
- * POST /admin/crm/bidding/void/approve
- */
-export function approveVoid(data: {
-  targetType: VoidTargetType
-  targetId: number
-  pass: boolean
-  comment?: string
-}) {
-  return request.post({ url: '/admin/crm/bidding/void/approve', data })
-}
+// 作废审批不在前端单独调用：由审批人在工作台审批中心处理（统一审批接口 → 适配层 approveVoidMock）
 
 /** 开标结果公示附件（原型阶段仅记录文件名与大小） */
 export interface OpenResultAttachment {
@@ -385,7 +387,7 @@ export interface OpenResult {
   winSection: string
   /** 我司排名（文本录入，支持「并列第2」等表述） */
   winRank: string | null
-  /** 作废状态（详情读取时派生：正常 / 作废审批中） */
+  /** 作废状态（详情读取时派生：正常 / 作废审批中 / 已作废；已作废条目保留只读，不计入投标结果） */
   voidStatus?: string
   /** 作废申请原因（作废审批中时有值） */
   voidReason?: string
@@ -417,7 +419,7 @@ export interface OpenResult {
   publishLinks: string[]
   /** 公示链接/附件——上传的附件，可传多个（与 publishLinks 独立，未上传为空数组） */
   publishAttachments: OpenResultAttachment[]
-  /** 开标一览表附件，可传多个；中标、未中标必填（快捷创建的结果可能为空，编辑时补传） */
+  /** 开标一览表附件，可传多个；中标、未中标必填（快捷创建的项目不校验，可为空） */
   openSummaryAttachments: OpenResultAttachment[]
   /** 附件：开标相关的其他材料，可传多个，选填（未上传为空数组） */
   resultAttachments: OpenResultAttachment[]
@@ -468,17 +470,6 @@ export interface ResultPayload {
  */
 export function registerResult(id: number, data: ResultPayload) {
   return request.post({ url: `/admin/crm/bidding/result/register/${id}`, data })
-}
-
-/**
- * 提交未中标归因
- * POST /admin/crm/bidding/result/attribution/:id
- */
-export function submitAttribution(
-  id: number,
-  data: { types: string[]; reason: string; suggestion?: string }
-) {
-  return request.post({ url: `/admin/crm/bidding/result/attribution/${id}`, data })
 }
 
 /**

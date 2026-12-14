@@ -7,6 +7,7 @@ import {
   type OpportunityListColumnsSource
 } from '../list/exportConfig'
 import { useExcelExport } from '@/composables/useExcelExport'
+import { buildPendingAssignQuery } from './queryHelpers'
 
 /** 商机分配筛选表单（与列表页 filterForm 同构） */
 export interface PendingAssignFilterForm {
@@ -14,17 +15,19 @@ export interface PendingAssignFilterForm {
   code: string
   name: string
   customerName: string
+  /** 所在区域省市路径，空数组表示不限 */
+  regionPath: string[]
   /** 商机状态（stage 枚举） */
   stage: number | undefined
   /** 商机来源（source 枚举） */
   source: number | undefined
-  /** 线索等级（A/B/C） */
+  /** 商机等级（A/B/C） */
   leadLevel: string | undefined
   /** 项目类型（单值，命中 businessTypes 数组即匹配） */
   businessType: number | undefined
   creatorId: number | undefined
-  /** 负责人 */
-  ownerId: number | undefined
+  /** 负责人多选，空数组表示不限 */
+  ownerIds: number[]
   /** 分配状态筛选：1待分配 2已分配 */
   assignStatus: number | undefined
   /** 创建时间范围 [起, 止] */
@@ -42,23 +45,7 @@ export function usePendingAssignExport(
 ) {
   const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
     fetchAll: () =>
-      fetchAllPages((p) =>
-        getPendingAssignList({
-          code: filterForm.code || undefined,
-          name: filterForm.name || undefined,
-          customerName: filterForm.customerName || undefined,
-          stage: filterForm.stage,
-          source: filterForm.source,
-          leadLevel: filterForm.leadLevel,
-          businessType: filterForm.businessType,
-          creatorId: filterForm.creatorId,
-          ownerId: filterForm.ownerId,
-          assignStatus: filterForm.assignStatus,
-          startTime: filterForm.createTimeRange?.[0],
-          endTime: filterForm.createTimeRange?.[1],
-          ...p
-        })
-      ),
+      fetchAllPages((p) => getPendingAssignList({ ...buildPendingAssignQuery(filterForm), ...p })),
     columns: buildOpportunityListExportColumns(source),
     fileName: '商机分配'
   })

@@ -32,7 +32,9 @@ function unit(id, customerId, parentId, name, unitType, manager, region, status 
     unitType,
     managerName: manager[0],
     managerTitle: manager[1],
-    managerPhone: manager[2],
+    // 种子座机按「区号-号码」两段书写（025-8812-3400 → 025-88123400），
+    // 满足与关键人同一条联系电话规则，存量单元原样编辑提交不会被格式校验拦下
+    managerPhone: manager[2].replace(/^(0\d{2,3}-\d{4})-(\d{3,4})$/, '$1$2'),
     province: region[0],
     city: region[1],
     status,

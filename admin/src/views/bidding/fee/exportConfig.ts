@@ -1,11 +1,12 @@
 // 投标费用导出配置：主表列与费用列表列一模一样（字段/顺序/表头），由列表列派生；
-// 展期记录明细 Sheet 不属于列表，保持独立列定义。从 index.vue 抽离控制文件行数
+// 延期记录明细 Sheet 不属于列表，保持独立列定义。从 index.vue 抽离控制文件行数
 import type { Ref } from 'vue'
 import {
   getFeeList,
   getExtensionList,
   getRepayList,
   getOverdueFeedbackList,
+  overdueFeedbackStatusText,
   type BiddingFee,
   type FeeListParams
 } from '@/api/biddingFee'
@@ -29,7 +30,8 @@ export interface FeeFilterForm {
   payoutStatus: string
   applyDeptId: number | null
   industryLine: string
-  applicant: string
+  /** 发起人：所选人员的人员档案编号（D83，未选为 null） */
+  applicantId: number | null
   payerUnit: string
   payeeAccount: string
   voidStatus: string
@@ -51,7 +53,7 @@ export function emptyFeeFilter(): FeeFilterForm {
     payoutStatus: '',
     applyDeptId: null,
     industryLine: '',
-    applicant: '',
+    applicantId: null,
     payerUnit: '',
     payeeAccount: '',
     voidStatus: '',
@@ -73,7 +75,7 @@ export function toFeeListParams(f: FeeFilterForm): FeeListParams {
     payoutStatus: f.payoutStatus || undefined,
     applyDeptId: f.applyDeptId ?? undefined,
     industryLine: f.industryLine || undefined,
-    applicant: s(f.applicant),
+    applicantId: f.applicantId ?? undefined,
     payerUnit: s(f.payerUnit),
     payeeAccount: s(f.payeeAccount),
     voidStatus: f.voidStatus || undefined,
@@ -105,14 +107,14 @@ const feeFormatters: ExportFormatterMap = {
           .join('、')
       : ''
 }
-// 展期记录明细的主记录关联列：费用申请ID + 费用类型
+// 延期记录明细的主记录关联列：费用申请ID + 费用类型
 const feeParentColumns = [
   { prop: 'code', label: '费用申请ID' },
   { prop: 'feeType', label: '费用类型' }
 ]
 
 /**
- * 费用导出组合式：主表列跟随费用列表列 + 展期子明细
+ * 费用导出组合式：主表列跟随费用列表列 + 延期子明细
  * @param filterForm 当前费用筛选表单(reactive)
  * @param listColumns 费用列表已加载的列（DynamicTable columns-loaded 回传）
  * @param hiddenCodes 费用列表当前隐藏的列
@@ -163,7 +165,7 @@ export function useFeeExport(
         ]
       },
       {
-        name: '展期记录',
+        name: '延期记录',
         fetch: async (row) => {
           const { data } = await getExtensionList(row.id as number)
           return (data || []) as unknown as Record<string, unknown>[]
@@ -172,7 +174,8 @@ export function useFeeExport(
         columns: [
           { prop: 'newDueDate', label: '申请延期后到期日' },
           { prop: 'reason', label: '延期原因' },
-          { prop: 'status', label: '申请状态' },
+          // 表头与费用详情「延期记录」页签的「状态」列同名
+          { prop: 'status', label: '状态' },
           { prop: 'reviewer', label: '审核人' },
           { prop: 'reviewTime', label: '审核时间' },
           { prop: 'reviewComment', label: '审核意见' },
@@ -217,12 +220,12 @@ export function useFeeExport(
         parentColumns: feeParentColumns,
         columns: [
           { prop: 'code', label: '反馈单号' },
-          { prop: 'dueDateSnapshot', label: '提交时预计回款日' },
+          { prop: 'dueDateSnapshot', label: '提交时预计回款时间' },
           { prop: 'overdueDaysSnapshot', label: '提交时超期天数' },
           { prop: 'unconfirmedSnapshot', label: '提交时未确认金额(元)' },
           { prop: 'reason', label: '未还原因' },
           { prop: 'nextRemindTime', label: '下次提醒时间' },
-          { prop: 'status', label: '状态' },
+          { prop: 'status', label: '状态', formatter: (v) => overdueFeedbackStatusText(v) },
           { prop: 'reviewer', label: '审核人' },
           { prop: 'reviewTime', label: '审核时间' },
           { prop: 'reviewComment', label: '审核意见' },

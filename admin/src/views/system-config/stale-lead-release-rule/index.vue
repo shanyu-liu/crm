@@ -3,8 +3,13 @@
     <ElCard shadow="never" class="config-card">
       <template #header>
         <div class="card-header">
-          <span class="card-title">线索与商机超时释放规则</span>
-          <AuditLogButton entity-type="staleLeadReleaseRule" :entity-id="1" />
+          <!-- 页面标题与菜单名、操作日志名称统一为「超时释放规则」 -->
+          <span class="card-title">超时释放规则</span>
+          <AuditLogButton
+            v-if="can('audit-log')"
+            entity-type="staleLeadReleaseRule"
+            :entity-id="1"
+          />
         </div>
       </template>
 
@@ -45,7 +50,7 @@
               <ElSwitch v-model="config.opportunityEnabled" />
             </div>
             <p class="rule-tip"
-              >启用后，待跟进且符合公海条件的商机超时未跟进时自动释放至商机公海。</p
+              >启用后，符合公海条件的商机超时未跟进时自动释放至商机公海。</p
             >
           </div>
         </ElFormItem>
@@ -69,7 +74,7 @@
           </div>
         </ElFormItem>
 
-        <ElFormItem>
+        <ElFormItem v-if="can('edit')">
           <ElButton type="primary" :loading="loading" @click="saveConfig">保存配置</ElButton>
         </ElFormItem>
       </ElForm>
@@ -86,8 +91,13 @@
     saveStaleLeadReleaseRule,
     type StaleLeadReleaseRule
   } from '@/api/staleLeadRelease'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'StaleLeadReleaseRule' })
+
+  // 按钮权限：无保存权限时隐藏「保存配置」，表单仍可浏览，提交由接口守卫兜底
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:stale-lead-release-rule:${action}`)
 
   const config = reactive<StaleLeadReleaseRule>({
     clueEnabled: false,

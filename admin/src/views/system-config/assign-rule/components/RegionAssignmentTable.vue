@@ -41,10 +41,11 @@
             </ol>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="操作" width="120" fixed="right">
+        <ElTableColumn v-if="canUpdate || canRemove" label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <div class="op-actions">
               <ElButton
+                v-if="canUpdate"
                 link
                 type="primary"
                 :disabled="!canEdit"
@@ -53,6 +54,7 @@
                 编辑
               </ElButton>
               <ElButton
+                v-if="canRemove"
                 link
                 type="danger"
                 :disabled="!canEdit"
@@ -94,7 +96,7 @@
   import type { ClueRegionAssignment } from '@/api/clue'
   import { formatRegionPath } from '@/utils/constants/chinaRegion'
   import { buildAssignmentUserLabels } from '../regionAssignmentDraft'
-  import type { RegionAssignmentUser } from '../regionAssignmentExcel'
+  import { formatPersonRecordRef, type RegionAssignmentUser } from '../regionAssignmentExcel'
 
   const PAGE_SIZES = [20, 50, 100]
   // ①-⑳ 显示轮流顺序，超过 20 人退回数字序号
@@ -107,6 +109,9 @@
     rows: ClueRegionAssignment[]
     users: RegionAssignmentUser[]
     canEdit: boolean
+    /** 编辑、删除按钮权限；两者都无时隐藏整列 */
+    canUpdate?: boolean
+    canRemove?: boolean
   }>()
   const emit = defineEmits<{
     edit: [row: ClueRegionAssignment]
@@ -121,11 +126,11 @@
   const userById = computed(() => new Map(props.users.map((user) => [user.id, user])))
 
   function regionText(row: ClueRegionAssignment) {
-    return row.regionPaths.map(formatRegionPath).join('、') || '—'
+    return row.regionPaths.map(formatRegionPath).join('、') || '-'
   }
 
   function nameOf(id: number) {
-    return userLabels.value.get(id) || `用户 ID ${id}`
+    return userLabels.value.get(id) || formatPersonRecordRef(id)
   }
 
   /** 停用或已删除人员的状态标签；启用人员返回空串 */

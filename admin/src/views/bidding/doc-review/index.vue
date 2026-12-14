@@ -9,7 +9,11 @@
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="关联招投标项目">
-          <ElInput v-model="filterForm.biddingName" placeholder="输入项目名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.biddingName"
+            :fetcher="searchBiddingNames"
+            placeholder="请选择项目名称"
+          />
         </ElFormItem>
         <ElFormItem label="标书名称">
           <ElInput v-model="filterForm.docName" placeholder="输入标书名称" clearable />
@@ -39,7 +43,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="申请人">
-          <ElInput v-model="filterForm.applicant" placeholder="输入申请人" clearable />
+          <RemotePersonSelect v-model="filterForm.applicantId" placeholder="请选择申请人" />
         </ElFormItem>
         <ElFormItem label="提交时间">
           <ElDatePicker
@@ -159,6 +163,9 @@
     type BidDocReview
   } from '@/api/bidDocument'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
+  import { searchBiddingNames } from '@/components/business/RemoteNameSelect/sources'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
@@ -191,7 +198,8 @@
     docName: '',
     reviewType: '',
     reviewStatus: '',
-    applicant: ''
+    // 申请人存人员档案编号（D83），未选为 null
+    applicantId: null as number | null
   })
   const dateRange = ref<[string, string] | null>(null)
 
@@ -220,7 +228,7 @@
       docName: filterForm.docName || undefined,
       reviewType: filterForm.reviewType || undefined,
       reviewStatus: filterForm.reviewStatus || undefined,
-      applicant: filterForm.applicant || undefined,
+      applicantId: filterForm.applicantId ?? undefined,
       startTime: dateRange.value?.[0] || undefined,
       endTime: dateRange.value?.[1] || undefined,
       // 待本人审核：按登录人 ID 过滤激活节点审核人
@@ -257,7 +265,7 @@
       docName: '',
       reviewType: '',
       reviewStatus: '',
-      applicant: ''
+      applicantId: null
     })
     dateRange.value = null
     handleSearch()
@@ -295,15 +303,11 @@
     return isPending(row) && row.currentReviewerId === currentUserId.value
   }
 
-
   /**
    * 重新发起：已结束（驳回/撤回）且为最新一轮才可整改后重投
    */
   function canResubmit(row: BidDocReview) {
-    return (
-      (row.reviewStatus === '已驳回' || row.reviewStatus === '已撤回') &&
-      row.isLatestRound
-    )
+    return (row.reviewStatus === '已驳回' || row.reviewStatus === '已撤回') && row.isLatestRound
   }
 
   /**
@@ -330,7 +334,6 @@
     currentReview.value = row
     handleVisible.value = true
   }
-
 
   /** 撤回审核：整轮退回制作侧，节点全部重置，审核版本不递增 */
   async function handleWithdraw(row: BidDocReview) {

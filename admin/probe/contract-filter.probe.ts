@@ -121,8 +121,23 @@ function probeAll() {
   check('在审流程=无', { pendingAction: '无' }, (c) => !c.pendingAction)
   const vr = pick((c) => c.voidReason)
   check('作废原因', { voidReason: vr }, (c) => c.voidReason === vr)
-  const xd = pick((c) => c.expiryDate)
-  check('到期日期', { expiryRange: [xd, xd] }, (c) => day(c.expiryDate) === xd)
+  // 到期日期按有效到期日筛选：顺延审批通过的顺延到期日期优先（与列表列、导出同口径）
+  const due = (c: any) => c.extendedExpiryDate || c.expiryDate
+  const xd = pick(due)
+  check('到期日期', { expiryRange: [xd, xd] }, (c) => day(due(c)) === xd)
+  // 取一份已顺延的种子：按顺延后日期能命中，按原结束日期不命中（原结束日期与顺延日期不同时）
+  const ext = full.find((c) => c.extendedExpiryDate && c.extendedExpiryDate !== c.expiryDate)
+  if (ext) {
+    const nd = day(ext.extendedExpiryDate)
+    check('到期日期=顺延后日期', { expiryRange: [nd, nd] }, (c) => day(due(c)) === nd)
+    const od = day(ext.expiryDate)
+    const res = list(build({ ...createForm(), expiryRange: [od, od] }))
+    eq(
+      (res?.list || []).some((c: any) => c.id === ext.id),
+      false,
+      '已顺延合同按原结束日期不命中'
+    )
+  } else thinItems.push('到期日期=顺延后日期（种子无已顺延合同）')
   // 组合：原始字段 + 派生字段同时生效
   check(
     '组合 续签+国企',
@@ -157,7 +172,8 @@ async function main() {
   out(`断言：${asserted}`)
   out(`通过：${passed}`)
   out(`失败：${failures.length}`)
-  if (thinItems.length) out(`样本不足（期望集合为空或等于全量，筛选失效时无法区分）：${thinItems.join('；')}`)
+  if (thinItems.length)
+    out(`样本不足（期望集合为空或等于全量，筛选失效时无法区分）：${thinItems.join('；')}`)
   // 期望集合为空或等于全量的项无法证明筛选生效，按空跑处理
   const thin = asserted < 35 || full.length < 20 || thinItems.length > 0
   if (thin) out('[空跑警告] 断言数或样本不足，本次结果不可采信')

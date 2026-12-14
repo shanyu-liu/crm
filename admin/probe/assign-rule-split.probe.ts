@@ -7,6 +7,8 @@
 //   4) 线索规则停用只影响线索；保存留操作日志（clueAssignRule）
 //   5) 原爬虫线索规则读写接口已下线（审核有效的爬虫线索与其余线索共用线索规则）
 
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { boot } from './entry'
 
 let passed = 0
@@ -66,7 +68,7 @@ const OPP_REQUIRED = {
   contactPhone: '13800000000',
   budget: 10,
   businessTypes: [1],
-  industryLine: '电信',
+  businessRegion: '北京市/北京市',
   source: 4,
   leadLevel: 'A',
   leadObtainDate: '2026-01-01'
@@ -133,8 +135,12 @@ function probeOppOwnerOnCreate() {
     )
     const done = call('POST', '/admin/crm/opportunity-assign/batch', {
       data: { ids: [voided.id], ownerId: 8 }
-    })
-    eq(Number(done), 0, '分配校验｜批量分配跳过作废商机')
+    }) as any
+    eq(done?.count, 0, '分配校验｜批量分配不分配作废商机')
+    ok(
+      (done?.failures || []).some((f: any) => /已作废/.test(f.reason)),
+      `分配校验｜批量分配逐条报出作废原因 实际=${JSON.stringify(done?.failures)}`
+    )
   }
 }
 
@@ -298,6 +304,13 @@ function probeClueToggleAndAudit() {
   saveCfg(CLUE_CFG, { enabled: false })
   ok(logs('clueAssignRule').length > before, '线索规则｜保存留操作日志')
   eq(sysClue(['江苏省']).assignStatus, 1, '线索规则停用｜线索进待分配')
+  // 3.5.8.2-2：停用不等于「全部进公海」——手工录入仍归当前登录人，按市场人员分配的仍给市场负责人
+  eq(addClue(['江苏省']).ownerId, 1, '线索规则停用｜手工线索仍归当前登录人')
+  const byMarket = clueMod.addSystemClueMock(
+    { regionPath: ['江苏省'], detail: '探针系统线索', customerId: unitId },
+    { source: '探针系统衍生', sourceType: 3, preferOwnerId: 3, preferOwnerLabel: '市场人员' }
+  ) as any
+  eq(byMarket.ownerId, 3, '线索规则停用｜按市场人员分配的线索仍给市场负责人')
   const opp = addOpp({ supportFields: { serviceLocations: [['北京市']] } })
   eq(opp.assignStatus, 2, '线索规则停用｜不影响商机')
   saveCfg(CLUE_CFG, { enabled: true })
@@ -310,13 +323,32 @@ function probeCrawlerMerged() {
   ok(!reg.matchMock('PUT', CRAWLER_CFG), '爬虫规则｜旧保存接口已下线')
 }
 
+/** 3.5.8.2-1 / 3.5.8.2-2：适用范围提示与停用确认文案贴合实际分配行为 */
+function probeRuleTipText() {
+  const readSrc = (rel: string) => readFileSync(path.resolve(process.cwd(), 'src', rel), 'utf8')
+  const page = readSrc('views/system-config/assign-rule/index.vue')
+  const card = readSrc('views/system-config/assign-rule/components/RegionAssignRuleCard.vue')
+  ok(!page.includes('适用于手工录入、批量导入'), '提示文案｜适用范围不再含手工录入、批量导入')
+  ok(
+    page.includes('手工录入、批量导入的线索直接归当前登录人，不按本规则分配'),
+    '提示文案｜适用范围说明手工录入、批量导入归当前登录人'
+  )
+  ok(!card.includes('停用后新线索将全部进入公海池'), '提示文案｜停用确认不再写全部进公海')
+  ok(
+    card.includes('开启按市场人员分配的线索仍分给市场人员') &&
+      card.includes('手工录入、批量导入的线索仍归当前登录人'),
+    '提示文案｜停用确认说明市场人员与当前登录人例外'
+  )
+}
+
 /** 「新增」基线快照须为可读文本（放最后跑：前面各组已改过配置） */
 function probeBaselineReadable() {
   const base = logs('clueAssignRule').find((l: any) => l.action === 'create')
   const map: Record<string, string> = {}
   for (const c of base?.changes || []) map[c.label] = c.after
-  const text = map['地域人员映射'] || ''
-  ok(text.includes('→') && !text.includes('{'), `clueAssignRule基线｜地域人员映射可读：${text}`)
+  // 字段标签与字典字段 2608、REGION_RULE_FIELD_LABELS 同为「地域人员配置」
+  const text = map['地域人员配置'] || ''
+  ok(text.includes('→') && !text.includes('{'), `clueAssignRule基线｜地域人员配置可读：${text}`)
 }
 
 async function main() {
@@ -331,13 +363,15 @@ async function main() {
   probeRecommendPreview()
   probeClueToggleAndAudit()
   probeCrawlerMerged()
+  probeRuleTipText()
   probeBaselineReadable()
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))
   // 空跑守卫：断言数低于阈值说明某组提前返回，结论不可采信
   // 阈值 = 当前实际断言数：商机规则两组删除 38 → 37；路径覆盖放行与请求体校验 +4 → 41；
-  // 爬虫规则并入线索规则：删独立读写 4 条与爬虫基线 2 条、加旧接口下线 2 条 → 37
-  if (asserted < 37) out(`  ✗ 断言数 ${asserted} 低于阈值 37，探针疑似空跑`)
-  process.exit(failures.length || asserted < 37 ? 1 : 0)
+  // 爬虫规则并入线索规则：删独立读写 4 条与爬虫基线 2 条、加旧接口下线 2 条 → 37；
+  // 停用例外 2 条与提示文案 4 条 → 43
+  if (asserted < 43) out(`  ✗ 断言数 ${asserted} 低于阈值 43，探针疑似空跑`)
+  process.exit(failures.length || asserted < 43 ? 1 : 0)
 }
 main()

@@ -3,7 +3,9 @@
 import * as real from '../../src/utils/auditReport'
 import type { ExportSheet } from '../../src/utils/exportExcel'
 
-const exports: { fileName: string; sheets: ExportSheet[] }[] = ((globalThis as any).__probeExports ||= [])
+const exports: { fileName: string; sheets: ExportSheet[] }[] = ((
+  globalThis as any
+).__probeExports ||= [])
 
 export function reportExportAudit(fileName: string, sheets: ExportSheet[]): void {
   exports.push({ fileName, sheets })

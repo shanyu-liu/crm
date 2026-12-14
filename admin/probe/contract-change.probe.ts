@@ -217,6 +217,7 @@ function checkDeleteTargetCustomer() {
   const c = POST('/admin/crm/customer/add', {
     name: '探针改挂目标客户',
     taxNumber: 'PROBE-TAX-MOVE',
+    ownerId: 1,
     approverId: 3,
     approverName: '李四'
   })

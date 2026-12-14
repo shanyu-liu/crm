@@ -57,7 +57,37 @@ describe('resolveRegionMarketImportRow', () => {
           ],
           new Set()
         ),
-      /唯一在职人员/
+      /存在同名人员，请改填「姓名（工号）」或工号/
+    )
+  })
+
+  it('distinguishes same-name managers by employee code', () => {
+    const managers = [
+      { id: 3, name: '李四', code: 'GH-202601-0003-1', status: 1 },
+      { id: 4, name: '李四', code: 'GH-202601-0004-2', status: 1 }
+    ]
+    const row = { 配置范围: '省级', 省份: '河北省', 城市: '' }
+    assert.equal(
+      resolveRegionMarketImportRow(
+        { ...row, 市场人员: '李四（GH-202601-0004-2）' },
+        managers,
+        new Set()
+      ).managerId,
+      4
+    )
+    assert.equal(
+      resolveRegionMarketImportRow({ ...row, 市场人员: 'gh-202601-0003-1' }, managers, new Set())
+        .managerId,
+      3
+    )
+    assert.throws(
+      () =>
+        resolveRegionMarketImportRow(
+          { ...row, 市场人员: '王五（GH-202601-0003-1）' },
+          managers,
+          new Set()
+        ),
+      /姓名与工号不一致/
     )
   })
 })

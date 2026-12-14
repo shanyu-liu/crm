@@ -41,10 +41,11 @@
       </div>
       <div class="toolbar-actions">
         <ElButton :disabled="!hasChildNode" @click="toggleExpand">{{
-          isExpanded ? '折叠' : '展开'
+          isExpanded ? '收起' : '展开'
         }}</ElButton>
+        <!-- 新增与新增下级按 business-unit-add；编辑 / 删除分别按 business-unit-edit / -delete -->
         <ElButton
-          v-if="!readonly"
+          v-if="canAdd"
           type="primary"
           :icon="Plus"
           :disabled="!customerId"
@@ -74,8 +75,9 @@
           row.name
         }}</ElButton>
       </template>
+      <!-- 审批状态与客户、关键人同口径：有在途变更显示「变更审批中」 -->
       <template #col:approvalStatus="{ row }">
-        <ApprovalStatusBadge :status="approvalStatusText(row as unknown as BusinessUnitTreeNode)" />
+        <ApprovalStatusTag :record="row as unknown as BusinessUnitTreeNode" />
       </template>
       <template #col:status="{ row }">
         <ElTag :type="row.status === 1 ? 'success' : 'info'" size="small" disable-transitions>
@@ -83,9 +85,10 @@
         </ElTag>
       </template>
       <!-- 新增下级仅对审批通过的单元开放（未生效单元不能被挂靠）；审批中锁定编辑与删除 -->
-      <template #actions="{ row }">
+      <!-- 行内操作按按钮权限显示；全部无权限时整列隐藏 -->
+      <template v-if="hasAnyRowAction" #actions="{ row }">
         <ElButton
-          v-if="!readonly"
+          v-if="canAdd"
           link
           type="primary"
           :disabled="!isUnitApproved(row as unknown as BusinessUnitTreeNode)"
@@ -93,7 +96,7 @@
           >新增下级</ElButton
         >
         <ElButton
-          v-if="!readonly"
+          v-if="canEdit"
           link
           type="primary"
           :disabled="isApprovalLocked(row as unknown as BusinessUnitTreeNode)"
@@ -101,7 +104,7 @@
           >编辑</ElButton
         >
         <ElButton
-          v-if="!readonly"
+          v-if="canDelete"
           link
           type="danger"
           :disabled="isApprovalLocked(row as unknown as BusinessUnitTreeNode)"
@@ -109,6 +112,7 @@
           >删除</ElButton
         >
         <AuditLogButton
+          v-if="canCustomer('audit-log')"
           entity-type="customerBusinessUnit"
           :entity-id="(row as unknown as BusinessUnitTreeNode).id"
         />
@@ -130,7 +134,7 @@
 </template>
 
 <script setup lang="ts">
-  import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
+  import ApprovalStatusTag from './ApprovalStatusTag.vue'
   import { computed, ref, watch } from 'vue'
   import { useDebounceFn } from '@vueuse/core'
   import { ElMessage, ElMessageBox } from 'element-plus'
@@ -148,10 +152,23 @@
   import BusinessUnitFormDialog from './BusinessUnitFormDialog.vue'
   import BusinessUnitDetailDialog from './BusinessUnitDetailDialog.vue'
   import { isApprovalLocked } from '@/api/customerApproval'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'BusinessUnitTab' })
 
   const props = defineProps<{ customerId: number | null; readonly?: boolean }>()
+
+  // 按钮权限：操作日志按 customer:archive:audit-log；新增（含新增下级）/ 编辑 / 删除分别按
+  // business-unit-add / -edit / -delete，且只读打开（工作台）时三者都不提供
+  const { hasAuth } = useAuth()
+  const canCustomer = (action: string) => hasAuth(`customer:archive:${action}`)
+  const canWrite = (action: string) => !props.readonly && canCustomer(action)
+  const canAdd = computed(() => canWrite('business-unit-add'))
+  const canEdit = computed(() => canWrite('business-unit-edit'))
+  const canDelete = computed(() => canWrite('business-unit-delete'))
+  const hasAnyRowAction = computed(
+    () => canAdd.value || canEdit.value || canDelete.value || canCustomer('audit-log')
+  )
   // count-change：单元总数（含各层级，Tab 标题括号数字）；submitted：提交了审批，父级刷新审批流程 Tab
   const emit = defineEmits<{ 'count-change': [count: number]; submitted: [] }>()
 
@@ -264,11 +281,6 @@
   /** 单元是否已审批通过（存量无该字段视为通过） */
   function isUnitApproved(row: BusinessUnitTreeNode) {
     return !row.approvalStatus || row.approvalStatus === '审批通过'
-  }
-
-  /** 审批状态列需要展示完整状态；存量单元没有审批字段时按已通过处理。 */
-  function approvalStatusText(row: BusinessUnitTreeNode) {
-    return row.approvalStatus || '审批通过'
   }
 
   // 客户切换时重置筛选并重新加载

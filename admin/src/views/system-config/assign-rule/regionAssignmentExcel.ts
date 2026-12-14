@@ -1,6 +1,13 @@
 import type { ClueRegionAssignment } from '@/api/clue'
 import type { ImportFieldDef } from '@/utils/importExcel'
 import { CHINA_REGIONS, formatRegionPath } from '@/utils/constants/chinaRegion'
+import {
+  ambiguousPersonError,
+  filterByPersonRef,
+  parsePersonRef,
+  personNameMismatch,
+  type PersonRef
+} from '@/utils/importPerson'
 
 /** 地域分配表单及 Excel 使用的人员选项。 */
 export interface RegionAssignmentUser {
@@ -27,7 +34,7 @@ export const REGION_ASSIGNMENT_FIELDS: ImportFieldDef[] = [
     required: false,
     type: 'text',
     width: 36,
-    hint: '填写工号时本列供核对。旧表可用姓名或姓名（账号），多个用顿号分隔'
+    hint: '可填工号、姓名（工号）或姓名，同名人员须带工号；填写工号列时本列供核对，多个用顿号分隔'
   },
   {
     prop: 'employeeCodes',
@@ -48,15 +55,17 @@ export const REGION_ASSIGNMENT_NOTICE = [
 ]
 
 const itemSeparator = /[、，,]/
-const userIdPattern = /^用户 ID (\d+)$/
+// 「人员档案编号 {编号}」；兼容旧模板的「用户 ID {ID}」「用户ID{ID}」
+const userIdPattern = /^(?:人员档案编号|用户 ?ID) ?(\d+)$/
+
+/** 查不到人员或姓名无法回导时的写法，导入按人员档案编号匹配。 */
+export const formatPersonRecordRef = (id: number) => `人员档案编号 ${id}`
 
 const splitItems = (value: string) =>
   value
     .split(itemSeparator)
     .map((item) => item.trim())
     .filter(Boolean)
-
-const withAccount = (user: RegionAssignmentUser) => `${user.name}（${user.username}）`
 
 /** 同地域或省市上下级均视为冲突。 */
 export function isRegionConflict(candidate: string[], occupied: string[][]): boolean {
@@ -80,19 +89,32 @@ function parseRegionPath(value: string): string[] {
   throw new Error(`「地域」包含无效地域「${value}」，请填写省或省/市全称`)
 }
 
-function resolveUserId(value: string, users: RegionAssignmentUser[], byCode: boolean): number {
-  const qualified = value.replace(/\(([^()]*)\)$/, '（$1）')
+// 「工号」专列兼容非标准格式的旧工号：认不出工号格式时按原文整体当工号比较
+function toPersonRef(value: string, byCode: boolean): PersonRef {
+  const ref = parsePersonRef(value)
+  return byCode && !ref.code ? { text: ref.text, name: '', code: ref.text.toUpperCase() } : ref
+}
+
+// 按「人员档案编号」（含旧写法「用户 ID」）、工号、「姓名（工号）」或姓名筛出候选
+function matchUsers(
+  value: string,
+  ref: PersonRef,
+  users: RegionAssignmentUser[]
+): RegionAssignmentUser[] {
   const id = userIdPattern.exec(value)?.[1]
-  const field = byCode ? '工号' : '对应人员'
-  const matches = users.filter((user) => {
-    if (id) return user.id === Number(id)
-    if (byCode) return user.code.toUpperCase() === value.toUpperCase()
-    return user.name === value || (user.username && withAccount(user) === qualified)
-  })
-  if (!matches.length) throw new Error(`「${field}」中找不到「${value}」`)
-  if (matches.length > 1)
-    throw new Error(`「${field}」中「${value}」存在同名或重复工号，请核对人员工号`)
-  if (matches[0].status !== 1) throw new Error(`「${field}」中「${value}」对应的人员已停用`)
+  if (id) return users.filter((user) => user.id === Number(id))
+  return filterByPersonRef(ref, users)
+}
+
+function resolveUserId(value: string, users: RegionAssignmentUser[], byCode: boolean): number {
+  const label = `「${byCode ? '工号' : '对应人员'}」中`
+  const ref = toPersonRef(value, byCode)
+  const matches = matchUsers(value, ref, users)
+  if (!matches.length) throw new Error(`${label}找不到「${value}」`)
+  if (matches.length > 1) throw new Error(ambiguousPersonError(ref, label))
+  const mismatch = personNameMismatch(ref, matches[0], label)
+  if (mismatch) throw new Error(mismatch)
+  if (matches[0].status !== 1) throw new Error(`${label}「${value}」对应的人员已停用`)
   return matches[0].id
 }
 
@@ -140,7 +162,7 @@ export function mergeRegionAssignment(
     : rows.map((row, index) => (index === existingIndex ? assignment : row))
 }
 
-/** 按配置顺序输出地域和人员；同名人员附上账号以便回导。 */
+/** 按配置顺序输出地域和人员；同名人员附上工号以便回导。 */
 export function buildRegionAssignmentExportRows(
   rows: ClueRegionAssignment[],
   users: RegionAssignmentUser[]
@@ -150,21 +172,23 @@ export function buildRegionAssignmentExportRows(
   for (const user of users) nameCounts.set(user.name, (nameCounts.get(user.name) ?? 0) + 1)
   return rows.map((row) => ({
     regions: row.regionPaths.map(formatRegionPath).join('、'),
-    employeeCodes: row.userIds.map((id) => usersById.get(id)?.code || `用户 ID ${id}`).join('、'),
+    employeeCodes: row.userIds
+      .map((id) => usersById.get(id)?.code || formatPersonRecordRef(id))
+      .join('、'),
     assignees: row.userIds
       .map((id) => {
         const user = usersById.get(id)
-        if (!user) return `用户 ID ${id}`
+        if (!user) return formatPersonRecordRef(id)
         const duplicateName = (nameCounts.get(user.name) ?? 0) > 1
-        const label = duplicateName ? withAccount(user) : user.name
+        const label = duplicateName ? `${user.name}（${user.code}）` : user.name
         if (
           !label ||
           label !== label.trim() ||
           itemSeparator.test(label) ||
           userIdPattern.test(label) ||
-          (duplicateName && (!user.username || nameCounts.has(label)))
+          (duplicateName && (!user.code || nameCounts.has(label)))
         ) {
-          return `用户 ID ${id}`
+          return formatPersonRecordRef(id)
         }
         return label
       })

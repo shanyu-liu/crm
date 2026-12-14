@@ -16,6 +16,7 @@ import {
   runAsApproverOf
 } from './currentDataScope'
 import { alignPersonIdsByName, backfillHandlerIdsByUniqueName } from './organization'
+import { normalizeOpportunityDuplicateContact } from './opportunityDomain'
 
 const FLOW_KEY = 'opportunityCreate'
 const NODE_NAME = '重复商机创建审批'
@@ -283,10 +284,17 @@ export function submitOpportunityDuplicateApprovalMock(data = {}, duplicateMatch
   const matches = Array.isArray(duplicateMatches) ? duplicateMatches : []
   if (!matches.length) throw new Error('未检测到重复商机，无需提交重复审批')
   const applicantId = getAuditOperatorId() ?? currentUser().id
+  // 在途限制按「同申请人 + 同所属客户 + 同联系人姓名」：不同客户联系人组合可同时在途
+  const customerId = data.customerId ?? null
+  const contactName = normalizeOpportunityDuplicateContact(data.contactName)
   const pending = requests.find(
-    (item) => item.status === '审批中' && item.submitterId === applicantId
+    (item) =>
+      item.status === '审批中' &&
+      item.submitterId === applicantId &&
+      (item.opportunityFields?.customerId ?? null) === customerId &&
+      normalizeOpportunityDuplicateContact(item.opportunityFields?.contactName) === contactName
   )
-  if (pending) throw new Error('已有重复商机创建审批在途，请勿重复提交')
+  if (pending) throw new Error('该客户联系人已有重复商机创建审批在途，请勿重复提交')
   const request = createRequest(data, matches)
   requests.unshift(request)
   recordAudit({

@@ -4,7 +4,7 @@
     <div class="drawer-intro">
       <div class="drawer-intro__eyebrow">商机管理</div>
       <h2>录入商机基本信息</h2>
-      <p>完善客户、业务和项目类型信息，提交后系统将按规则分配负责人。</p>
+      <p>完善客户、业务和项目类型信息，提交后负责人为创建人。</p>
     </div>
     <OpportunityInfoEdit v-if="visible" ref="editRef" :edit-data="null" @success="handleSuccess" />
     <template #footer>

@@ -8,6 +8,9 @@ import {
   markOpportunityWonMock,
   revertOpportunityWonMock,
   markBiddingCreatedMock,
+  linkBiddingDraftMock,
+  unlinkBiddingDraftMock,
+  relinkBiddingDraftMock,
   getOpportunityDetailMock,
   getOpportunityCostEstimationsForBiddingMigrationMock
 } from './opportunity'
@@ -18,6 +21,9 @@ import {
   resolveRemindersMock
 } from './reminder'
 import { recordAudit, recordUpdate } from './auditLog'
+import { registerAuditReadGuard } from './auditLog'
+import { canAccessBiddingData } from './biddingEditGuard'
+import { getBiddingInitApprovalFlows } from './biddingInitApproval'
 import { registerAuditBaseline } from './auditBaseline'
 import {
   registerBiddingCostTarget,
@@ -36,8 +42,10 @@ import {
   getCustomerNameByIdMock,
   getCustomerGradeByIdMock,
   getCustomerIndustryLineByIdMock,
+  getCustomerRegionPathByIdMock,
   registerCustomerRefChecker
 } from './customer'
+import { parseRegionPath, regionPathError } from '@/utils/constants/chinaRegion'
 import { getBiddingLossClueRuleMock } from './biddingLossClue'
 import { bindBiddingOpenRemindSource } from './biddingOpenRemind'
 // 人员编号反查与人员 ID 对齐：organization 不 import 任何业务模块，无循环依赖
@@ -45,21 +53,31 @@ import {
   getUserCodeByIdMock,
   getUserDepartmentMock,
   getUserNameByIdMock,
-  getUserIdByNameMock,
   alignPersonIdsByName,
   uniqueUserIdByName
 } from './organization'
 import { isVoidedStatus, DEAD_STATUSES } from '@/config/contractRules'
-import { resolveDeliveryOwners, splitBiddingOwnerNames } from '@/utils/biddingOwners'
+import {
+  resolveDeliveryOwners,
+  splitBiddingOwnerNames,
+  backfillMarketOwnerRefs,
+  dedupeMarketOwnerRefs,
+  formatMarketOwnerLabels,
+  getMarketOwnerRefs,
+  getDeliveryOwnerIds,
+  resolveMarketOwnerId
+} from '@/utils/biddingOwners'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 import { nowDateTime } from '@/utils/dataprocess/format'
 // 作废项目写入守卫：叶子模块零依赖，本模块在底部注册状态查询函数（见 biddingEditGuard.ts 注释）
 import {
   assertBiddingEditable,
   assertBiddingWritable,
   assertBiddingDataAccess,
-  registerBiddingStatusResolver,
+  registerBiddingStateResolver,
   registerBiddingInitLockResolver,
   registerBiddingOwnerResolver,
+  isBiddingHandler,
   VOID_BIDDING_IDS
 } from './biddingEditGuard'
 import {
@@ -71,6 +89,11 @@ import {
   SUPER_ADMIN_NAME
 } from './currentUser'
 import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
+// 唯一性查重/编辑白名单只依赖字典/编排数据，不反向 import 业务模块；只在函数体内调用
+import { assertUniqueFields, getPlacementDataKeys } from './dict/uniqueCheck'
+
+/** 招投标基本信息表单位置（唯一性查重、编辑白名单按该位置的字段配置） */
+const BIDDING_FORM_LOC = { menu: 'bidding', subPage: 'bidding_detail', subModule: 'basic_info' }
 // 标书审核种子：直接读零 import 的叶子种子模块，不 import bidDocReview.mock
 // （后者反向依赖本模块，加这条边会反转求值顺序、撞 mockBiddings 的 TDZ，见 data/bidDocument.seed.ts 注释）
 import { mockDocReviews, mockMakings } from './data/bidDocument.seed'
@@ -99,6 +122,7 @@ import {
   assertInitEditable,
   isInitApproved,
   isInitLocked,
+  getInitApprovedTimeMock,
   seedInitHistoryOf
 } from './biddingInitApproval'
 
@@ -123,7 +147,7 @@ registerEntityFields(
     score: '评标得分',
     resultRemark: '结果备注',
     projectType: '项目类型',
-    region: '项目所在区域',
+    region: '所属地区',
     announceTime: '招标公告发布时间',
     marketOwner: '市场负责人',
     failReason: '废标/流标原因',
@@ -195,17 +219,13 @@ registerEntityFields('biddingResult', {
   bidResult: '投标结果',
   winRank: '中标排名',
   resultRemark: '结果备注',
-  // 未中标归因是嵌套对象，diffFields 按「父键.子键」逐项出行（标签同归因表单）
-  attribution: '未中标归因',
-  'attribution.types': '归因类型',
-  'attribution.reason': '详细原因',
-  'attribution.suggestion': '改进建议',
   ...VOID_FIELD_LABELS
 })
 
-// status：待审核/已立项/编标中/标书审核中/标书定稿/已投标/已中标/未中标/已流标/已废标/项目作废（merged=true 表示已合并）
+// 项目只有两类状态：立项审批状态 approvalStatus（待提交/已提交/审批中/审批通过/已驳回）
+// 与投标结果 bidResult（读取时由 openResults 派生）；作废用独立布尔 voided，合并用 merged
 // createType：商机转化/独立新建
-// createMode：常规创建（走立项审批，从待审核起步）/快捷创建（跳过立项审批，创建即已中标）
+// createMode：常规创建（走立项审批，从待提交起步）/快捷创建（跳过立项审批，创建即已中标）
 // 开标结果条目 id：一个项目可登记多条结果（按中标标段区分），条目 id 全局递增，作废按条目 id 定位
 let nextOpenResultId = 1
 const CREATE_MODE_NORMAL = '常规创建'
@@ -579,12 +599,7 @@ const mockBiddings = [
     winRank: '4',
     score: '78',
     resultRemark: '价格竞争激烈，排名第四未中标',
-    attribution: {
-      types: ['价格偏高', '技术方案'],
-      reason: '报价高于中标方约8%，且智能算法阐述不够深入。',
-      suggestion: '优化成本结构，加强技术方案先进性论证。'
-    },
-    description: '未中标结束，已登记归因',
+    description: '未中标结束',
     ownerId: 3,
     ownerName: '李娜',
     createTime: '2026-04-20 09:00:00',
@@ -815,12 +830,7 @@ const mockBiddings = [
     winRank: '3',
     score: '82.5',
     resultRemark: '技术响应完整但价格无优势，排名第三',
-    attribution: {
-      types: ['价格偏高'],
-      reason: '报价高于中标方约10%，价格竞争力不足。',
-      suggestion: '联合供应商优化设备采购成本。'
-    },
-    description: '未中标结束，已登记归因',
+    description: '未中标结束',
     ownerId: 3,
     ownerName: '李娜',
     createTime: '2026-05-02 09:00:00',
@@ -1017,7 +1027,7 @@ mockBiddings.push(
       budget,
       bidDeadline: openTime,
       openTime,
-      // stage 5 + result 1 → deriveStatus 落「已中标」，与快捷创建落库口径一致
+      // stage 5 + result 1 → deriveSeedResult 落「已中标」，与快捷创建落库口径一致
       stage: 5,
       result: 1,
       winAmount,
@@ -1032,17 +1042,15 @@ mockBiddings.push(
   )
 )
 
-// 由旧双字段 stage(1-6)+result(1-4) 推导单字段 status（十一值）
-// result=2(未中标) 拆为独立「未中标」态；已合并(stage=6)由 merged 布尔承载
-// 旧种子均为已建项目，stage<=1 映射为「已立项」（新态「待审核」仅新建时进入）
-function deriveStatus(stage, result) {
-  if (stage <= 1) return '已立项'
-  if (stage === 2) return '编标中'
-  // stage 3/4/5：已投标及之后，看结果
-  if (result === 1) return '已中标'
-  if (result === 2) return '未中标'
-  if (result === 4) return '已废标'
-  return '已投标' // result 为 null 或 3(待定)
+/**
+ * 由旧双字段 stage(1-6)+result(1-4) 推导种子的投标结果（只在种子归一化期使用，不落存储）
+ * - stage 3 及以上且 result 为 1/2/4 → 已中标/未中标/已废标
+ * - 其余（立项、编标、已投标未出结果、result=3 待定）→ 空，即未出结果
+ * 已合并(stage=6)由 merged 布尔承载
+ */
+function deriveSeedResult(stage, result) {
+  if (stage <= 2) return ''
+  return { 1: '已中标', 2: '未中标', 4: '已废标' }[result] || ''
 }
 
 // 招标单位关键词 → 地区（演示用，供未中标线索按地域自动分配命中）
@@ -1084,16 +1092,15 @@ function deriveRegionFromBidUnit(bidUnit) {
 }
 
 // 一次性归一化：旧种子数据 → 新数据模型（补齐新增字段、剥离已废弃字段）
-// 演示用作废项目 id 集合（在 normalize 阶段统一置「项目作废」）
-// 选型约束：避开被合同 biddingId 回指、被线索 sourceRefId 溯源、以及已合并(stage=6)的项目，
-// 保证每种作废前状态在默认列表中仍有剩余样本
+// 演示用作废项目 id 集合（在 normalize 阶段统一置 voided=true）
+// 选型约束：避开被合同 biddingId 回指、被线索 sourceRefId 溯源、以及已合并(stage=6)的项目
 // VOID_BIDDING_IDS 定义在 biddingEditGuard.ts（叶子模块），其它种子模块共用同一份
 
 /**
- * 演示用立项审批未通过的项目：投标状态统一回到「待审核」，项目状态按此表铺开五态样本
+ * 演示用立项审批未通过的项目：项目状态按此表铺开五态样本，均无投标结果
  * （「审批通过」样本由其余存量项目承载）。
- * 选型约束：均为已立项/编标中、无标书制作与审核轮次、未被合同 biddingId 或线索溯源引用，
- * 回退到待审核不会让下游关联读出矛盾（扫描结论见 crm-bidding-init-approval 记忆）。
+ * 选型约束：均为未出结果、无标书制作与审核轮次、未被合同 biddingId 或线索溯源引用，
+ * 回退到立项未通过不会让下游关联读出矛盾（扫描结论见 crm-bidding-init-approval 记忆）。
  * 已提交/审批中/已驳回 的申请单由文件末尾 seedInitApprovals 铺出，申请单是唯一写入方。
  */
 const SEED_INIT_PENDING = {
@@ -1195,26 +1202,27 @@ for (let i = 0; i < 20; i++) {
     ][i % 4],
     createTime: `2026-09-${String((i % 20) + 1).padStart(2, '0')} 12:00:00`,
     updateTime: `2026-09-${String((i % 20) + 1).padStart(2, '0')} 12:00:00`,
-    // 状态按「已立项 / 编标中 / 已中标」轮换，经 stage/result 交给下方 deriveStatus 推导，
-    // 使中标金额补齐、开标结果条目、立项审批样本等按正常顺序生效（不能事后直接覆盖 status）
+    // 投标结果按「未出结果 / 未出结果 / 已中标」轮换，经 stage/result 交给下方 deriveSeedResult 推导，
+    // 使中标金额补齐、开标结果条目、立项审批样本等按正常顺序生效
     stage: [1, 2, 3][i % 3],
     result: [null, null, 1][i % 3]
   })
 }
 
 mockBiddings.forEach((b) => {
-  b.status = deriveStatus(b.stage, b.result)
+  // 种子投标结果：只用于铺开标结果条目，项目上不落存储（读取时由 openResults 派生）
+  let seedResultStatus = deriveSeedResult(b.stage, b.result)
   if (SEED_FAILED_BIDDINGS[b.id]) {
-    b.status = '已流标'
+    seedResultStatus = '已流标'
     b.resultRemark = SEED_FAILED_BIDDINGS[b.id]
   }
   // 中标必须有中标金额：批量生成的已中标项目（37/41/45）继承模板时没带金额，按预算的 96% 补齐
-  if (b.status === '已中标' && b.winAmount == null && b.budget != null) {
+  if (seedResultStatus === '已中标' && b.winAmount == null && b.budget != null) {
     b.winAmount = Math.round(b.budget * 0.96 * 100) / 100
   }
   b.merged = b.stage === 6
   // 废标/流标原因沿用原结果说明；未中标的原因由归因承载，不落失败原因（与登记开标结果同口径）
-  b.failReason = ['已废标', '已流标'].includes(b.status) ? b.resultRemark || '' : ''
+  b.failReason = ['已废标', '已流标'].includes(seedResultStatus) ? b.resultRemark || '' : ''
   // 所属客户：只存 customerId，名称与行业线读取时按客户档案反查（客户可改名/改行业线）。
   // 有来源商机且未在 SEED_BIDDING_CUSTOMERS 指定的，留空由 backfillBiddingCustomers 从商机带出
   b.customerId =
@@ -1233,14 +1241,16 @@ mockBiddings.forEach((b) => {
   b.announcementId = b.announcementId ?? null
   b.projectType = b.projectType ?? '其他'
   // region 演示数据：从招标单位名称推导地区（供未中标→线索按地域自动分配命中）；
-  // 招标单位名不含关键词的按 id 轮换同一组地区，避免近七成项目所属地区空白
-  b.region =
+  // 招标单位名不含关键词的按 id 轮换同一组地区，避免近七成项目所属地区空白。
+  // 所属地区存省市数组，存量文本在此解析，对不上省市数据的清空
+  b.region = parseRegionPath(
     b.region ||
-    deriveRegionFromBidUnit(b.bidUnit) ||
-    BID_UNIT_REGION_RULES[b.id % BID_UNIT_REGION_RULES.length].region
+      deriveRegionFromBidUnit(b.bidUnit) ||
+      BID_UNIT_REGION_RULES[b.id % BID_UNIT_REGION_RULES.length].region
+  )
   // 公告发布时间：演示数据取投标截止前 20 天（公告在前、截止在后，与上传招标文件时的录入口径一致）
   b.announceTime = b.announceTime ?? deriveAnnounceDate(b.bidDeadline)
-  b.marketOwner = b.marketOwner ?? ''
+  // 市场负责人改按人员编号存 marketOwners，存量姓名串在下方演示数据补齐时统一回填
   // 交付负责人：存量项目未指定，留空
   b.deliveryOwnerId = b.deliveryOwnerId ?? null
   b.deliveryOwnerName = b.deliveryOwnerName ?? ''
@@ -1265,8 +1275,8 @@ mockBiddings.forEach((b) => {
     Array.isArray(b.attachments) && b.attachments.length
       ? b.attachments
       : [{ name: `${b.name}-投标报名表.pdf`, size: 150 }]
-  // 标的性质：历史种子无此字段，默认「新标」——续标是要挂原合同凭据的少数形态，
-  // 不给凭据的一律算新标（严格挂库口径），故默认值取新标而非留空
+  // 标的性质：历史种子无此字段，默认「新标」——续标是要关联原合同作为凭据的少数形态，
+  // 不给凭据的一律算新标（只认系统内合同的口径），故默认值取新标而非留空
   const seedOriginalContractId = SEED_RENEWAL_BIDDINGS[b.id]
   b.bidType = b.bidType ?? (seedOriginalContractId ? '续标' : '新标')
   b.originalContractId = b.originalContractId ?? seedOriginalContractId ?? null
@@ -1280,7 +1290,7 @@ mockBiddings.forEach((b) => {
   // 使「公示金额 = 实际金额」「不一致」「未落定」三种形态都有样本
   if (b.actualWinAmount === undefined) {
     b.actualWinAmount =
-      b.status === '已中标' && b.winAmount != null && b.id % 3 !== 2
+      seedResultStatus === '已中标' && b.winAmount != null && b.id % 3 !== 2
         ? b.id % 3 === 0
           ? Math.round(b.winAmount * 0.97 * 100) / 100
           : b.winAmount
@@ -1288,25 +1298,20 @@ mockBiddings.forEach((b) => {
   }
   // 创建方式：历史种子都是走立项流程建的，默认「常规创建」
   b.createMode = b.createMode ?? CREATE_MODE_NORMAL
-  // 作废前状态：历史种子均非作废态，默认 null
-  b.preVoidStatus = b.preVoidStatus ?? null
-  // 项目状态（立项审批）：存量项目均已立项，视为审批通过；演示样本回到待审核。
-  // 在途态先置「待提交」，由文件末尾的申请单种子推进到真实状态
+  // 项目状态（立项审批）：存量项目均已立项，视为审批通过；演示样本回到草稿。
+  // 在途态先置「待提交」，由文件末尾的申请单种子推进到真实状态；立项未通过的项目不可能已有投标结果
   if (SEED_INIT_PENDING[b.id]) {
-    b.status = '待审核'
+    seedResultStatus = ''
     b.approvalStatus = '待提交'
   } else {
     b.approvalStatus = b.approvalStatus ?? '审批通过'
   }
-  // 演示数据：批量置为「项目作废」，留存作废前状态供恢复演示
-  // 覆盖「已立项 / 编标中 / 已投标」三种作废前状态，避开被合同、线索溯源引用的项目
-  if (VOID_BIDDING_IDS.includes(b.id) && b.status !== '项目作废') {
-    b.preVoidStatus = b.status
-    b.status = '项目作废'
-  }
-  // 已进入结果态的项目补齐开标结果模块明细种子
-  const isResultState = ['已中标', '未中标', '已流标', '已废标'].includes(b.status)
-  const seedResult = isResultState
+  // 项目作废：独立布尔，与立项审批状态、投标结果互不覆盖。
+  // 演示作废项目选型均为未出结果的项目（避开被合同、线索溯源引用的项目），不铺结果条目
+  b.voided = VOID_BIDDING_IDS.includes(b.id)
+  if (b.voided) seedResultStatus = ''
+  // 已有投标结果的项目补齐开标结果模块明细种子
+  const seedResult = seedResultStatus
     ? {
         id: nextOpenResultId++,
         biddingId: b.id,
@@ -1315,16 +1320,16 @@ mockBiddings.forEach((b) => {
         // 项目周期：以开标日为项目起点；未中标项目结束期压在近 30 天内，便于演示「结束天数」生成门槛
         projectStartTime: b.openTime ? String(b.openTime).slice(0, 10) : null,
         projectEndTime: b.openTime
-          ? b.status === '未中标'
+          ? seedResultStatus === '未中标'
             ? '2026-08-25'
             : `2027-${String((b.id % 12) + 1).padStart(2, '0')}-15`
           : null,
         ourQuote: b.budget != null ? Math.round(b.budget * 0.95 * 100) / 100 : null,
         score: b.score ?? null,
-        winnerUnit: b.status === '已中标' ? '我方' : '其他单位',
+        winnerUnit: seedResultStatus === '已中标' ? '我方' : '其他单位',
         winAmount: b.winAmount ?? null,
         actualWinAmount: b.actualWinAmount ?? null,
-        resultStatus: b.status,
+        resultStatus: seedResultStatus,
         failReason: b.failReason || '',
         // 公示链接与公示附件各自独立选填、且都支持多条：按 id 取模铺开四种形态
         // （多链接+多附件 / 仅多附件 / 仅单链接 / 单链接+单附件），
@@ -1350,7 +1355,7 @@ mockBiddings.forEach((b) => {
         // 开标一览表中标/未中标必填：这两类种子一律带一份，否则存量结果一编辑就被必填拦住；
         // 流标/废标选填，按 id 奇偶留空/带值，覆盖「选填未传」与「选填已传」两种展示
         openSummaryAttachments:
-          b.status === '已中标' || b.status === '未中标' || b.id % 2 === 0
+          seedResultStatus === '已中标' || seedResultStatus === '未中标' || b.id % 2 === 0
             ? [{ name: '开标一览表.xlsx', size: 58 }]
             : [],
         // 附件选填可多个：按 id 取模铺开「无 / 单个 / 多个」三种展示
@@ -1389,7 +1394,9 @@ alignPersonIdsByName(mockBiddings, [['ownerId', 'ownerName']])
 // 多标段演示：首个已中标项目再挂一条未中标标段。追加的是非中标条目，
 // 项目聚合状态（任一中标即已中标）与中标金额（中标条目求和）都不变，无需重算
 {
-  const multi = mockBiddings.find((b) => b.status === '已中标' && b.openResults.length === 1)
+  const multi = mockBiddings.find(
+    (b) => b.openResults.length === 1 && b.openResults[0].resultStatus === '已中标'
+  )
   if (multi) {
     const first = multi.openResults[0]
     first.winSection = '标段一'
@@ -1414,7 +1421,7 @@ alignPersonIdsByName(mockBiddings, [['ownerId', 'ownerName']])
 }
 
 // 演示数据：交付负责人按用户档案 id 轮换（姓名由 id 反查，保证 id/姓名同指一人），
-// 市场负责人为自由文本，未填的按同一轮换表补姓名；每 4 条留 1 条空白，覆盖「未指定」展示
+// 市场负责人按人员编号存，未填的按同一轮换表补编号（姓名由 id 反查）
 const DEMO_DELIVERY_OWNER_IDS = [4, 5, 6, 7, 8, 9]
 const DEMO_MARKET_OWNER_IDS = [10, 11, 12, 13, 14]
 // 扩充招投标项目样本：关联扩充客户/商机，状态字段沿用现有枚举。
@@ -1425,83 +1432,120 @@ for (let i = 0; i < 20; i++) {
   // 状态已在生成处经 stage/result 推导，此处不再覆盖 status（事后覆盖会绕过金额补齐与结果条目生成）
 }
 
+/**
+ * 演示克隆样本：在种子项目之后按组追加，id 从当前最大 id + 1 起连续分配（320–389，共 70 条）。
+ * 数量与模板沿用旧版铺数结果，顺序、数量、模板都不可改动，否则 id 会错位、下游引用漂移：
+ * - templateId：克隆模板（客户、负责人、来源商机、截止/开标时间等字段照抄模板）
+ * - count：本组追加条数
+ * - result：投标结果；非空时给每条克隆铺一条已生效的开标结果条目
+ * - voided：是否作废；initPending：立项审批待提交
+ * - docReview：标书审核轮次形态，供下方补齐审核轮次（inFlight=在途、passed=已通过）
+ */
+// start：组内首条的序号偏移，决定创建时间（2026-10-(序号%20+1)），沿用旧版口径
+const DEMO_CLONE_GROUPS = [
+  { templateId: 38, count: 1, start: 11, result: '', initPending: true },
+  { templateId: 9, count: 4, start: 8, result: '' },
+  { templateId: 5, count: 2, start: 10, result: '' },
+  { templateId: 1, count: 14, start: 0, result: '', docReview: 'inFlight' },
+  { templateId: 1, count: 14, start: 0, result: '', docReview: 'passed' },
+  { templateId: 6, count: 8, start: 4, result: '未中标' },
+  { templateId: 47, count: 11, start: 1, result: '已流标' },
+  { templateId: 19, count: 10, start: 2, result: '已废标' },
+  { templateId: 1, count: 6, start: 6, result: '', voided: true }
+]
+
+/** 标书审核轮次形态 → 克隆项目 id（只在下方补齐审核轮次时读，不落项目存储） */
+const DEMO_DOC_REVIEW_CLONE_IDS = { inFlight: [], passed: [] }
+
+/**
+ * 为结果类克隆铺一条已生效的开标结果条目：照抄模板同结果的条目（格式与种子一致），
+ * 归属改为克隆项目本身；中标补中标金额，流标/废标补原因
+ */
+function buildCloneOpenResult(clone, template, result) {
+  const src = (template.openResults || []).find((r) => r.resultStatus === result) || {}
+  const isWin = result === '已中标'
+  const budgetWin = clone.budget != null ? Math.round(clone.budget * 0.96 * 100) / 100 : null
+  const winAmount = isWin ? (src.winAmount ?? budgetWin) : (src.winAmount ?? null)
+  const defaultReason = result === '已流标' ? '有效投标人不足三家，本次招标流标' : '招标方宣布废标'
+  const failReason = ['已流标', '已废标'].includes(result) ? src.failReason || defaultReason : ''
+  return {
+    ...src,
+    id: nextOpenResultId++,
+    biddingId: clone.id,
+    winSection: '',
+    winnerUnit: isWin ? '我方' : src.winnerUnit || '其他单位',
+    winAmount,
+    resultStatus: result,
+    failReason,
+    publishLinks: [...(src.publishLinks || [])],
+    publishAttachments: [...(src.publishAttachments || [])],
+    openSummaryAttachments: [...(src.openSummaryAttachments || [])],
+    resultAttachments: [...(src.resultAttachments || [])],
+    recordTime: clone.createTime,
+    creatorName: clone.ownerName || '超级管理员',
+    updateTime: clone.createTime
+  }
+}
+
 {
-  const statuses = [
-    '待审核',
-    '已立项',
-    '编标中',
-    '标书审核中',
-    '标书定稿',
-    '已投标',
-    '已中标',
-    '未中标',
-    '已流标',
-    '已废标',
-    '项目作废'
-  ]
   let nextId = Math.max(...mockBiddings.map((bidding) => bidding.id)) + 1
-  for (const status of statuses) {
-    let existing = mockBiddings.filter(
-      (bidding) => bidding.status === status && !bidding.merged
-    ).length
-    const target = status === '标书审核中' || status === '标书定稿' ? 14 : 12
-    const template = mockBiddings.find((bidding) => bidding.status === status) || mockBiddings[0]
-    while (existing < target) {
+  for (const group of DEMO_CLONE_GROUPS) {
+    const template = mockBiddings.find((b) => b.id === group.templateId) || mockBiddings[0]
+    for (let n = 0; n < group.count; n++) {
       const id = nextId++
-      mockBiddings.push({
+      const seq = group.start + n
+      const createTime = `2026-10-${String((seq % 20) + 1).padStart(2, '0')} 13:00:00`
+      const clone = {
         ...template,
         id,
         code: '',
-        name: `${template.name}（${status}样本${existing + 1}）`,
-        status,
+        // 名称只带中性后缀，不再把状态词写进名称（状态以项目状态、投标结果两列为准）
+        name: `${template.name}（演示样本${id}）`,
         merged: false,
-        preVoidStatus: status === '项目作废' ? '已立项' : null,
-        openResults: (template.openResults || []).map((result) => ({
-          ...result,
-          id: nextOpenResultId++
-        })),
-        openResult: template.openResult ? { ...template.openResult } : null,
+        voided: Boolean(group.voided),
+        approvalStatus: group.initPending ? '待提交' : '审批通过',
         attachments: (template.attachments || []).map((file) => ({ ...file })),
-        createTime: `2026-10-${String((existing % 20) + 1).padStart(2, '0')} 13:00:00`,
-        updateTime: `2026-10-${String((existing % 20) + 1).padStart(2, '0')} 13:00:00`
-      })
-      existing++
+        createTime,
+        updateTime: createTime
+      }
+      clone.openResults = group.result ? [buildCloneOpenResult(clone, template, group.result)] : []
+      clone.openResult = clone.openResults[0] || null
+      if (group.result === '已中标') clone.winAmount = clone.openResult.winAmount
+      clone.failReason = clone.openResult?.failReason || ''
+      if (group.docReview) DEMO_DOC_REVIEW_CLONE_IDS[group.docReview].push(id)
+      mockBiddings.push(clone)
     }
   }
 }
 
 {
   let nextReviewId = Math.max(0, ...mockDocReviews.map((review) => Number(review.id) || 0)) + 1
+  // 给两组克隆补标书审核轮次：inFlight 组补在途轮次、passed 组补已通过轮次，各补满 10 条
   const reviewTemplates = {
-    标书审核中: mockDocReviews.find((review) => ['待审核', '审核中'].includes(review.reviewStatus)),
-    标书定稿: mockDocReviews.find((review) => review.reviewStatus === '已通过')
+    inFlight: mockDocReviews.find((review) => ['待审核', '审核中'].includes(review.reviewStatus)),
+    passed: mockDocReviews.find((review) => review.reviewStatus === '已通过')
   }
-  for (const status of ['标书审核中', '标书定稿']) {
-    const biddingRows = mockBiddings.filter(
-      (bidding) => bidding.status === status && !bidding.merged
-    )
+  const matchesShape = (review, shape) =>
+    shape === 'inFlight'
+      ? ['待审核', '审核中'].includes(review.reviewStatus)
+      : review.reviewStatus === '已通过'
+  for (const shape of ['inFlight', 'passed']) {
+    const ids = DEMO_DOC_REVIEW_CLONE_IDS[shape]
+    const biddingRows = mockBiddings.filter((bidding) => ids.includes(bidding.id))
     let existing = biddingRows.filter((bidding) =>
       mockDocReviews.some(
-        (review) =>
-          Number(review.biddingId) === Number(bidding.id) &&
-          (status === '标书审核中'
-            ? ['待审核', '审核中'].includes(review.reviewStatus)
-            : review.reviewStatus === '已通过')
+        (review) => Number(review.biddingId) === Number(bidding.id) && matchesShape(review, shape)
       )
     ).length
     while (existing < 10) {
       const bidding = biddingRows.find(
         (item) =>
           !mockDocReviews.some(
-            (review) =>
-              Number(review.biddingId) === Number(item.id) &&
-              (status === '标书审核中'
-                ? ['待审核', '审核中'].includes(review.reviewStatus)
-                : review.reviewStatus === '已通过')
+            (review) => Number(review.biddingId) === Number(item.id) && matchesShape(review, shape)
           )
       )
       if (!bidding) break
-      const template = reviewTemplates[status]
+      const template = reviewTemplates[shape]
       if (!template) break
       const seedDate = bidding.createTime.slice(0, 10)
       const docName = `${bidding.name}投标文件`
@@ -1558,7 +1602,7 @@ for (let i = 0; i < 20; i++) {
         reReviewCount: 0,
         planDate: seedDate,
         // 实际日期只属于已出结论的审核：审核中/待审核没有实际完成日期（种子口径为 null）
-        actualDate: status === '标书定稿' ? seedDate : null,
+        actualDate: shape === 'passed' ? seedDate : null,
         reviewFlow,
         // 模板备注描述的是模板自身的状态（如「待制作完成后提交审核」），带出会与补齐数据矛盾
         remark: '',
@@ -1600,8 +1644,13 @@ mockBiddings.forEach((b, i) => {
       b.deliveryOwnerName = name
     }
   }
-  if (!b.marketOwner) {
-    b.marketOwner = getUserNameByIdMock(DEMO_MARKET_OWNER_IDS[i % DEMO_MARKET_OWNER_IDS.length])
+  // 存量只存姓名串的：仅姓名在档案中唯一时回填编号，重名或查无此人保留原文；旧姓名串不再落存储
+  b.marketOwners = dedupeMarketOwnerRefs(getMarketOwnerRefs(b, marketOwnerLookup()))
+  delete b.marketOwner
+  if (!b.marketOwners.length) {
+    const id = DEMO_MARKET_OWNER_IDS[i % DEMO_MARKET_OWNER_IDS.length]
+    const name = getUserNameByIdMock(id)
+    if (name) b.marketOwners = [{ id, name }]
   }
 })
 
@@ -1641,6 +1690,19 @@ function deriveCustomerFields(b) {
     customerGrade: getCustomerGradeByIdMock(b.customerId),
     industryLine: getCustomerIndustryLineByIdMock(b.customerId)
   }
+}
+
+/**
+ * 所属地区选填；有值则须为省市数组且省市合法（与线索区域同口径），防旁路请求写入自由文本
+ * @param region 所属地区
+ */
+function assertRegionValid(region) {
+  // 控件清空可能回传空串，与 null / [] 同视为未填
+  if (region == null || region === '' || (Array.isArray(region) && region.length === 0)) return
+  const tip = '所属地区格式不正确，应为「省/市」或「省」'
+  if (!Array.isArray(region)) throw new Error(tip)
+  const reason = regionPathError(region.map(String))
+  if (reason) throw new Error(`${tip}：${reason}`)
 }
 
 /** 所属客户允许留空（草稿）；有值则必须是档案中存在的客户，防旁路请求写入悬空 id */
@@ -2137,9 +2199,10 @@ const COMPETITOR_POOL = [
 {
   let seedCompetitorId = 1000
   mockBiddings.forEach((b) => {
-    if (!['已中标', '未中标'].includes(b.status)) return
+    const result = getBiddingResult(b)
+    if (!['已中标', '未中标'].includes(result)) return
     if (mockCompetitors.some((c) => c.biddingId === b.id)) return
-    const won = b.status === '已中标'
+    const won = result === '已中标'
     const base = Number(b.targetAmount ?? b.budget) || 300
     ;[0, 1].forEach((n) => {
       const firstWins = !won && n === 0
@@ -2182,10 +2245,10 @@ export function getBiddingListMock(params = {}) {
     name,
     customerName,
     bidderUnit,
-    ownerName,
-    deliveryOwnerName,
-    marketOwner,
-    status,
+    ownerId,
+    deliveryOwnerId,
+    marketOwnerId,
+    voided,
     bidResult,
     approvalStatus,
     createType,
@@ -2196,13 +2259,11 @@ export function getBiddingListMock(params = {}) {
     page = 1,
     pageSize = 20
   } = params || {}
-  // 标书审核派生状态必须先于 status 过滤：过滤存储值会让按「标书审核中/标书定稿」筛选恒为空、
-  // 按「编标中」筛选反而捞出已进审核的项目（见 crm-filter-export-param-drift 的「过滤须放派生之后」）
-  let list = mockBiddings
-    .filter((b) => !b.merged && currentUserCanAccessData(b.ownerId))
-    .map(withDocReviewStatus)
-  // 默认排除已作废项目（由列表页「已作废」Tab 单独承载）；显式传 status=项目作废 时才展示
-  if (status !== '项目作废') list = list.filter((b) => b.status !== '项目作废')
+  // 作废分区：voided=true 只看已作废，缺省只看未作废（由列表页「已作废」Tab 单独承载）
+  const wantVoided = voided === true || String(voided) === 'true'
+  let list = mockBiddings.filter(
+    (b) => !b.merged && currentUserCanAccessData(b.ownerId) && Boolean(b.voided) === wantVoided
+  )
   if (code) list = list.filter((b) => matchBizCode(b.code, code))
   if (name) list = list.filter((b) => b.name.includes(name))
   // 按客户现名匹配：名称不落存储，故过滤时同样实时反查（与列表展示同口径）
@@ -2210,12 +2271,21 @@ export function getBiddingListMock(params = {}) {
     list = list.filter((b) => getCustomerNameByIdMock(b.customerId).includes(customerName))
   }
   if (bidderUnit) list = list.filter((b) => (b.bidderUnit || '').includes(bidderUnit))
-  if (ownerName) list = list.filter((b) => b.ownerName.includes(ownerName))
-  if (deliveryOwnerName) {
-    list = list.filter((b) => (b.deliveryOwnerName || '').includes(deliveryOwnerName))
+  // 三类负责人均按所选人员的人员档案编号精确匹配（D1），不按姓名包含匹配；缺编号的历史记录不命中，非法编号按未选处理
+  const wantedOwner = parsePersonIdParam(ownerId)
+  if (wantedOwner != null) list = list.filter((b) => samePersonId(b.ownerId, wantedOwner))
+  const wantedDelivery = parsePersonIdParam(deliveryOwnerId)
+  if (wantedDelivery != null) {
+    list = list.filter((b) => getDeliveryOwnerIds(b).some((id) => samePersonId(id, wantedDelivery)))
   }
-  if (marketOwner) list = list.filter((b) => (b.marketOwner || '').includes(marketOwner))
-  if (status) list = list.filter((b) => b.status === status)
+  // 市场负责人取读取口径的条目（与列表列、导出同源），只比条目上的编号
+  const wantedMarket = parsePersonIdParam(marketOwnerId)
+  if (wantedMarket != null) {
+    const lookup = marketOwnerLookup()
+    list = list.filter((b) =>
+      getMarketOwnerRefs(b, lookup).some((ref) => samePersonId(ref.id, wantedMarket))
+    )
+  }
   if (bidResult) list = list.filter((b) => getBiddingResult(b) === bidResult)
   // 项目状态（立项审批）精确匹配；存量无字段的记录已在 normalize 兜底为「审批通过」
   if (approvalStatus) list = list.filter((b) => b.approvalStatus === approvalStatus)
@@ -2239,7 +2309,7 @@ export function getBiddingRowsForMockAudit() {
 }
 
 /**
- * 种子对齐专用：返回全部未合并招投标，状态已按标书审核派生。
+ * 种子对齐专用：返回全部未合并招投标，带派生的投标结果。
  * 仅供 mock 模块内部种子对齐使用，禁止用于页面接口 / mock handler：
  * 不做数据范围过滤，也不派生客户名称和负责人工号。
  *
@@ -2249,7 +2319,10 @@ export function getBiddingRowsForMockAudit() {
  * （推断，未验证）。不管原因是什么，这里不碰 mockCustomers 就能规避。
  */
 export function getBiddingRowsForSeedAlign() {
-  return mockBiddings.filter((b) => !b.merged).map(withDocReviewStatus)
+  // bidResult 只读 openResults，不碰客户模块
+  return mockBiddings
+    .filter((b) => !b.merged)
+    .map((b) => ({ ...b, bidResult: getBiddingResult(b) }))
 }
 
 /**
@@ -2327,11 +2400,15 @@ function withBiddingOwnerCode(b) {
     ...b,
     // 所属客户名称/行业线：置于 ...b 之后，编辑表单回传的旧值落进存储也会被现值覆盖
     ...deriveCustomerFields(b),
+    // 市场负责人：条目按编号取档案现名，展示串同名附工号
+    ...deriveMarketOwner(b),
     bidResult: getBiddingResult(b),
     ownerCode: getUserCodeByIdMock(b.ownerId),
     // 投标负责人部门：同工号一样按 ownerId 实时反查，改派负责人/部门改名都即时跟随
     ownerDeptName: getUserDepartmentMock(b.ownerId)?.name || '',
     originalContractCode: snap?.code || '',
+    // 立项日 = 立项审批通过时间（3.5.8.7-6）；未通过为空。存量项目没有申请单、视为建档即立项，取 createTime
+    initApprovedTime: isInitApproved(b) ? getInitApprovedTimeMock(b.id) || b.createTime || '' : '',
     // ★ deriveWinContract 必须保持在 ...b 之后：三键是只读派生值、不该落存储，但编辑表单
     // 提交时会把它们以 undefined 带进 patch（hiddenCodes 只屏渲染不屏 model），而
     // updateBiddingMock 无白名单、未知键直接落库。靠此处后置覆盖兜住；一旦挪到 ...b 之前，
@@ -2340,18 +2417,62 @@ function withBiddingOwnerCode(b) {
   }
 }
 
+/** 市场负责人认人的人员档案查询：同名判定范围为全部人员档案（含停用人员） */
+function marketOwnerLookup() {
+  return {
+    nameOf: getUserNameByIdMock,
+    codeOf: getUserCodeByIdMock,
+    uniqueIdOf: uniqueUserIdByName
+  }
+}
+
+/**
+ * 读取时派生市场负责人：条目按编号取档案现名；展示串按填写顺序以顿号分隔，
+ * 同名人员写成「姓名（工号）」，无编号的历史项照原文。列表列、导出、筛选与操作日志共用
+ * @param b 招投标项目（存储记录）
+ */
+function deriveMarketOwner(b) {
+  const lookup = marketOwnerLookup()
+  const refs = getMarketOwnerRefs(b, lookup)
+  return {
+    marketOwners: refs.map((ref) =>
+      ref.id == null ? ref : { id: ref.id, name: lookup.nameOf(ref.id) || ref.name }
+    ),
+    marketOwner: formatMarketOwnerLabels(refs, lookup).join('、')
+  }
+}
+
+/**
+ * 整理请求里的市场负责人：有编号的按编号取档案姓名（查无报错，不采信回传姓名）；
+ * 无编号的（旧请求只传姓名串，或历史原文）仅姓名在档案中唯一时回填编号，重名或查无此人保留原文
+ * @param data 新建/编辑请求体
+ * @returns 去重后按填写顺序的条目
+ */
+function resolveMarketOwnersInput(data) {
+  const lookup = marketOwnerLookup()
+  const refs = Array.isArray(data.marketOwners)
+    ? data.marketOwners.map((ref) => ({
+        id: ref?.id == null || ref.id === '' ? null : Number(ref.id),
+        name: String(ref?.name ?? '').trim()
+      }))
+    : splitBiddingOwnerNames(typeof data.marketOwner === 'string' ? data.marketOwner : '').map(
+        (name) => ({ id: null, name })
+      )
+  return dedupeMarketOwnerRefs(
+    refs.map((ref) => {
+      if (ref.id == null) return backfillMarketOwnerRefs([ref.name], lookup)[0]
+      const name = getUserNameByIdMock(ref.id)
+      if (!name) throw new Error('所选市场负责人不存在，请重新选择')
+      return { id: ref.id, name }
+    })
+  )
+}
+
 /**
  * 反写中标合同：从签订收入合同时选定本项目的那份合同取名称与编号
  *
- * 只对「已中标」项目派生，其余项目三键均为空——合同名称/编号是中标后的业绩凭据，
- * 挂在未中标/编标中项目上属数据矛盾，此处不替数据兜底（矛盾数据由种子侧修正）。
- *
- * 两条读路径传进来的 status 口径不同，但结果等价：
- * - 列表：先 map(withDocReviewStatus) 再 map(withBiddingOwnerCode)，故读到的是**派生值**
- * - 详情：withDocReviewStatus(withBiddingOwnerCode(b))，故读到的是**存储值**
- * 之所以不必统一：deriveStatusFromDocReview 的返回值域只有
- * 标书审核中/标书定稿/已立项/编标中，既产不出也抹不掉「已中标」，两路判断必然同解。
- * 若将来给它加上能产出/抹掉「已中标」的分支，这里必须改成显式读同一个口径。
+ * 只对投标结果为「已中标」的项目派生，其余项目三键均为空——合同名称/编号是中标后的业绩凭据，
+ * 挂在未中标/未出结果项目上属数据矛盾，此处不替数据兜底（矛盾数据由种子侧修正）。
  *
  * 名称与编号都实时反查、不落快照：合同名称可编辑，落快照会在改名后静默过期；
  * 编号虽由纯函数派生恒等于现值，但与名称同源反查可少维护一条回填链路。
@@ -2382,9 +2503,9 @@ function deriveWinContract(b) {
  * 前端已按联动规则做必填/显隐，这里兜底旁路请求。返回要合并进记录的字段补丁。
  *
  * 口径（与前端 BiddingInfoEdit 同源）：
- * - 续标必须挂原合同（严格挂库：挂不上系统内合同的一律按新标算，不开人工填写例外档）
+ * - 续标必须关联原合同（只认系统内合同：无可关联的系统内合同时一律按新标算，不开人工填写例外档）
  * - 原合同必须存在且非作废态——作废合同代表这笔业绩本身被否定，不能当续标凭据
- * - 选新标时清空四个原合同字段，防止「先选续标挂了合同、再改回新标」留下脏关联
+ * - 选新标时清空四个原合同字段，防止「先选续标关联了合同、再改回新标」留下脏关联
  * - 断档时间窗只在前端软提示，服务端不拦（业务上确有跨年重新招标的情形）
  *
  * @param {object} data 提交的字段（新建为全量，编辑为补丁）
@@ -2410,7 +2531,7 @@ function resolveBidTypePatch(data, current) {
   const snap = contractSnapshotResolver ? contractSnapshotResolver(originalContractId) : null
   if (!snap) throw new Error('关联的原合同不存在，请重新选择')
   if (isVoidedStatus(snap.status)) {
-    throw new Error(`原合同已${snap.status}，不能作为续标凭据；如确为续标请改挂有效的原合同`)
+    throw new Error(`原合同已${snap.status}，不能作为续标凭据；如确为续标，请重新选择有效的原合同`)
   }
   // 名称与到期日取写入当时的快照：合同后续改名/续签改期都不再影响本次立项的既成事实
   return {
@@ -2419,55 +2540,6 @@ function resolveBidTypePatch(data, current) {
     originalContractName: snap.name || null,
     originalContractExpiryDate: snap.expiryDate || null
   }
-}
-
-/** 标书审核派生态：由标书审核进展自动决定，不接受人工指定（与前端 DOC_REVIEW_DERIVED_STATUSES 同源口径） */
-const DOC_DERIVED_STATUSES = ['标书审核中', '标书定稿']
-
-/**
- * 派生区间：只有处在这三个流程态的项目才交由标书审核数据决定状态
- *
- * 排除项及原因：
- * - 待审核：立项本身还没批，不能因为有标书审核记录就跳到标书阶段
- * - 已投标及之后 / 项目作废：都是标书阶段之后或分支终态，不许被回拨
- * 「编标中」既是派生区间的入口，也是审核数据不支持任何派生态时的回落值
- */
-const DOC_DERIVE_BASE_STATUSES = ['已立项', '编标中', ...DOC_DERIVED_STATUSES]
-
-/**
- * 按项目下全部标书审核轮次聚合出项目状态
- *
- * 一个项目可挂多份标书（商务卷/技术卷），每份标书又可有多轮审核，故取全量轮次做聚合：
- * - 任一轮在途（待审核/审核中）→「标书审核中」（在途优先，尚有标书没定完）
- * - 无在途但存在通过轮次 →「标书定稿」
- * - 只有驳回/撤回轮次或压根没有轮次 → 回落「编标中」
- *
- * 回落而非「保留原值」是刻意的：否则一旦审核轮次被删/被撤回，
- * 项目会永久停在「标书审核中」这类已无数据支撑的派生态上，成为过期快照。
- *
- * @param {number} biddingId 招投标项目 id
- * @param {string} storedStatus 项目主表存储的状态
- * @returns {string} 派生后的状态；不在派生区间时原样返回 storedStatus
- */
-function deriveStatusFromDocReview(biddingId, storedStatus) {
-  if (!DOC_DERIVE_BASE_STATUSES.includes(storedStatus)) return storedStatus
-  const rounds = mockDocReviews.filter((r) => Number(r.biddingId) === Number(biddingId))
-  if (rounds.some((r) => r.reviewStatus === '待审核' || r.reviewStatus === '审核中'))
-    return '标书审核中'
-  if (rounds.some((r) => r.reviewStatus === '已通过')) return '标书定稿'
-  // 无审核数据支撑：已立项保持已立项（还没进编标），其余（含两个派生态）回落编标中
-  return storedStatus === '已立项' ? '已立项' : '编标中'
-}
-
-/**
- * 给招投标项目补标书审核派生状态
- *
- * 读取时派生而非落种子快照：审核轮次可被提交/审批/撤回/删除，落快照会在审核侧变动后静默过期。
- * 返回浅拷贝，不把派生状态写回 mockBiddings 种子（写回会污染 preVoidStatus、编辑冻结判定等一串依赖存储值的逻辑）。
- */
-function withDocReviewStatus(b) {
-  if (!b) return b
-  return { ...b, status: deriveStatusFromDocReview(b.id, b.status) }
 }
 
 // 历史版本单独留存用于基线，运行时上传已有显式日志，不能再次派生。
@@ -2519,7 +2591,7 @@ export function uploadBiddingCostEstimationMock(id, data) {
   if (!/\.(xlsx?|pdf|docx?)$/i.test(fileName)) throw new Error('仅支持 Excel、PDF、Word 文件')
   const fileSize = Number(data?.fileSize)
   if (!Number.isFinite(fileSize) || fileSize < 0 || fileSize > 50 * 1024) {
-    throw new Error('文件大小须在50MB以内')
+    throw new Error(`文件「${fileName}」超过 50MB，已移除`)
   }
   const files = ensureBiddingCostEstimations(bidding)
   const version = files.reduce((max, file) => Math.max(max, Number(file.version) || 0), 0) + 1
@@ -2546,12 +2618,60 @@ export function uploadBiddingCostEstimationMock(id, data) {
   return { ...file }
 }
 
+/**
+ * D81 最小可见要置空的键：开标结果、合同关联、中标金额类（含 withBiddingOwnerCode 的派生键）。
+ * 按黑名单覆盖而非白名单，基本信息表单所需字段照常保留；每次返回新对象，避免共享数组被改写。
+ * review（开标复盘）故意保留：范围外处理人本就可查看开标复盘页签
+ */
+function handlerOnlyBlankFields() {
+  return {
+    // 开标结果
+    result: null,
+    bidResult: '',
+    openResult: null,
+    openResults: [],
+    resultSubmitApplications: [],
+    resultVoidStatus: '正常',
+    resultVoidReason: '',
+    resultRemark: '',
+    failReason: '',
+    winRank: null,
+    score: null,
+    lossClueGenerated: false,
+    // 归因：已下线字段，源头无默认值，统一按 null 覆盖防旧记录残留外泄
+    attribution: null,
+    // 中标金额
+    winAmount: null,
+    actualWinAmount: null,
+    // 合同关联
+    contractId: null,
+    winContracts: [],
+    winContractId: null,
+    winContractName: null,
+    winContractCode: '',
+    originalContractId: null,
+    originalContractCode: '',
+    originalContractName: null,
+    originalContractExpiryDate: null,
+    // 成本测算
+    costEstimations: []
+  }
+}
+
 /** 招投标项目详情 */
 export function getBiddingDetailMock(id) {
   const bidding = mockBiddings.find((b) => b.id === id)
   if (!bidding) throw new Error('招投标项目不存在')
+  // D81：范围外的质疑审核人 / 措施负责人只读最小可见：基本信息 + 标记，关联数据置空
+  if (!currentUserCanAccessData(bidding.ownerId) && isBiddingHandler(id)) {
+    return {
+      ...withBiddingOwnerCode(bidding),
+      ...handlerOnlyBlankFields(),
+      handlerOnlyAccess: true
+    }
+  }
   assertCurrentUserCanAccessData(bidding.ownerId, '招投标项目')
-  const d = withDocReviewStatus(withBiddingOwnerCode(bidding))
+  const d = withBiddingOwnerCode(bidding)
   // 开标结果作废状态按条目读取时派生：审批中的条目前端收起编辑、露出审批入口
   const openResults = (bidding.openResults || []).map((r) => {
     const rv = deriveVoidState('result', r.id)
@@ -2588,7 +2708,8 @@ export function getBiddingNameByIdMock(id) {
 }
 
 /**
- * 按 ID 反查招投标项目类型（供往来付款「业务类型」读取时派生：须与项目一致，项目可改类型故不落快照）
+ * 按 ID 反查招投标项目类型（读取时派生：须与项目一致，项目可改类型故不落快照）。
+ * 原供已下线的往来付款使用，当前无调用方
  * 查不到返回空串（消费方当文本渲染）
  */
 export function getBiddingProjectTypeByIdMock(id) {
@@ -2599,13 +2720,12 @@ export function getBiddingProjectTypeByIdMock(id) {
 
 /**
  * 按所属客户取招投标项目（供客户详情「关联招投标」Tab）
- * 已合并项目不单独成行（与列表口径一致）；已作废项目照常列出，由状态列区分。
- * 状态走标书审核派生、负责人取存储值，返回浅拷贝不写回种子。
+ * 已合并项目不单独成行（与列表口径一致）；已作废项目照常列出，由项目状态列显示「项目作废」。
+ * 返回浅拷贝不写回种子。
  */
 export function getBiddingsByCustomerMock(customerId) {
   return mockBiddings
     .filter((b) => !b.merged && b.customerId === customerId)
-    .map(withDocReviewStatus)
     .map(withBiddingOwnerCode)
 }
 
@@ -2641,7 +2761,7 @@ function buildQuickOpenResult(biddingId, now) {
     failReason: '',
     publishLinks: [],
     publishAttachments: [],
-    // 快捷创建不走登记，开标一览表留空，之后编辑开标结果时按必填补传
+    // 快捷创建不走登记，开标一览表留空；快捷创建的项目不校验开标一览表，编辑结果时可不传
     openSummaryAttachments: [],
     resultAttachments: [],
     recordTime: now,
@@ -2655,6 +2775,7 @@ function buildQuickOpenResult(biddingId, now) {
  * 商机转化立项前的校验（立项分配第 1 条，通用方案 C）：防重复立项、防越权代建
  * 商机须存在、已转招投标（stage=4）、已分配给当前人（超级管理员可代建）、尚未立项
  * @param opportunityId 来源商机 id
+ * @returns 来源商机：立项时投标负责人取其立项分配结果
  */
 function assertOpportunityConvertible(opportunityId) {
   let opp = null
@@ -2665,9 +2786,7 @@ function assertOpportunityConvertible(opportunityId) {
   }
   if (!opp) throw new Error('来源商机不存在')
   if (opp.stage !== 4) throw new Error('来源商机未转招投标，不能立项')
-  const existed = mockBiddings.some(
-    (b) => Number(b.opportunityId) === Number(opp.id) && b.status !== '项目作废'
-  )
+  const existed = mockBiddings.some((b) => Number(b.opportunityId) === Number(opp.id) && !b.voided)
   if (opp.biddingAssignStatus === '已立项' || existed) {
     throw new Error('该商机已立项，不能重复创建招投标项目')
   }
@@ -2678,6 +2797,7 @@ function assertOpportunityConvertible(opportunityId) {
   if (Number(opp.biddingAssigneeId) !== Number(me.id) && !isSuperAdmin()) {
     throw new Error('仅该商机的投标负责人可创建招投标项目')
   }
+  return opp
 }
 
 /**
@@ -2702,18 +2822,24 @@ export function addBiddingMock(rawData) {
   // 携带 opportunityId 表示由商机转化立项，否则为独立新建
   const fromOpportunity = data.opportunityId != null && data.opportunityId !== ''
   // 商机转化立项：先校验商机可立项（独立新建/快捷创建不带商机，不经此校验）
-  if (fromOpportunity) assertOpportunityConvertible(data.opportunityId)
+  const sourceOpp = fromOpportunity ? assertOpportunityConvertible(data.opportunityId) : null
   // 先校验标的性质：不通过直接抛，不占用 nextBiddingId
   const bidTypePatch = resolveBidTypePatch(data, null)
   // 提交模式先按提交口径校验必填，不通过不入库（不留下半成品草稿）
   assertCustomerSelectable(data.customerId)
+  assertRegionValid(data.region)
   const deliveryOwners = resolveDeliveryOwners(data, getUserNameByIdMock)
-  // 投标负责人按 id 取档案姓名，不采信回传姓名
-  const owner = resolveOwner(data.ownerId, null)
+  const marketOwners = resolveMarketOwnersInput(data)
+  // 投标负责人按 id 取档案姓名，不采信回传姓名；商机转化立项写死为立项分配指定的人
+  const owner = sourceOpp
+    ? resolveAssignedOwner(sourceOpp, data.ownerId)
+    : resolveOwner(data.ownerId, null)
   // 快捷创建虽跳过审批，但落库即为已中标的正式项目，必填口径与提交审批一致
   if (submitMode === 'submit' || quick) {
     validateInitSubmit({ ...data, ...bidTypePatch, approvalStatus: '待提交' })
   }
+  // 字典页开启唯一性的字段：提交时对已有项目查重，不通过不占用编号
+  assertUniqueFields(BIDDING_FORM_LOC, data, mockBiddings)
   const biddingId = nextBiddingId++
   const createdAt = nowDateTime()
   const newBidding = {
@@ -2732,13 +2858,11 @@ export function addBiddingMock(rawData) {
     targetAmount: data.targetAmount ?? null,
     bidDeadline: data.bidDeadline || '',
     openTime: data.openTime || null,
-    // 快捷创建直接落「已中标」；常规创建从待审核起步，由立项审批推进
-    status: quick ? '已中标' : '待审核',
-    // 快捷创建的投标结果固定为已中标，忽略客户端传入的其他值。
-    ...(quick ? { bidResult: '已中标' } : {}),
+    // 快捷创建的投标结果固定为已中标：由下方最小开标结果条目派生，忽略客户端传入的 bidResult
     // 项目状态：常规创建先落「待提交」，提交模式在入库后由立项审批模块推进为「已提交」；
-    // 快捷创建不走立项审批，直接视为审批通过（否则 isInitApproved 为假会锁死投标状态与结果登记）
+    // 快捷创建不走立项审批，直接视为审批通过（否则 isInitApproved 为假会锁死结果登记）
     approvalStatus: quick ? '审批通过' : '待提交',
+    voided: false,
     merged: false,
     winAmount: null,
     actualWinAmount: null,
@@ -2751,14 +2875,14 @@ export function addBiddingMock(rawData) {
     openResult: null,
     announcementId: data.announcementId ?? null,
     projectType: data.projectType || '其他',
-    region: data.region || '',
+    region: Array.isArray(data.region) ? data.region.map(String) : [],
     announceTime: data.announceTime || null,
-    marketOwner: data.marketOwner || '',
+    marketOwners,
     failReason: '',
     contractId: data.contractId ?? null,
     announcementInfo: data.announcementInfo || '',
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
-    // 投标负责人：按 id 取档案姓名；未选时取当前登录人
+    // 投标负责人：商机转化为立项分配指定的人；独立新建按 id 取档案姓名，未选时取当前登录人
     ...owner,
     // 交付负责人选填，未选留空（不兜底）
     ...deliveryOwners,
@@ -2767,9 +2891,12 @@ export function addBiddingMock(rawData) {
   }
   newBidding.openResult = newBidding.openResults[0] || null
   mockBiddings.unshift(newBidding)
-  // 由商机转化立项：回写商机为「已立项」、关联本项目 ID + 名称，关闭下属立项待办
-  if (fromOpportunity) {
+  // 由商机转化立项：快捷创建视同立项完成，回写商机「已立项」并关闭立项待办；
+  // 保存草稿只关联项目，商机保持「已分配」、待办不关；提交模式在下方发起审批后再回写「已立项」
+  if (fromOpportunity && quick) {
     markBiddingCreatedMock(newBidding.opportunityId, newBidding.id, newBidding.name)
+  } else if (fromOpportunity && submitMode !== 'submit') {
+    linkBiddingDraftMock(newBidding.opportunityId, newBidding.id, newBidding.name)
   }
   // 快捷创建即中标：关联商机同步赢单（与开标结果登记中标同口径）
   if (fromOpportunity && quick) markOpportunityWonMock(newBidding.opportunityId)
@@ -2786,9 +2913,22 @@ export function addBiddingMock(rawData) {
     // 新建数据快照：日志里可见本次创建了哪些字段值（所属客户名称不落存储，现做派生带上）
     data: biddingAuditView(newBidding)
   })
-  // 提交模式：入库后发起立项审批（就地把 approvalStatus 推进为已提交并记提交日志）
-  if (submitMode === 'submit') submitInitApproval(newBidding)
+  // 提交模式：入库后发起立项审批（就地把 approvalStatus 推进为已提交并记提交日志），再回写来源商机「已立项」
+  if (submitMode === 'submit') {
+    submitInitApproval(newBidding)
+    markSourceOpportunityInitiated(newBidding)
+  }
   return newBidding
+}
+
+/**
+ * 提交立项审批后回写来源商机：置「已立项」、关闭立项待办。
+ * 驳回后重新提交时商机已是已立项，markBiddingCreatedMock 内部幂等跳过
+ * @param bidding 招投标项目记录
+ */
+function markSourceOpportunityInitiated(bidding) {
+  if (bidding?.createType !== '商机转化' || bidding.opportunityId == null) return
+  markBiddingCreatedMock(bidding.opportunityId, bidding.id, bidding.name)
 }
 
 /**
@@ -2799,16 +2939,19 @@ export function submitBiddingInitApprovalMock(id) {
   const bidding = mockBiddings.find((b) => b.id === Number(id))
   if (!bidding) throw new Error('招投标项目不存在')
   assertBiddingEditable(bidding.id)
-  return submitInitApproval(bidding)
+  const result = submitInitApproval(bidding)
+  // 草稿提交立项审批：来源商机此时才置「已立项」并关闭立项待办
+  markSourceOpportunityInitiated(bidding)
+  return result
 }
 
 /**
  * 编辑接口不接受的系统字段（通用方案 D）：只能由各自的专门动作写入
  * - 立项审批：approvalStatus（立项审批模块）
  * - 开标结果：openResult/中标金额/排名/得分/结果备注/失败原因（登记开标结果）
- * - 归因：attribution（提交归因）；未中标线索去重标记：lossClueGenerated（开标结果生效时）
- * - 来源与创建方式、作废前状态、合并标记、时间戳：创建/作废/恢复时由系统写入
- * - 读取时派生的编号、工号、部门、中标合同、原合同编号、作废状态：不落存储
+ * - 未中标线索去重标记：lossClueGenerated（开标结果生效时）；attribution 为已下线的归因字段，保留剔除防旧客户端写入
+ * - 来源与创建方式、作废标记、合并标记、时间戳：创建/作废/恢复时由系统写入
+ * - 读取时派生的编号、工号、部门、中标合同、原合同编号、立项日、作废状态：不落存储
  */
 const SYSTEM_PATCH_KEYS = [
   'bidResult',
@@ -2831,7 +2974,7 @@ const SYSTEM_PATCH_KEYS = [
   'costEstimations',
   'createType',
   'createMode',
-  'preVoidStatus',
+  'voided',
   'merged',
   'createTime',
   'updateTime',
@@ -2840,6 +2983,7 @@ const SYSTEM_PATCH_KEYS = [
   'customerName',
   'industryLine',
   'originalContractCode',
+  'initApprovedTime',
   'winContracts',
   'winContractId',
   'winContractName',
@@ -2870,13 +3014,60 @@ function resolveOwner(id, current) {
 }
 
 /**
+ * 商机转化立项的投标负责人：写死为立项分配指定的人（超级管理员代建也落到被分配人名下）
+ * 表单里负责人已锁定，提交的人与分配结果不一致只可能是表单打开后商机被改派，提示刷新
+ * @param opp 来源商机
+ * @param submittedId 提交的负责人 id
+ */
+function resolveAssignedOwner(opp, submittedId) {
+  const ownerId = Number(opp.biddingAssigneeId)
+  const submitted = submittedId !== null && submittedId !== undefined && submittedId !== ''
+  if (submitted && Number(submittedId) !== ownerId) {
+    throw new Error('该商机的投标负责人已在立项分配中改派，请刷新后重新创建')
+  }
+  // 被分配人后来停用时不能把项目落给他（落下后无人跟进），引导到立项分配改派
+  let ownerName
+  try {
+    ownerName = assertActiveUser(ownerId, '投标负责人')
+  } catch {
+    throw new Error('立项分配指定的投标负责人已停用或不存在，请先到立项分配改派')
+  }
+  return { ownerId, ownerName }
+}
+
+/**
+ * 编辑白名单（通用方案 D）：只收基本信息编排里启用的字段（含管理员新增的自定义字段），
+ * 交付负责人多选数组随 deliveryOwnerId 节点、市场负责人条目随 marketOwner 节点一起放行；
+ * 作废走专用接口，不经编辑白名单
+ * @param data 编辑请求体
+ */
+function pickBiddingEditableKeys(data) {
+  const allowed = getPlacementDataKeys(BIDDING_FORM_LOC)
+  const patch = {}
+  Object.keys(data || {}).forEach((k) => {
+    const pass =
+      allowed.has(k) ||
+      (k === 'deliveryOwnerIds' && allowed.has('deliveryOwnerId')) ||
+      (k === 'marketOwners' && allowed.has('marketOwner'))
+    if (pass) patch[k] = data[k]
+  })
+  return patch
+}
+
+/**
  * 整理编辑补丁：剔除系统字段，负责人/交付负责人/所属客户按档案校验与取名（通用方案 D）
  * @param data 编辑请求体
  * @param current 当前记录
+ * @param trusted 系统内部回写（上传/作废招标文件带动的时间同步）：不受编排白名单约束，
+ *   否则管理员停用这两个只在上传时维护的节点后，时间会静默写不进项目
  */
-function sanitizeBiddingPatch(data, current) {
-  const patch = { ...(data || {}) }
+function sanitizeBiddingPatch(data, current, trusted = false) {
+  // 表单之外的键一律丢弃；编排内的系统/派生字段再按 SYSTEM_PATCH_KEYS 剔除
+  const patch = trusted ? { ...(data || {}) } : pickBiddingEditableKeys(data)
   SYSTEM_PATCH_KEYS.forEach((k) => delete patch[k])
+  // 商机转化的项目投标负责人随立项分配走（改派由 syncBiddingDraftOwnerMock 同步），编辑不可换人：
+  // 前端下拉已锁定，提交值不一致只可能是过期表单或旁路请求，直接丢弃，结果仍以当前负责人为准
+  if (current.createType === '商机转化') delete patch.ownerId
   // 投标负责人以 id 为准；只回传姓名不带 id 的请求忽略姓名
   if ('ownerId' in patch) Object.assign(patch, resolveOwner(patch.ownerId, current))
   else delete patch.ownerName
@@ -2886,6 +3077,11 @@ function sanitizeBiddingPatch(data, current) {
   } else {
     delete patch.deliveryOwnerName
   }
+  // 市场负责人以人员编号为准，姓名按编号取档案；兼容旧请求只传姓名串。展示串是派生值，不落存储
+  if ('marketOwners' in patch || 'marketOwner' in patch) {
+    patch.marketOwners = resolveMarketOwnersInput(patch)
+  }
+  delete patch.marketOwner
   if ('customerId' in patch) {
     // 下拉清空回传 undefined/空串，统一落 null
     patch.customerId = patch.customerId || null
@@ -2895,59 +3091,17 @@ function sanitizeBiddingPatch(data, current) {
     }
     assertCustomerSelectable(patch.customerId)
   }
+  if ('region' in patch) {
+    assertRegionValid(patch.region)
+    patch.region = Array.isArray(patch.region) ? patch.region.map(String) : []
+  }
   return patch
 }
 
 /**
- * 「调整状态」可达表（与前端 getAdjustableStatusOptions 同口径，通用方案 C）
- * - 已投标及之后：不能再手动调整（结果经登记开标结果写入，已投标不能退回）
- * - 标书审核派生态：只能走出派生区间（审核中 → 作废；定稿 → 已投标/作废）
- * - 其余流程态：可在流程态之间切换或作废
- */
-const PROCESS_TARGETS = ['待审核', '已立项', '编标中', '已投标', '项目作废']
-const DERIVED_EXITS = { 标书审核中: ['项目作废'], 标书定稿: ['已投标', '项目作废'] }
-
-/**
- * 校验并整理补丁里的投标状态：与可见状态相同的原样回传静默剔除，真要改则按可达表校验
- * @param current 当前记录
- * @param patch 编辑补丁（会被就地剔除 status）
- * @param visibleStatus 界面可见状态（含标书审核派生态）
- */
-function assertStatusPatch(current, patch, visibleStatus) {
-  if (!('status' in patch)) return
-  const target = patch.status
-  if (target === undefined || target === visibleStatus || target === current.status) {
-    delete patch.status
-    return
-  }
-  // 立项审批被驳回的项目须先修改并重新提交审批，不允许跳过审批直接作废。
-  if (target === '项目作废' && current.approvalStatus === '已驳回') {
-    throw new Error('立项审批已驳回的项目不可作废')
-  }
-  // 项目作废独立于投标结果，其他非锁定项目仍可作废，并由 preVoidStatus 留存原值。
-  if (target === '项目作废') return
-  // 立项审批未通过前投标状态停在「待审核」，只允许作废
-  if (!isInitApproved(current) && target !== '项目作废') {
-    throw new Error('立项审批通过前不可调整投标状态，请先提交立项审批')
-  }
-  if (RESULT_STATUS_LIST.includes(target)) {
-    throw new Error(`「${target}」须通过登记开标结果写入，不可直接调整`)
-  }
-  if (DOC_DERIVED_STATUSES.includes(target)) {
-    throw new Error(`「${target}」由标书审核进展自动决定，不可手动设置`)
-  }
-  if (['已投标', ...RESULT_STATUS_LIST].includes(current.status)) {
-    throw new Error(`项目已进入「${current.status}」，投标状态不可再手动调整`)
-  }
-  const allowed = DERIVED_EXITS[visibleStatus] || PROCESS_TARGETS
-  if (!allowed.includes(target)) {
-    throw new Error(`「${visibleStatus}」不可调整为「${target}」`)
-  }
-}
-
-/**
- * 更新招投标项目（已投标后关键字段冻结）
- * @param auditOptions 日志选项：系统内部回写（上传文件/文件作废带动的时间同步）传 { keepEmpty: false }
+ * 更新招投标项目（作废与立项审批在途时拒绝写入）
+ * @param auditOptions 日志选项：系统内部回写（上传文件/文件作废带动的时间同步）传 { keepEmpty: false, trusted: true }，
+ *   trusted 只在模块内部传递，路由层只透传请求体、不会带上它
  */
 export function updateBiddingMock(id, data, auditOptions = {}) {
   const index = mockBiddings.findIndex((b) => b.id === id)
@@ -2955,38 +3109,18 @@ export function updateBiddingMock(id, data, auditOptions = {}) {
   const current = mockBiddings[index]
   assertCurrentUserCanAccessData(current.ownerId, '招投标项目')
   // 已作废项目归档只读：连状态本身也不许改，唯一出路是「恢复」（restoreBiddingMock）
-  if (current.status === '项目作废') throw new Error('项目已作废，不可编辑任何信息')
+  if (current.voided) throw new Error('项目已作废，不可编辑任何信息')
   // 立项审批在途（已提交/审批中）锁定项目信息：前端已隐藏编辑与调整状态入口，这里兜底旁路请求
   assertInitEditable(current)
-  // 已投标及之后冻结关键字段
-  // 与前端 SUBMITTED_STATUSES 对齐：「未中标」同属已投标之后，原先漏列致服务端口径比界面松
-  const frozen = ['已投标', '已中标', '未中标', '已废标', '已流标'].includes(current.status)
-  const patch = sanitizeBiddingPatch(data, current)
-  // 用户在界面上看到的是派生后的状态，与存储值可能不同（如存「编标中」而界面显示「标书定稿」）
-  const visibleStatus = deriveStatusFromDocReview(id, current.status)
-  assertStatusPatch(current, patch, visibleStatus)
-  if (frozen) {
-    // 已投标及之后冻结投标截止时间；开标时间只在基本信息里完善，任何状态都可改，不冻结
-    delete patch.bidDeadline
-    // 标的性质与原合同一并冻结：标的性质是立项当时的事实判断，投标后再改会让
-    // 续标率的统计口径事后漂移（已投的标被改成另一种性质，分母跟着变）
-    delete patch.bidType
-    delete patch.originalContractId
-    delete patch.originalContractName
-    delete patch.originalContractExpiryDate
-  } else if (
-    // 未冻结且本次触及标的性质或原合同时，重算快照并做服务端校验
-    'bidType' in patch ||
-    'originalContractId' in patch
-  ) {
+  const patch = sanitizeBiddingPatch(data, current, auditOptions.trusted === true)
+  // 不再按投标进度冻结字段：投标截止时间、标的性质、原合同任何状态下都可修改。
+  // 本次触及标的性质或原合同时，重算快照并做服务端校验
+  if ('bidType' in patch || 'originalContractId' in patch) {
     Object.assign(patch, resolveBidTypePatch(patch, current))
   }
-  // 状态切换至「项目作废」时留存作废前状态，供恢复还原（非作废状态间切换不动 preVoidStatus）
-  // 存的是存储值而非派生值：恢复后派生逻辑会按当时的审核数据重新算，落派生值反而会成为过期快照
-  if (patch.status === '项目作废' && current.status !== '项目作废') {
-    patch.preVoidStatus = current.status
-  }
-  // 日志与页面同口径：项目作废属于项目状态，结果独立展示；所属客户名称实时派生。
+  // 作废走专用接口 voidBiddingMock，编辑接口不接收作废与状态字段；所属客户名称实时派生。
+  // 字典页开启唯一性的字段：按合并后的记录对已有项目查重（排除自身）
+  assertUniqueFields(BIDDING_FORM_LOC, { ...current, ...patch }, mockBiddings, current.id)
   const before = biddingAuditView(current)
   mockBiddings[index] = { ...current, ...patch, updateTime: nowDateTime() }
   const after = biddingAuditView(mockBiddings[index])
@@ -2995,16 +3129,64 @@ export function updateBiddingMock(id, data, auditOptions = {}) {
   return true
 }
 
-/** 恢复作废项目（项目作废 → 还原作废前状态，无留存则回待审核，清空 preVoidStatus） */
+/**
+ * 作废招投标项目：置 voided=true，立项审批状态与投标结果原样保留
+ * POST /admin/crm/bidding/void/:id
+ * - 已作废不可重复作废
+ * - 立项审批已驳回不可作废（须修改后重新提交审批）
+ * - 立项审批在途（已提交/审批中）不可作废
+ * @param id 招投标项目 id
+ */
+export function voidBiddingMock(id) {
+  const bidding = mockBiddings.find((b) => b.id === Number(id))
+  if (!bidding) throw new Error('招投标项目不存在')
+  assertCurrentUserCanAccessData(bidding.ownerId, '招投标项目')
+  if (bidding.voided) throw new Error('项目已作废，无需重复作废')
+  if (bidding.approvalStatus === '已驳回') throw new Error('立项审批已驳回的项目不可作废')
+  assertInitEditable(bidding)
+  const before = biddingAuditView(bidding)
+  bidding.voided = true
+  bidding.updateTime = nowDateTime()
+  recordAudit({
+    entityType: 'bidding',
+    entityId: bidding.id,
+    entityName: bidding.name,
+    action: 'status',
+    summary: '项目作废',
+    before,
+    after: biddingAuditView(bidding)
+  })
+  // 商机转化的草稿作废：来源商机解除关联，待立项页恢复「创建招投标项目」入口（已立项商机内部不动）
+  if (bidding.createType === '商机转化' && bidding.opportunityId != null) {
+    unlinkBiddingDraftMock(bidding.opportunityId, bidding.id)
+  }
+  return true
+}
+
+/** 恢复作废项目（voided 置回 false，立项审批状态与投标结果原样保留） */
 export function restoreBiddingMock(id) {
   const index = mockBiddings.findIndex((b) => b.id === id)
   if (index === -1) throw new Error('招投标项目不存在')
   const bidding = mockBiddings[index]
-  if (bidding.status !== '项目作废') throw new Error('该项目非作废状态，无需恢复')
+  if (!bidding.voided) throw new Error('该项目非作废状态，无需恢复')
+  // 商机转化项目：先回写来源商机（重新关联草稿），商机已立项或已另建未作废项目时在此拒绝，项目保持作废
+  let relinkedAssigneeId = null
+  if (bidding.createType === '商机转化' && bidding.opportunityId != null) {
+    const hasOtherActive = mockBiddings.some(
+      (b) =>
+        b.id !== bidding.id &&
+        !b.voided &&
+        Number(b.opportunityId) === Number(bidding.opportunityId)
+    )
+    relinkedAssigneeId = relinkBiddingDraftMock(
+      bidding.opportunityId,
+      bidding.id,
+      bidding.name,
+      hasOtherActive
+    )
+  }
   const before = biddingAuditView(bidding)
-  const target = bidding.preVoidStatus || '待审核'
-  bidding.status = target
-  bidding.preVoidStatus = null
+  bidding.voided = false
   bidding.updateTime = nowDateTime()
   recordAudit({
     entityType: 'bidding',
@@ -3012,6 +3194,40 @@ export function restoreBiddingMock(id) {
     entityName: bidding.name,
     action: 'status',
     summary: `恢复作废项目，项目状态还原为「${bidding.approvalStatus || '审批通过'}」`,
+    before,
+    after: biddingAuditView(bidding)
+  })
+  // 作废期间商机可能被改派（无关联时改派不会同步草稿）：重新关联后按商机当前投标负责人补一次同步，
+  // 须在 voided 置回后调用，否则同步函数按已作废跳过
+  if (relinkedAssigneeId != null) {
+    syncBiddingDraftOwnerMock(bidding.id, bidding.opportunityId, relinkedAssigneeId)
+  }
+  return true
+}
+
+/**
+ * 供商机改派投标负责人时回写（恢复草稿重新关联后也补调一次）：商机关联的未作废草稿项目（待提交）投标负责人同步改为新负责人，
+ * 姓名取人员档案；已提交审批或已作废的项目、负责人未变时不动。调用方已校验新负责人启用
+ * @param biddingId 商机关联的招投标项目 id
+ * @param opportunityId 来源商机 id（防关联错位改到别的商机的项目）
+ * @param ownerId 新投标负责人档案编号
+ */
+export function syncBiddingDraftOwnerMock(biddingId, opportunityId, ownerId) {
+  const bidding = mockBiddings.find((b) => b.id === Number(biddingId))
+  if (!bidding || bidding.voided || bidding.approvalStatus !== '待提交') return false
+  if (Number(bidding.opportunityId) !== Number(opportunityId)) return false
+  if (Number(bidding.ownerId) === Number(ownerId)) return false
+  const before = biddingAuditView(bidding)
+  const fromName = bidding.ownerName || '-'
+  bidding.ownerId = Number(ownerId)
+  bidding.ownerName = getUserNameByIdMock(ownerId) || ''
+  bidding.updateTime = nowDateTime()
+  recordAudit({
+    entityType: 'bidding',
+    entityId: bidding.id,
+    entityName: bidding.name,
+    action: 'assign',
+    summary: `随商机改派，投标负责人由 ${fromName} 改为 ${bidding.ownerName || '-'}`,
     before,
     after: biddingAuditView(bidding)
   })
@@ -3031,7 +3247,7 @@ export function getDocumentListMock(biddingId) {
 /**
  * 按剩余有效文件回退项目时间：取未作废文件中最新上传（id 最大）那份的时间快照。
  * 已无有效文件时保持现值不动——清空截止时间会让项目丢失唯一的截止依据。
- * 走 updateBiddingMock 继承已投标冻结与字段级日志
+ * 走 updateBiddingMock 继承字段级日志
  */
 function latestValidDoc(biddingId) {
   return mockDocuments
@@ -3050,16 +3266,15 @@ function syncBiddingTimesFromDocuments(biddingId) {
   if (!latest) return
   const bidding = mockBiddings.find((b) => b.id === biddingId)
   if (!bidding) return
-  // 已投标后截止时间冻结，不进 patch，避免 updateBiddingMock 剔空后仍刷新 updateTime；
   // 开标时间不随招标文件维护，文件作废也不回退
-  const frozen = ['已投标', '已中标', '未中标', '已废标', '已流标'].includes(bidding.status)
-  const keys = frozen ? ['announceTime'] : ['bidDeadline', 'announceTime']
   const patch = {}
-  keys.forEach((k) => {
+  ;['bidDeadline', 'announceTime'].forEach((k) => {
     const v = latest[k] ?? null
     if ((bidding[k] || null) !== v) patch[k] = k === 'bidDeadline' ? v || '' : v
   })
-  if (Object.keys(patch).length) updateBiddingMock(biddingId, patch, { keepEmpty: false })
+  if (Object.keys(patch).length) {
+    updateBiddingMock(biddingId, patch, { keepEmpty: false, trusted: true })
+  }
 }
 
 /**
@@ -3079,7 +3294,7 @@ const LOCAL_VOID_TARGETS = {
       if (ctx.wasLatest) syncBiddingTimesFromDocuments(r.biddingId)
     }
   },
-  // 标书管理（标书制作记录）：有锁定/通过/在途审核轮次的不可作废，口径与卡片置灰同源
+  // 标书管理（标书制作记录）：有在途审核轮次的不可作废（D44），口径与卡片置灰同源
   making: {
     find: (id) => mockMakings.find((m) => m.id === id),
     biddingIdOf: (r) => r.biddingId,
@@ -3114,9 +3329,11 @@ const LOCAL_VOID_TARGETS = {
         throw new Error('已中标且已签订收入合同，开标结果不可作废，请先作废或终止对应合同')
       }
     },
-    // 移除条目会自记一条带字段明细的日志，审批结论并入该条（见 approveVoidMock）
+    // 审批落状态前取作废前的投标结果与日志视图（落状态后该条即不再计入投标结果）
+    beforeApprove: (r) => snapshotOpenResultBeforeVoid(r),
+    // 作废条目会自记一条带字段明细的日志，审批结论并入该条（见 approveVoidMock）
     logsOnApprove: true,
-    onApproved: (r, _ctx, approval) => removeOpenResultItem(r, approval)
+    onApproved: (r, ctx, approval) => voidOpenResultItem(r, ctx, approval)
   },
   competitor: {
     find: (id) => mockCompetitors.find((c) => c.id === id),
@@ -3228,13 +3445,12 @@ export function approveVoidMock(data) {
   // 处理人编号取登录人档案编号（超管代审即超管本人）
   apply.handlerId = currentUser().id
   apply.handleTime = nowDateTime()
-  // 开标结果通过后不留「已作废」（结果被清空、可重新登记，见 deriveVoidState），
-  // 但本次动作的结论就是作废，日志后值按动作结论写，不读派生值
+  // 本次动作的结论就是作废，日志后值按动作结论写（与通过后的派生值一致）
   const after = pass
     ? { voidStatus: '已作废', voidReason: apply.reason }
     : deriveVoidState(targetType, targetId)
   const verdict = `作废审批「${apply.targetLabel}」：${pass ? '通过' : '驳回'}${comment ? `，审批意见：${comment}` : ''}`
-  // 通过后由 onApproved 自记日志的对象（开标结果：清空结果字段）把审批结论并进那一条，不再另记一条
+  // 通过后由 onApproved 自记日志的对象（开标结果：条目不再计入投标结果）把审批结论并进那一条，不再另记一条
   if (!(pass && cfg.logsOnApprove)) {
     recordAudit({
       ...voidAuditTarget(cfg, record, biddingId),
@@ -3273,6 +3489,7 @@ export function withdrawVoidMock(targetType, targetId, _operatorId) {
     ...voidAuditTarget(target.cfg, target.record, target.biddingId),
     action: 'action',
     operator: me.name,
+    operatorId: me.id,
     summary: `申请人撤回作废申请「${apply.targetLabel}」`,
     before,
     after
@@ -3284,14 +3501,14 @@ export function withdrawVoidMock(targetType, targetId, _operatorId) {
 export function uploadDocumentMock(data) {
   assertBiddingWritable(data.biddingId)
   // 投标截止/公告发布时间随招标文件填写：先回写项目再落文件记录，回写抛错时不留半成品。
-  // 复用 updateBiddingMock 以继承已投标冻结与字段级操作日志，不另写一份冻结口径。
+  // 复用 updateBiddingMock 以继承字段级操作日志。
   // 开标时间只在基本信息里完善，上传不接收（旁路请求带了也忽略）
   const timePatch = {}
   ;['bidDeadline', 'announceTime'].forEach((k) => {
     if (k in data) timePatch[k] = data[k]
   })
   if (Object.keys(timePatch).length) {
-    updateBiddingMock(data.biddingId, timePatch, { keepEmpty: false })
+    updateBiddingMock(data.biddingId, timePatch, { keepEmpty: false, trusted: true })
   }
   const uploadBidding = mockBiddings.find((b) => b.id === data.biddingId)
   const newDoc = {
@@ -3303,7 +3520,7 @@ export function uploadDocumentMock(data) {
     description: data.description || '',
     // 上传人取当前登录人，不采信回传值
     uploader: currentUser().name,
-    // 时间快照取回写后的项目值：冻结态下截止未被改写，快照如实记录当时生效值；开标时间不进文件快照
+    // 时间快照取回写后的项目值；开标时间不进文件快照
     bidDeadline: uploadBidding?.bidDeadline || null,
     announceTime: uploadBidding?.announceTime || null,
     uploadTime: nowDateTime()
@@ -3348,7 +3565,7 @@ registerEntityFields(
 
 // ==================== 投标结果 / 竞对 Mock 函数 ====================
 
-/** 结果码 → 状态（与 ResultForm.statusToResultCode 及 deriveStatus 口径一致） */
+/** 结果码 → 结果状态（与 ResultForm.statusToResultCode 及 deriveSeedResult 口径一致） */
 const RESULT_CODE_STATUS = { 1: '已中标', 2: '未中标', 3: '已流标', 4: '已废标' }
 
 /** 项目是否已签订有效收入合同（作废/终止的合同不算）：结果作废与改判共用这一口径 */
@@ -3371,12 +3588,17 @@ function assertResultRegistrable(bidding, data, prevItem) {
   const newStatus = RESULT_CODE_STATUS[data?.result]
   if (!newStatus) throw new Error('请选择开标结果')
   if (String(data.winSection ?? '').length > 100) throw new Error('中标标段不能超过 100 字')
-  // 开标一览表：仅中标、未中标必填（流标、废标选填）；未提交时按既有条目判定
+  // 开标一览表：仅中标、未中标必填（流标、废标选填）；未提交时按既有条目判定。
+  // 快捷创建的项目线下已定结果，不校验开标一览表，可不传
   const summaryFiles =
     data.openSummaryAttachments !== undefined
       ? data.openSummaryAttachments
       : prevItem?.openSummaryAttachments
-  if ((newStatus === '已中标' || newStatus === '未中标') && !summaryFiles?.length) {
+  if (
+    bidding.createMode !== CREATE_MODE_QUICK &&
+    (newStatus === '已中标' || newStatus === '未中标') &&
+    !summaryFiles?.length
+  ) {
     throw new Error('请上传开标一览表')
   }
   if (
@@ -3406,9 +3628,16 @@ function openResultLabel(item) {
     : `开标结果「${item.resultStatus}」`
 }
 
+/** 有效结果条目：已作废的条目保留留痕，但不参与投标结果、中标凭据与项目级字段计算 */
+function liveOpenResults(bidding) {
+  return (bidding?.openResults || []).filter(
+    (r) => deriveVoidState('result', r.id).voidStatus !== '已作废'
+  )
+}
+
 /** 该条目是否为项目仅剩的中标条目（作废/改判它会让项目失去中标凭据） */
 function isLastWinItem(bidding, itemId) {
-  const wins = (bidding.openResults || []).filter((r) => r.resultStatus === '已中标')
+  const wins = liveOpenResults(bidding).filter((r) => r.resultStatus === '已中标')
   return wins.length === 1 && wins[0].id === itemId
 }
 
@@ -3420,19 +3649,17 @@ function sumAmount(items, key) {
 
 /**
  * 由结果条目重算项目级结果字段（openResults 是唯一存储，项目上的字段一律派生）
- * - 状态：任一条目中标即已中标；否则取最近登记那条的状态；无条目退回已投标
+ * - 投标结果：读取时由 getBiddingResult 派生，这里不落存储
  * - 中标金额/实际中标金额：中标条目求和
  * - 排名/得分/说明/废标原因与 openResult：取主条目（最近中标条目，无中标取最近一条）
- * - 状态变化或变为中标时清空归因（与改判口径一致），并同步关联商机赢单
+ * - 同步关联商机赢单
+ * @param prevResult 条目变动前的投标结果（调用方在改 openResults 之前取），用于判断是否回退商机赢单
  */
-function syncBiddingResult(bidding) {
-  const items = bidding.openResults || []
+function syncBiddingResult(bidding, prevResult) {
+  const items = liveOpenResults(bidding)
   const wins = items.filter((r) => r.resultStatus === '已中标')
   const primary = wins[wins.length - 1] || items[items.length - 1] || null
-  const prevStatus = bidding.status
-  const newStatus = wins.length ? '已中标' : primary ? primary.resultStatus : '已投标'
-  if (newStatus === '已中标' || newStatus !== prevStatus) bidding.attribution = null
-  bidding.status = newStatus
+  const newStatus = getBiddingResult(bidding)
   bidding.winAmount = sumAmount(wins, 'winAmount')
   bidding.actualWinAmount = sumAmount(wins, 'actualWinAmount')
   bidding.winRank = primary?.winRank ?? null
@@ -3443,7 +3670,7 @@ function syncBiddingResult(bidding) {
   bidding.updateTime = nowDateTime()
   if (bidding.opportunityId) {
     if (newStatus === '已中标') markOpportunityWonMock(bidding.opportunityId)
-    else if (prevStatus === '已中标' || primary) revertOpportunityWonMock(bidding.opportunityId)
+    else if (prevResult === '已中标' || primary) revertOpportunityWonMock(bidding.opportunityId)
   }
 }
 
@@ -3480,9 +3707,10 @@ export function registerResultMock(id, data) {
   const prevItem =
     editId != null ? (bidding.openResults || []).find((r) => r.id === editId) || null : null
   if (editId != null && !prevItem) throw new Error('开标结果不存在')
-  if (prevItem && deriveVoidState('result', prevItem.id).voidStatus === '作废审批中') {
-    throw new Error('开标结果作废审批中，暂不可修改')
-  }
+  const prevVoid = prevItem ? deriveVoidState('result', prevItem.id).voidStatus : '正常'
+  if (prevVoid === '作废审批中') throw new Error('开标结果作废审批中，暂不可修改')
+  // 已作废条目只读留痕，不可再改；需要时重新登记一条新结果
+  if (prevVoid === '已作废') throw new Error('开标结果已作废，不可修改')
   if (
     mockBiddingResultSubmissions.some(
       (a) =>
@@ -3543,13 +3771,14 @@ function applyResultSubmissionSnapshot(id, data) {
     editId != null ? (bidding.openResults || []).find((r) => r.id === editId) || null : null
   if (editId != null && !prevItem) throw new Error('开标结果不存在')
   // 作废审批中只拦该条目：审批落到的必须是申请时那份结果；同项目新增其它标段不受影响
-  if (prevItem && deriveVoidState('result', prevItem.id).voidStatus === '作废审批中') {
-    throw new Error('开标结果作废审批中，暂不可修改')
-  }
+  const prevVoid = prevItem ? deriveVoidState('result', prevItem.id).voidStatus : '正常'
+  if (prevVoid === '作废审批中') throw new Error('开标结果作废审批中，暂不可修改')
+  // 已作废条目只读留痕，不可再改；需要时重新登记一条新结果
+  if (prevVoid === '已作废') throw new Error('开标结果已作废，不可修改')
   const newStatus = assertResultRegistrable(bidding, data, prevItem)
   // 改写前取日志视图：新增出「空 → 值」，编辑出该条目旧值 → 新值
   const before = resultLogView(bidding, prevItem)
-  const prevStatus = bidding.status
+  const prevResult = getBiddingResult(bidding)
   const isWin = newStatus === '已中标'
   // 废标/流标时同步原因字段；改判为中标/其它态时清空原有废标原因，避免陈留
   const failReason =
@@ -3623,14 +3852,15 @@ function applyResultSubmissionSnapshot(id, data) {
   } else {
     bidding.openResults = [...(bidding.openResults || []), item]
   }
-  // 项目状态/金额/主条目与关联商机赢单统一由全部条目重算
-  syncBiddingResult(bidding)
+  // 金额/主条目与关联商机赢单统一由全部条目重算
+  syncBiddingResult(bidding, prevResult)
   // 记录投标结果登记操作日志
   const resultText = { 1: '中标', 2: '未中标', 3: '流标', 4: '废标' }[data.result] || '未知'
   const sectionText = item.winSection ? `「${item.winSection}」` : ''
+  const nextResult = getBiddingResult(bidding)
   const statusText =
-    prevStatus !== bidding.status
-      ? `，投标结果由「${RESULT_STATUS_LIST.includes(prevStatus) ? prevStatus : '未登记'}」变为「${getBiddingResult(bidding) || '未登记'}」`
+    prevResult !== nextResult
+      ? `，投标结果由「${prevResult || '未登记'}」变为「${nextResult || '未登记'}」`
       : ''
   // 新增条目与编辑/改判已有条目分开措辞
   const summary = !prevItem
@@ -3648,8 +3878,10 @@ function applyResultSubmissionSnapshot(id, data) {
     before,
     after: resultLogView(bidding, item)
   })
-  // 结果生效后：未中标/流标/废标按「未中标线索生成规则」生成跟进线索（每条结果至多一次）
-  if (ATTRIBUTION_STATUSES.includes(item.resultStatus)) generateClueFromBiddingMock(bidding, item)
+  // 结果生效后：未中标/流标/废标按「招投标未中标线索规则」生成跟进线索（每条结果至多一次）
+  if (ATTRIBUTION_STATUSES.includes(item.resultStatus)) {
+    generateClueFromBiddingMock(bidding, item, prevItem?.resultStatus ?? null)
+  }
   return item
 }
 
@@ -3668,9 +3900,9 @@ export function approveBiddingResultSubmissionMock(sourceId, action, comment) {
     if (apply.resultId != null) {
       const item = (bidding.openResults || []).find((r) => r.id === Number(apply.resultId))
       if (!item) throw new Error('开标结果已不存在，无法审批')
-      if (deriveVoidState('result', item.id).voidStatus === '作废审批中') {
-        throw new Error('开标结果作废审批中，暂不可通过提交审批')
-      }
+      const itemVoid = deriveVoidState('result', item.id).voidStatus
+      if (itemVoid === '作废审批中') throw new Error('开标结果作废审批中，暂不可通过提交审批')
+      if (itemVoid === '已作废') throw new Error('开标结果已作废，无法审批')
     }
     const committed = applyResultSubmissionSnapshot(apply.biddingId, apply.snapshot)
     if (apply.resultId == null) apply.createdResultId = committed.id
@@ -3719,6 +3951,7 @@ export function withdrawBiddingResultSubmissionMock(sourceId, _operatorId) {
     entityName: apply.biddingName,
     action: 'action',
     operator: applicant.name,
+    operatorId: applicant.id,
     summary: `申请人撤回开标结果提交审批「${apply.targetLabel}」`
   })
   return true
@@ -3741,8 +3974,8 @@ const OPEN_RESULT_KEYS = [
 
 /**
  * 开标结果日志视图：项目上的结果字段 + 结果条目明细（公示附件摊平成文件名），
- * 登记/改判/作废/归因前后各取一次即日志前后值。返回新对象，不回写记录
- * @param item 本次操作的结果条目；新增前传 null（明细全空）；不传取主条目（归因等项目级操作）
+ * 登记/改判/作废前后各取一次即日志前后值。返回新对象，不回写记录
+ * @param item 本次操作的结果条目；新增前传 null（明细全空）；不传取主条目（项目级操作）
  */
 function resultLogView(b, item) {
   const r = (item === undefined ? b.openResult : item) || {}
@@ -3751,7 +3984,6 @@ function resultLogView(b, item) {
     winSection: r.winSection || '',
     winRank: r.winRank ?? null,
     resultRemark: b.resultRemark || '',
-    attribution: b.attribution || null,
     publishAttachmentNames: (r.publishAttachments || []).map((f) => f.name),
     openSummaryAttachmentNames: (r.openSummaryAttachments || []).map((f) => f.name),
     resultAttachmentNames: (r.resultAttachments || []).map((f) => f.name)
@@ -3765,41 +3997,65 @@ function resultLogView(b, item) {
 /** 开标结果终态（与 registerResultMock 的 resultStatusMap 值域一致） */
 const RESULT_STATUS_LIST = ['已中标', '未中标', '已流标', '已废标']
 
-/** 展示结果与流程进度分离；作废项目保留作废前的投标结果。 */
+/**
+ * 投标结果：由开标结果条目派生，不落存储
+ * - 任一条目已中标 → 已中标
+ * - 否则取主条目（最近登记的一条）的结果状态
+ * - 没有条目 → 空
+ * 项目作废不影响投标结果：作废项目照常保留已登记的结果；已作废的结果条目不计入
+ * 只读 openResults 与作废申请叶子存储（零 import，先于本模块求值），种子阶段调用没有 TDZ 风险
+ */
 function getBiddingResult(bidding) {
-  const status = bidding.status === '项目作废' ? bidding.preVoidStatus : bidding.status
-  return ['已中标', '未中标', '已流标', '已废标'].includes(status) ? status : ''
+  const items = liveOpenResults(bidding)
+  if (items.some((r) => r.resultStatus === '已中标')) return '已中标'
+  const primary = items[items.length - 1]
+  // 字面量而非 RESULT_STATUS_LIST：种子阶段会调用本函数，那时下方 const 尚未初始化（TDZ）
+  return ['未中标', '已流标', '已废标'].includes(primary?.resultStatus) ? primary.resultStatus : ''
 }
 
-/** 审计展示与项目页面一致，内部流程状态不作为投标结果或项目状态写入日志。 */
+/** 审计展示与项目页面一致：作废时项目状态显示「项目作废」，投标结果独立展示 */
 function biddingAuditView(bidding) {
   return {
     ...bidding,
     ...deriveCustomerFields(bidding),
+    // 所属地区按「省/市」记日志，与页面显示同口径（数组默认会被顿号拼接）
+    region: Array.isArray(bidding.region) ? bidding.region.join('/') : bidding.region || '',
+    // 市场负责人按展示串记日志（同名附工号），与页面同口径
+    marketOwner: deriveMarketOwner(bidding).marketOwner,
     bidResult: getBiddingResult(bidding),
-    approvalStatus: bidding.status === '项目作废' ? '项目作废' : bidding.approvalStatus
+    approvalStatus: bidding.voided ? '项目作废' : bidding.approvalStatus
   }
 }
 
 /**
- * 开标结果作废审批通过后的业务动作：移除该条目，按剩余条目重算项目状态；
- * 全部条目作废后项目退回「已投标」，可重新登记
+ * 开标结果作废审批落状态前的快照：作废前的投标结果与该条日志视图
+ * （approveVoidMock 先置申请为已通过再调 onApproved，届时该条已不计入投标结果，故须提前取）
+ */
+function snapshotOpenResultBeforeVoid(item) {
+  const bidding = mockBiddings.find((b) => b.id === item.biddingId)
+  if (!bidding) return {}
+  return { prevResult: getBiddingResult(bidding), before: resultLogView(bidding, item) }
+}
+
+/**
+ * 开标结果作废审批通过后的业务动作：条目保留（作废列显示「是」、只读留痕），
+ * 不再计入投标结果，按其余有效条目重算；全部条目作废后投标结果为空，可重新登记
  * （已签收入合同的拦截在 VOID_TARGETS.result.guard，申请与审批两处都校验）
  * 已生成的未中标跟进线索是独立实体，不随之作废；作废后重新登记的是新条目，审批通过后按新条目再生成
+ * @param ctx 作废前快照（snapshotOpenResultBeforeVoid）
  * @param approval 作废审批上下文：审批人、审批结论摘要、作废状态前后值（并入本条日志，一次通过只记一条）
  */
-function removeOpenResultItem(item, approval = null) {
+function voidOpenResultItem(item, ctx = {}, approval = null) {
   const bidding = mockBiddings.find((b) => b.id === item.biddingId)
   if (!bidding) return
-  const prevStatus = bidding.status
-  // 移除前取日志视图：日志逐项列出被作废条目的结果字段
-  const before = resultLogView(bidding, item)
-  bidding.openResults = (bidding.openResults || []).filter((r) => r.id !== item.id)
-  syncBiddingResult(bidding)
+  const prevResult = ctx.prevResult ?? getBiddingResult(bidding)
+  const before = ctx.before ?? resultLogView(bidding, item)
+  syncBiddingResult(bidding, prevResult)
+  const nextResult = getBiddingResult(bidding)
   const statusText =
-    prevStatus === bidding.status
-      ? `投标结果仍为「${getBiddingResult(bidding) || '未登记'}」`
-      : `投标结果由「${RESULT_STATUS_LIST.includes(prevStatus) ? prevStatus : '未登记'}」变为「${getBiddingResult(bidding) || '未登记'}」`
+    prevResult === nextResult
+      ? `投标结果仍为「${nextResult || '未登记'}」`
+      : `投标结果由「${prevResult || '未登记'}」变为「${nextResult || '未登记'}」`
   const cleared = `${openResultLabel(item)}已作废，${statusText}`
   recordAudit({
     entityType: 'biddingResult',
@@ -3807,58 +4063,17 @@ function removeOpenResultItem(item, approval = null) {
     entityName: bidding.name,
     action: 'action',
     summary: approval ? `${approval.verdict}；${cleared}` : cleared,
-    // 作废状态前后值在前，被清空的结果字段在后
+    // 作废状态前后值在前，结果字段在后；条目保留，后值仍取该条，只有投标结果随重算变化
     before: approval ? { ...approval.before, ...before } : before,
     after: approval
-      ? { ...approval.after, ...resultLogView(bidding, null) }
-      : resultLogView(bidding, null),
+      ? { ...approval.after, ...resultLogView(bidding, item) }
+      : resultLogView(bidding, item),
     ...(approval ? { operator: approval.operator } : {})
   })
 }
 
-/** 可提交归因的结果态（已中标不可归因） */
+/** 未中标类结果态（生成未中标线索用；已中标不生成） */
 const ATTRIBUTION_STATUSES = ['未中标', '已流标', '已废标']
-
-/** 任一开标结果条目作废审批中时拦截归因：作废通过会重算项目状态，归因须基于审批后的结果 */
-function assertResultNotVoiding(id) {
-  const bidding = mockBiddings.find((b) => b.id === id)
-  const items = bidding?.openResults || []
-  if (items.some((r) => deriveVoidState('result', r.id).voidStatus === '作废审批中')) {
-    throw new Error('开标结果作废审批中，暂不可修改')
-  }
-}
-
-/** 提交未中标归因，项目结束 */
-export function submitAttributionMock(id, data) {
-  const bidding = mockBiddings.find((b) => b.id === id)
-  if (!bidding) throw new Error('招投标项目不存在')
-  assertBiddingWritable(id)
-  assertResultNotVoiding(id)
-  // 校验全部先于改数据：只有未中标/流标/废标可归因，与页面 AttributionForm 规则同口径
-  if (!ATTRIBUTION_STATUSES.includes(bidding.status)) {
-    throw new Error(`项目当前为「${bidding.status}」，仅未中标、流标、废标的项目可提交归因`)
-  }
-  const types = Array.isArray(data?.types) ? data.types.filter(Boolean) : []
-  if (!types.length) throw new Error('请至少选择一种归因类型')
-  const reason = String(data?.reason ?? '').trim()
-  if (reason.length < 10 || reason.length > 1000) throw new Error('详细原因长度为10-1000字')
-  const before = resultLogView(bidding)
-  bidding.attribution = { types, reason, suggestion: data.suggestion || '' }
-  // 归因原因不再写进废标/流标原因：两者各自成栏（未中标显示归因，流标/废标显示登记时的原因）
-  bidding.updateTime = nowDateTime()
-  // 记录未中标归因提交操作日志（归因可经「编辑归因」重复提交，措辞区分首次与修改）
-  recordAudit({
-    entityType: 'biddingResult',
-    entityId: id,
-    entityName: bidding.name,
-    action: 'action',
-    summary: before.attribution ? '修改未中标归因' : '提交未中标归因，项目结束',
-    before,
-    after: resultLogView(bidding)
-  })
-  // 未中标线索改由开标结果生效时生成（applyResultSubmissionSnapshot），归因只记录原因
-  return true
-}
 
 /** 计算目标日期距今天数（负数=已过），日期非法返回 null（与合同到期口径一致） */
 function daysUntil(dateStr) {
@@ -3874,14 +4089,16 @@ function daysUntil(dateStr) {
 /**
  * 招投标未中标 → 生成跟进线索（走字段转换引擎）
  * 触发时点：开标结果为未中标 / 流标 / 废标的登记或改判审批通过、结果生效时（applyResultSubmissionSnapshot）。
- * 客户名取所属客户现名（读取时派生），并透传 customerId 带出线索的客户单位；地区仍靠 region 字段拆分。
- * 生成门槛：读「未中标线索生成规则」，未启用则不生成；仅当项目结束时间进入
+ * 客户名取所属客户现名（读取时派生），并透传 customerId 带出线索的客户单位；
+ * 区域取项目所属地区（省市数组），未填时回退所属客户的客户所在地。
+ * 生成门槛：读「招投标未中标线索规则」，未启用则不生成；仅当项目结束时间进入
  *   「结束前 endDays 天窗口」（含已结束，daysUntil<=endDays）才生成，无结束时间不生成（取本条结果的项目结束时间）。
  * 去重按单条结果（item.lossClueGenerated）。作废后重新登记的是新条目，审批通过后会再生成一条。
  * @param {Object} bidding 招投标项目记录
  * @param {Object} item 本次生效的开标结果条目
+ * @param {string|null} prevStatus 生效前该条结果的结果状态（新登记为 null），决定日志措辞
  */
-function generateClueFromBiddingMock(bidding, item) {
+function generateClueFromBiddingMock(bidding, item, prevStatus = null) {
   // 幂等去重按单条开标结果：同一项目多条未中标/流标/废标结果各生成一条，同一条再次编辑或改判不重复生成
   if (!item || item.lossClueGenerated) return
   // 生成门槛：规则未启用 → 不生成
@@ -3900,6 +4117,10 @@ function generateClueFromBiddingMock(bidding, item) {
   if (config.emptyStrategy === 'skip' && hasEmptyRequired) return
   // 与合同到期线索同口径透传 customerId：线索的客户单位据此带出档案名
   const clueData = { ...result, customerId: bidding.customerId ?? null }
+  // 项目未填所属地区时回退取所属客户的客户所在地（与合同到期线索同口径），都没有则无区域进公海池
+  if (!Array.isArray(clueData.regionPath) || clueData.regionPath.length === 0) {
+    clueData.regionPath = getCustomerRegionPathByIdMock(bidding.customerId)
+  }
   const clue = addSystemClueMock(clueData, {
     source: '投标未中标',
     sourceType: 4,
@@ -3907,10 +4128,11 @@ function generateClueFromBiddingMock(bidding, item) {
     sourceRefId: bidding.id,
     sourceRefName: bidding.name,
     sourceRefCode: bidding.code,
-    // 线索只分配一人，按选择顺序取第一位能匹配到组织账号的市场负责人。
+    // 线索只分配一人，按填写顺序取第一位能认人的市场负责人：有编号按编号；
+    // 无编号的历史项仅姓名唯一时认人，重名或查无此人跳过
     preferOwnerId: rule.assignByMarketOwner
-      ? splitBiddingOwnerNames(bidding.marketOwner)
-          .map(getUserIdByNameMock)
+      ? getMarketOwnerRefs(bidding, marketOwnerLookup())
+          .map((ref) => resolveMarketOwnerId(ref, uniqueUserIdByName))
           .find((id) => id != null)
       : null,
     preferOwnerLabel: '市场负责人'
@@ -3924,8 +4146,19 @@ function generateClueFromBiddingMock(bidding, item) {
     entityName: bidding.name,
     action: 'action',
     // 由开标结果生效（审批通过）这一动作触发（非定时扫描），操作人沿用当前登录人
-    summary: `登记开标结果为「${bidding.status}」后按「未中标线索生成规则」生成跟进线索「${clue.customerName}」（线索编号：${clue.code || clue.id}）`
+    summary: `${lossClueTrigger(item, prevStatus)}后按「招投标未中标线索规则」生成跟进线索「${clue.customerName}」（线索编号：${clue.code || clue.id}）`
   })
+}
+
+/**
+ * 未中标线索日志的触发动作措辞，与开标结果日志的登记 / 编辑 / 改判三种说法一致（3.5.8.7-9）
+ * @param {Object} item 本次生效的开标结果条目
+ * @param {string|null} prevStatus 生效前该条结果的结果状态；新登记为 null
+ */
+function lossClueTrigger(item, prevStatus) {
+  if (!prevStatus) return `登记开标结果为「${item.resultStatus}」`
+  if (prevStatus === item.resultStatus) return `编辑开标结果「${item.resultStatus}」`
+  return `开标结果由「${prevStatus}」改判为「${item.resultStatus}」`
 }
 
 /** 竞对列表（返回浅拷贝并带上派生作废状态；已作废的保留留痕，由前端标签区分） */
@@ -3971,36 +4204,19 @@ export function addCompetitorMock(data) {
 
 // ==================== 操作日志基线登记 ====================
 // 招投标项目自身：ownerName 是负责人，本模块无独立创建人字段，创建人按负责人计
-/** 项目状态 → 进度档位：1 立项、2 进过编标、3 已投标（含开标后终局） */
-const BIDDING_PROGRESS_OF_STATUS = {
-  编标中: 2,
-  标书审核中: 2,
-  标书定稿: 2,
-  已投标: 3,
-  已中标: 3,
-  未中标: 3,
-  已流标: 3,
-  已废标: 3
-}
-
 /**
- * 按招投标项目的 status 反推创建之后的历史动作链。
- *
- * 种子 stage 只在 normalize 时用来派生 status，随后即被删除，所以这里按
- * status（作废项目取作废前状态）映射进度档位，与列表显示的状态口径一致。
+ * 按招投标项目现状反推创建之后的历史动作链（只保留结果登记，不再反推编标/投标步骤）。
  *
  * @param b 招投标项目记录
  * @returns 按时间先后排列的历史动作
  */
 function deriveBiddingHistory(b) {
   const acts = []
-  // 操作人口径：立项分配与作废由管理员执行，编标/投标/结果登记由项目负责人执行。
+  // 操作人口径：立项分配与作废由管理员执行，结果登记由项目负责人执行。
   // 无负责人时回落管理员（与运行时埋点默认操作人一致）
   const ADMIN = '超级管理员'
   const owner = b.ownerName || ADMIN
-  // 作废项目按作废前状态推历史，作废本身作为最后一步
-  const voided = b.status === '项目作废'
-  const status = voided ? b.preVoidStatus || '已立项' : b.status
+  const status = getBiddingResult(b)
   // 1. 负责人分配（由管理员在立项分配页指派）
   if (b.ownerName) {
     acts.push({
@@ -4016,31 +4232,18 @@ function deriveBiddingHistory(b) {
   if (b.createMode === CREATE_MODE_QUICK) {
     acts.push({ action: 'action', operator: owner, summary: '快捷创建，投标结果为「已中标」' })
   }
-  // 进度档位按 status 反推：stage 在 normalize 时已被删除，查询期读它恒为空
-  const progress = BIDDING_PROGRESS_OF_STATUS[status] || 1
-  // 2. 编标（档位>=2 即进过编标中）
-  if (b.createMode !== CREATE_MODE_QUICK && progress >= 2) {
-    acts.push({ action: 'action', operator: owner, summary: '开始编标' })
-  }
-  // 3. 投标（档位>=3 即已投标）
-  if (b.createMode !== CREATE_MODE_QUICK && progress >= 3) {
-    acts.push({ action: 'action', operator: owner, summary: '完成投标' })
-  }
-  // 4. 开标结果登记（终局状态各自成一步，摘要与投标结果埋点口径一致）
-  if (
-    b.createMode !== CREATE_MODE_QUICK &&
-    ['已中标', '未中标', '已废标', '已流标'].includes(status)
-  ) {
+  // 2. 开标结果登记（有投标结果才出这一步，摘要与投标结果埋点口径一致）
+  if (b.createMode !== CREATE_MODE_QUICK && status) {
     acts.push({
       action: 'action',
       operator: owner,
       summary: `登记投标结果：${status}${b.failReason ? `（${b.failReason}）` : ''}`
     })
   }
-  // 5. 项目合并（merged 由 stage===6 派生）
+  // 3. 项目合并（merged 由 stage===6 派生）
   if (b.merged) acts.push({ action: 'action', operator: ADMIN, summary: '项目已合并' })
-  // 6. 作废（分支终态）
-  if (voided) {
+  // 4. 作废（分支终态）
+  if (b.voided) {
     acts.push({
       action: 'status',
       operator: ADMIN,
@@ -4098,13 +4301,13 @@ registerAuditBaseline('bidding', {
   time: (b) => b.createTime,
   // 创建方式与运行时新增同口径：立项方式（商机转化）× 创建模式（快捷创建）
   createMethod: (b) => biddingCreateMethodOf(b),
-  // 演示数据的 stage/result/status 是写死的终态，按状态反推补齐历史动作
+  // 演示数据的结果/作废是写死的终态，按现状反推补齐历史动作
   derive: (b) => deriveBiddingHistory(b),
-  // status 与投标结果字段的历史由 derive 的状态变更/结果登记动作承载；
+  // 投标结果与作废标记的历史由 derive 的结果登记/作废动作承载；
   // ownerName 同理，derive 首条即「分配项目负责人」
   // approvalStatus 同理：历史由 derive 的立项审批动作承载，新建快照里写现值会与「待提交起步」矛盾
   snapshotExclude: [
-    'status',
+    'voided',
     'bidResult',
     'approvalStatus',
     'ownerName',
@@ -4162,10 +4365,38 @@ registerAuditBaseline('biddingResult', {
 // ==================== 作废项目写入守卫注册 ====================
 // 放文件末尾：此时 mockBiddings 已完成归一化（含 VOID_BIDDING_IDS 批量置作废），
 // 回调形态而非反向 import，避免下游模块 import 本模块反转 ESM 求值顺序撞 TDZ
-registerBiddingStatusResolver((id) => mockBiddings.find((b) => b.id === id)?.status)
+registerBiddingStateResolver((id) => {
+  const b = mockBiddings.find((item) => item.id === id)
+  return b ? { voided: Boolean(b.voided), bidResult: getBiddingResult(b) } : undefined
+})
 registerBiddingOwnerResolver((id) => {
   const b = mockBiddings.find((item) => item.id === id)
   return b ? { id: b.ownerId ?? null, name: b.ownerName || '' } : undefined
+})
+// 操作日志读取守卫（3.5.1 通用规则）：招投标项目及其附属记录（招标文件、成本测算、投标结果、
+// 开标复盘、竞对、标书制作、标书审核）的日志 entityId 都是项目 id，统一按投标负责人数据范围判定，
+// 与项目列表、详情同口径。项目只作废不物理删除，记录总能查到
+for (const type of [
+  'biddingDocument',
+  'biddingCost',
+  'biddingResult',
+  'biddingReview',
+  'biddingCompetitor',
+  'bidDocMaking',
+  'bidDocReview'
+]) {
+  registerAuditReadGuard(type, (id) => canAccessBiddingData(Number(id)))
+}
+// 项目本体另放行立项审批人：立项审批页的行内「操作日志」看的是项目日志，审批人不受投标负责人
+// 数据范围限制（3.5.1.9）。getBiddingInitApprovalFlows 对非审批人且越权的调用抛错，
+// 走到这里时已不在数据范围内，不抛错且有立项单即说明当前用户是审批人
+registerAuditReadGuard('bidding', (id) => {
+  if (canAccessBiddingData(Number(id))) return true
+  try {
+    return getBiddingInitApprovalFlows(Number(id)).length > 0
+  } catch {
+    return false
+  }
 })
 // 立项审批在途锁定：在途口径由立项审批模块的 isInitLocked 决定，不另写一份状态清单
 registerBiddingInitLockResolver((id) => {
@@ -4184,14 +4415,13 @@ registerInitApprovalTarget({
   find: (id) => mockBiddings.find((b) => b.id === Number(id)),
   customerNameOf: (b) => (b?.customerId != null ? getCustomerNameByIdMock(b.customerId) : ''),
   customerGradeOf: (b) => getCustomerGradeByIdMock(b?.customerId),
-  // 审批通过：投标状态由「待审核」推进到「已立项」（已被手动作废等其他状态不回拨）
+  // 审批通过：项目状态已由审批模块写入 approvalStatus，这里只刷新更新时间
   onApproved: (b) => {
-    if (b.status === '待审核') b.status = '已立项'
     b.updateTime = nowDateTime()
   }
 })
 
-// 五态样本（待提交 38 无申请单）；46 演示「两节点均通过」的完整留痕，其投标状态本就是已立项故不回拨
+// 五态样本（待提交 38 无申请单）；46 演示「两节点均通过」的完整留痕
 const SEED_INIT_REQUESTS = [
   {
     biddingId: 46,
@@ -4252,7 +4482,7 @@ bindBiddingOpenRemindSource(() => mockBiddings)
 /** 为工作台提供不同进度的开标结果提交样例，示例申请只保存快照，不修改正式结果。 */
 function seedBiddingResultSubmissionExamples() {
   if (mockBiddingResultSubmissions.length) return
-  const applicant = { name: '陈杰', id: getUserIdByNameMock('陈杰') ?? null }
+  const applicant = { name: '陈杰', id: uniqueUserIdByName('陈杰') }
   const approver = { name: RESULT_SUBMIT_APPROVER, id: SUPER_ADMIN_ID }
   const statusCases = [
     { code: 2, status: '未中标', section: '示例标段一' },
@@ -4260,9 +4490,7 @@ function seedBiddingResultSubmissionExamples() {
     { code: 3, status: '已流标', section: '示例标段三' },
     { code: 4, status: '已废标', section: '示例标段四' }
   ]
-  const projects = mockBiddings
-    .filter((b) => isInitApproved(b) && b.status !== '项目作废')
-    .slice(0, 8)
+  const projects = mockBiddings.filter((b) => isInitApproved(b) && !b.voided).slice(0, 8)
   projects.forEach((bidding, index) => {
     const sample = statusCases[index % statusCases.length]
     const attachment = { name: `开标一览表-${index + 1}.pdf`, size: 128 }
@@ -4305,7 +4533,7 @@ function seedBiddingResultSubmissionExamples() {
   })
 
   const existing = mockBiddings
-    .filter((b) => b.status !== '项目作废')
+    .filter((b) => !b.voided)
     .flatMap((bidding) => (bidding.openResults || []).map((item) => ({ bidding, item })))
     .slice(0, 2)
   existing.forEach(({ bidding, item }, index) => {

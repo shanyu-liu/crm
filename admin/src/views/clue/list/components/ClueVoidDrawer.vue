@@ -1,8 +1,8 @@
-<!-- 线索标记作废抽屉：填写无效原因后作废线索（替代删除），提交成功后通知父级刷新列表 -->
+<!-- 线索作废抽屉：填写作废原因后作废线索（替代删除），提交成功后通知父级刷新列表 -->
 <template>
   <ElDrawer
     :model-value="modelValue"
-    title="标记线索作废"
+    title="作废线索"
     size="1600px"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
   >
@@ -43,7 +43,7 @@
   const runtimeRef = ref<InstanceType<typeof DynamicFormRuntime>>()
   const submitting = ref(false)
 
-  /** 提交标记作废 */
+  /** 提交作废 */
   async function handleSubmit() {
     const rt = runtimeRef.value
     if (props.clueId == null || !rt) return
@@ -54,7 +54,7 @@
       await voidClue(props.clueId, {
         invalidReason: (model.invalidReason as string) || ''
       })
-      ElMessage.success('已标记为作废')
+      ElMessage.success('已作废')
       emit('update:modelValue', false)
       emit('success')
     } catch (error: any) {

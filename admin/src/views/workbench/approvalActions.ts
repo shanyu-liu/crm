@@ -40,7 +40,18 @@ export async function submitApproval(
   }
 }
 
-/** 行内快捷审批：弹出意见输入（驳回必填）后提交；取消返回 false */
+/** 审批意见长度上限，与工作台审批详情一致 */
+const COMMENT_MAX_LENGTH = 200
+
+/** 快捷审批意见校验：驳回必填，长度不超过上限 */
+function validateQuickComment(action: 'approve' | 'reject', value: string | null) {
+  const text = value?.trim() || ''
+  if (action === 'reject' && !text) return '驳回时请填写审批意见'
+  if (text.length > COMMENT_MAX_LENGTH) return `不能超过 ${COMMENT_MAX_LENGTH} 字`
+  return true
+}
+
+/** 行内快捷审批：弹出意见输入（驳回必填，不超过 200 字）后提交；取消返回 false */
 export async function quickApproval(task: ApprovalTask, action: 'approve' | 'reject') {
   const label = action === 'approve' ? '通过' : '驳回'
   let comment = ''
@@ -51,7 +62,7 @@ export async function quickApproval(task: ApprovalTask, action: 'approve' | 'rej
       {
         inputType: 'textarea',
         inputPlaceholder: '请输入审批意见',
-        inputValidator: (v) => action !== 'reject' || !!v?.trim() || '驳回时请填写审批意见',
+        inputValidator: (v) => validateQuickComment(action, v),
         confirmButtonText: label,
         cancelButtonText: '取消'
       }

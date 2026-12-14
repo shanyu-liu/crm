@@ -34,34 +34,25 @@
           >预览</ElButton
         >
         <ElButton link type="primary" @click="downloadFile(row.fileName as string)">下载</ElButton>
-        <!-- 作废（需审批，不提供删除）：正常文件发起申请；审批中由审批人处理。作废项目只读收掉 -->
+        <!-- 作废（需审批，不提供删除）：正常文件发起申请；审批由审批人在工作台审批中心处理。作废项目只读收掉 -->
         <template v-if="!readonly">
           <ElButton
             v-if="row.voidStatus === '正常' || !row.voidStatus"
             link
             type="danger"
-            @click="openVoid(row, 'apply')"
+            @click="openVoid(row)"
             >作废</ElButton
-          >
-          <ElButton
-            v-else-if="row.voidStatus === '作废审批中'"
-            link
-            type="primary"
-            @click="openVoid(row, 'approve')"
-            >审批</ElButton
           >
         </template>
       </template>
     </DynamicTable>
 
-    <!-- 作废申请/审批弹窗 -->
+    <!-- 作废申请弹窗 -->
     <VoidApprovalDialog
       v-model="voidVisible"
-      :mode="voidMode"
       target-type="document"
       :target-id="voidDoc?.id ?? null"
       :target-label="voidDoc ? `${voidDoc.docType}「${voidDoc.fileName}」` : ''"
-      :reason="voidDoc?.voidReason"
       hint="作废后若为最新一份文件，项目的投标截止/开标/公告发布时间将回退到上一份有效文件"
       @success="onDocChanged"
     />
@@ -89,7 +80,7 @@
             <ElOption v-for="t in DOC_TYPES" :key="t" :label="t" :value="t" />
           </ElSelect>
         </ElFormItem>
-        <!-- 项目时间信息取自招标文件，随文件一并填写并回写项目；已投标后冻结截止时间。
+        <!-- 项目时间信息取自招标文件，随文件一并填写并回写项目。
              开标时间只在基本信息里完善，此处不录入 -->
         <ElFormItem label="投标截止时间" prop="bidDeadline">
           <ElDatePicker
@@ -97,10 +88,8 @@
             type="datetime"
             placeholder="请选择投标截止时间"
             value-format="YYYY-MM-DD HH:mm:ss"
-            :disabled="frozen"
             style="width: 100%"
           />
-          <div v-if="frozen" class="frozen-tip">已投标后投标截止时间不可修改</div>
         </ElFormItem>
         <ElFormItem label="公告发布时间">
           <ElDatePicker
@@ -156,13 +145,7 @@
     type UploadInstance
   } from 'element-plus'
   import { Upload } from '@element-plus/icons-vue'
-  import {
-    getDocumentList,
-    uploadDocument,
-    type BiddingDocument,
-    type Bidding
-  } from '@/api/bidding'
-  import { SUBMITTED_STATUSES } from '../constants'
+  import { getDocumentList, uploadDocument, type BiddingDocument } from '@/api/bidding'
   import FilePreviewDialog from '@/components/FilePreviewDialog/index.vue'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
   import { downloadFile, isPreviewable } from '@/utils/fileAsset'
@@ -173,19 +156,12 @@
   defineOptions({ name: 'DocumentTab' })
 
   // readonly：只读模式（项目作废），收掉上传入口
-  // bidding：当前项目，用于判断投标截止时间是否已冻结（冻结时上传弹窗回显截止时间）
-  const props = withDefaults(
-    defineProps<{ biddingId: number | null; readonly?: boolean; bidding?: Bidding | null }>(),
-    { readonly: false, bidding: null }
-  )
+  const props = withDefaults(defineProps<{ biddingId: number | null; readonly?: boolean }>(), {
+    readonly: false
+  })
   // count-change：上报招标文件条数，供详情抽屉 Tab 标题显示括号数字
   // bidding-updated：上传时回写了项目时间字段，通知父级重新加载详情
   const emit = defineEmits<{ 'count-change': [count: number]; 'bidding-updated': [] }>()
-
-  // 已投标及之后冻结投标截止时间（与基本信息编辑、服务端冻结口径一致）
-  const frozen = computed(
-    () => !!props.bidding && SUBMITTED_STATUSES.includes(props.bidding.status as any)
-  )
 
   const documents = ref<BiddingDocument[]>([])
 
@@ -214,19 +190,16 @@
     announceTime: ''
   })
   const uploadForm = reactive(initialUpload())
-  // 投标截止时间必填；已冻结时不可改，不再强制（历史项目可能本就为空，不能因此卡住上传）
+  // 投标截止时间必填：任何状态都可修改（不再按投标进度冻结）
   const uploadRules = computed<FormRules>(() => ({
     docType: [{ required: true, message: '请选择文件类型', trigger: 'change' }],
     fileName: [{ required: true, message: '请选择文件', trigger: 'change' }],
-    bidDeadline: frozen.value
-      ? []
-      : [{ required: true, message: '请选择投标截止时间', trigger: 'change' }]
+    bidDeadline: [{ required: true, message: '请选择投标截止时间', trigger: 'change' }]
   }))
 
-  /** 打开上传弹窗：两个时间字段不预填，每份文件按自身内容录入；
-   *  仅冻结态回显项目截止时间（禁用不可改，空着会误以为没有截止时间） */
+  /** 打开上传弹窗：两个时间字段不预填，每份文件按自身内容录入 */
   function openUpload() {
-    uploadForm.bidDeadline = frozen.value ? props.bidding?.bidDeadline || '' : ''
+    uploadForm.bidDeadline = ''
     uploadForm.announceTime = ''
     uploadVisible.value = true
   }
@@ -248,7 +221,7 @@
   function handleFileChange(file: UploadFile) {
     const raw = file.raw
     if (raw && raw.size > 50 * 1024 * 1024) {
-      ElMessage.error('文件大小不得超过50MB')
+      ElMessage.error(`文件「${file.name}」超过 50MB，已移除`)
       uploadForm.fileName = ''
       return
     }
@@ -272,8 +245,7 @@
         fileName: uploadForm.fileName,
         fileSize: uploadForm.fileSize,
         description: uploadForm.description,
-        // 冻结后不传截止时间，服务端同样会剔除
-        ...(frozen.value ? {} : { bidDeadline: uploadForm.bidDeadline }),
+        bidDeadline: uploadForm.bidDeadline,
         // 公告发布时间不再预填，留空则不传、沿用项目已有值（不传以免清掉）
         ...(uploadForm.announceTime ? { announceTime: uploadForm.announceTime } : {})
       })
@@ -289,18 +261,16 @@
     }
   }
 
-  // 作废申请/审批弹窗
+  // 作废申请弹窗（审批在工作台审批中心处理）
   const voidVisible = ref(false)
   const voidDoc = ref<BiddingDocument | null>(null)
-  const voidMode = ref<'apply' | 'approve'>('apply')
 
-  function openVoid(row: Record<string, unknown>, mode: 'apply' | 'approve') {
+  function openVoid(row: Record<string, unknown>) {
     voidDoc.value = row as unknown as BiddingDocument
-    voidMode.value = mode
     voidVisible.value = true
   }
 
-  /** 作废申请/审批会新增审批流程、通过时可能回退项目时间，故刷新列表后通知父级重拉详情 */
+  /** 作废申请提交后会新增审批流程、文件转为作废审批中，故刷新列表后通知父级重拉详情 */
   function onDocChanged() {
     loadDocuments()
     emit('bidding-updated')
@@ -346,12 +316,5 @@
         align-items: center;
       }
     }
-  }
-
-  // 上传弹窗 append-to-body 已脱离 .document-tab，故提示样式不能嵌套在其下
-  .frozen-tip {
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--el-text-color-secondary);
   }
 </style>

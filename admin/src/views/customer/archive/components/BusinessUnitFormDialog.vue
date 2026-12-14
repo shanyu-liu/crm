@@ -171,7 +171,14 @@
       // 审批人由服务端取默认值；编辑时仅切换状态直接生效，其余改动转变更审批
       if (isEditing.value && props.editData) {
         const { data } = await updateBusinessUnit({ ...payload, id: props.editData.id })
-        ElMessage.success(data?.pending ? '已提交变更审批，审批通过后生效' : '保存成功')
+        // 三种结果：转变更审批 / 仅切换状态已直接生效 / 无改动
+        ElMessage.success(
+          data?.pending
+            ? '已提交变更审批，审批通过后生效'
+            : data?.applied
+              ? '保存成功'
+              : '未修改任何内容'
+        )
       } else {
         await addBusinessUnit({ ...payload, customerId: props.customerId })
         ElMessage.success('已提交新增审批，审批通过后生效')

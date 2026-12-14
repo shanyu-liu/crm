@@ -227,7 +227,8 @@ export function validateDeliveryInfo(category: string, info: Record<string, unkn
       errors.push('协议垫资时须填写垫资确权方式')
     }
   }
-  if (info.taxStandard === '其他' && !info.taxStandardOther) {
+  // 与表单编排一致：支撑型/自营型「其他说明」必填，紧密型非必填（SRS 3.5.6.1 两张字段表）
+  if (category !== '紧密型' && info.taxStandard === '其他' && !info.taxStandardOther) {
     errors.push('税金收取标准为其他时须填写其他说明')
   }
   if (info.legalOpinion === '是' && !info.legalOpinionFile) {
@@ -246,6 +247,10 @@ export function validateDeliveryInfo(category: string, info: Record<string, unkn
     if (info.recruitFee === '是' && !info.recruitFeeRule) {
       errors.push('收取招聘费时须填写收取规则')
     }
+  }
+  // 紧密型残保金收取规则常显必填，不随「残保金是否收取」变化（与表单编排一致）
+  if (category === '紧密型' && !info.disabilityFundRule) {
+    errors.push('请填写残保金收取规则')
   }
   if (info.riskFundAccrue === '是' && (!info.riskFundMode || info.riskFundStandard == null)) {
     errors.push('计提项目风险金时须填写计提方式和计提标准')

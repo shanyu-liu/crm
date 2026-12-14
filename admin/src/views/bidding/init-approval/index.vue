@@ -12,7 +12,11 @@
           <ElInput v-model="filterForm.biddingCode" placeholder="输入项目编号" clearable />
         </ElFormItem>
         <ElFormItem label="项目名称">
-          <ElInput v-model="filterForm.biddingName" placeholder="输入项目名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.biddingName"
+            :fetcher="searchBiddingNames"
+            placeholder="请选择项目名称"
+          />
         </ElFormItem>
         <ElFormItem label="审批状态">
           <ElSelect
@@ -27,7 +31,7 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="提交人">
-          <ElInput v-model="filterForm.submitter" placeholder="输入提交人" clearable />
+          <RemotePersonSelect v-model="filterForm.submitterId" placeholder="请选择提交人" />
         </ElFormItem>
         <ElFormItem label="提交时间">
           <ElDatePicker
@@ -118,6 +122,9 @@
   import { ElMessage } from 'element-plus'
   import { getInitApprovalList, type BiddingInitApproval } from '@/api/biddingInitApproval'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
+  import { searchBiddingNames } from '@/components/business/RemoteNameSelect/sources'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
@@ -142,7 +149,13 @@
   const loading = ref(false)
   const tableData = ref<BiddingInitApproval[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({ biddingCode: '', biddingName: '', status: '', submitter: '' })
+  // 提交人存人员档案编号（D83），未选为 null
+  const filterForm = reactive({
+    biddingCode: '',
+    biddingName: '',
+    status: '',
+    submitterId: null as number | null
+  })
   const dateRange = ref<[string, string] | null>(null)
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建
@@ -166,7 +179,7 @@
         biddingCode: filterForm.biddingCode || undefined,
         biddingName: filterForm.biddingName || undefined,
         status: filterForm.status || undefined,
-        submitter: filterForm.submitter || undefined,
+        submitterId: filterForm.submitterId ?? undefined,
         startTime: dateRange.value?.[0] || undefined,
         endTime: dateRange.value?.[1] || undefined,
         pendingMine: viewMode.value === 'mine' ? 1 : undefined,
@@ -189,7 +202,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { biddingCode: '', biddingName: '', status: '', submitter: '' })
+    Object.assign(filterForm, { biddingCode: '', biddingName: '', status: '', submitterId: null })
     dateRange.value = null
     handleSearch()
   }

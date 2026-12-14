@@ -35,7 +35,7 @@ const fields: ImportFieldDef[] = [
     required: true,
     type: 'text',
     width: 20,
-    hint: '填写组织架构中的在职人员姓名'
+    hint: '填写已启用人员的工号、姓名（工号）或姓名；同名人员须带工号'
   }
 ]
 
@@ -63,7 +63,7 @@ export function enrichRegionMarketImportRow(payload: Record<string, unknown>, ra
     payload.managerId = resolved.managerId
     return []
   } catch (error) {
-    return [error instanceof Error ? error.message : '区域或客户经理无效']
+    return [error instanceof Error ? error.message : '区域或市场人员无效']
   }
 }
 

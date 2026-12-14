@@ -12,7 +12,7 @@
         <!-- 只读态显示编辑，编辑态显示保存/取消 -->
         <template #actions>
           <template v-if="!editMode">
-            <ElButton link type="primary" @click="editMode = true"> 编辑 </ElButton>
+            <ElButton v-if="canEdit" link type="primary" @click="editMode = true"> 编辑 </ElButton>
           </template>
           <template v-else>
             <ElButton link @click="editMode = false">取消</ElButton>
@@ -54,6 +54,7 @@
             <div class="password-field">
               <span class="password-text">{{ passwordDisplay }}</span>
               <ElButton
+                v-if="canViewPassword"
                 link
                 type="primary"
                 :icon="passwordVisible ? Hide : View"
@@ -119,10 +120,17 @@
   import CustomerGradeTag from '@/components/business/CustomerGradeTag/index.vue'
   import PlatformInfoEdit from './PlatformInfoEdit.vue'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { splitCrawlerKeywords } from '@/utils/crawlerPlatform'
 
   defineOptions({ name: 'PlatformDetailDrawer' })
 
-  const props = defineProps<{ open: boolean; detail: CrawlerPlatform | null }>()
+  // canEdit / canViewPassword 由父页按按钮权限传入，未传时按无权限处理
+  const props = defineProps<{
+    open: boolean
+    detail: CrawlerPlatform | null
+    canEdit?: boolean
+    canViewPassword?: boolean
+  }>()
   // 编辑保存后通知父级刷新列表
   const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
 
@@ -196,13 +204,8 @@
     }
   }
 
-  // 关键词按逗号（中英文）拆分为标签，过滤空项
-  const keywordList = computed(() =>
-    (detail.value?.keywords || '')
-      .split(/[,，]/)
-      .map((k) => k.trim())
-      .filter(Boolean)
-  )
+  // 关键词按中英文逗号、顿号拆分为标签（与命中关键词计算同口径），去空去重
+  const keywordList = computed(() => splitCrawlerKeywords(detail.value?.keywords))
 
   // 抓取时间点列表：兼容数组与历史单值字符串，过滤空项
   const crawlTimeList = computed(() => {

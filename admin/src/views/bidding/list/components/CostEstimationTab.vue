@@ -19,7 +19,7 @@
           </ElButton>
         </span>
       </ElTooltip>
-      <AuditLogButton entity-type="biddingCost" :entity-id="biddingId" />
+      <AuditLogButton v-if="!hideLog" entity-type="biddingCost" :entity-id="biddingId" />
     </div>
     <DynamicTable
       menu="bidding"
@@ -78,7 +78,8 @@
   import { getCostEstimationAction } from './costEstimationAction'
   import CostEstimationForm from './CostEstimationForm.vue'
 
-  const props = defineProps<{ biddingId: number | null; readonly?: boolean }>()
+  // hideLog：父级无操作日志权限时收掉本区块的日志入口
+  const props = defineProps<{ biddingId: number | null; readonly?: boolean; hideLog?: boolean }>()
   const emit = defineEmits<{
     'count-change': [count: number]
     updated: []

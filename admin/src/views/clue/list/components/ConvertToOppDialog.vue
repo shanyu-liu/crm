@@ -11,7 +11,10 @@
     <div class="drawer-intro">
       <div class="drawer-intro__eyebrow">线索转化</div>
       <h2>确认商机信息</h2>
-      <p>补充客户和项目资料，提交后将进入商机转化审批流程。</p>
+      <!-- 审批中不派跟进提醒（服务端对账关闭已有提醒），提交前告知；底部不再重复提示审批流程 -->
+      <p>
+        补充客户和项目资料，提交后将进入线索转商机审批流程。审批期间该线索不再生成跟进待办，已有的跟进待办同步关闭。
+      </p>
     </div>
     <ElButton
       v-if="props.clue?.id"
@@ -75,8 +78,6 @@
       label-width="150px"
       class="fixed-fields-form"
     >
-
-
       <section v-if="businessTypes.length" class="form-section project-section">
         <div class="section-heading">
           <div>
@@ -124,7 +125,6 @@
     />
     <template #footer>
       <div class="drawer-footer">
-        <span class="drawer-footer__hint">提交后将进入商机审批流程</span>
         <div class="drawer-footer__actions">
           <ElButton @click="visible = false">取消</ElButton>
           <ElButton type="primary" :loading="loading" @click="handleConfirm">提交审批</ElButton>
@@ -144,7 +144,6 @@
   import {
     SOURCE_OPTIONS,
     LEAD_LEVEL_OPTIONS,
-    OPPO_INDUSTRY_LINE_OPTIONS,
     BUSINESS_TYPE_OPTIONS,
     createSupportFields,
     createCompactFields
@@ -232,10 +231,10 @@
     return rules
   })
   // 表单模型：customerId 关联客户档案，customerUnitName 冗余档案名随选择带出
+  // 行业线不属于商机，转商机表单不录入
   const extraOptions = computed(() => ({
     source: SOURCE_OPTIONS,
     leadLevel: LEAD_LEVEL_OPTIONS,
-    industryLine: OPPO_INDUSTRY_LINE_OPTIONS,
     businessTypes: BUSINESS_TYPE_OPTIONS
   }))
 
@@ -295,9 +294,11 @@
     const runtime = runtimeRef.value
     if (!runtime || !(await runtime.validate())) return
     const model = runtime.getModel()
-    businessTypes.value = Array.isArray(model.businessTypes)
-      ? model.businessTypes
-          .map((item: any) => Number(item))
+    // 做条件判断的字段用 getValue 读：getModel 会剔除字段权限只读的键，只读时会误判为未选
+    const rawTypes = runtime.getValue('businessTypes')
+    businessTypes.value = Array.isArray(rawTypes)
+      ? rawTypes
+          .map((item: unknown) => Number(item))
           .filter((item: number) => Number.isFinite(item))
       : []
     if (!businessTypes.value.length) {
@@ -309,16 +310,17 @@
     } catch {
       return
     }
-    const customer = customerOptions.value.find((c) => c.id === Number(model.customerId))
+    const customerId = Number(runtime.getValue('customerId'))
+    const customer = customerOptions.value.find((c) => c.id === customerId)
     if (!customer) return
+    // 地域由客户 regionPath 回填，新建商机必须带上，只读时 getModel 会剔除，改用 getValue
+    const region = runtime.getValue('businessRegion')
     emit('confirm', {
       ...model,
       customerId: customer.id,
       customerUnitName: customer.name,
       businessTypes: businessTypes.value,
-      businessRegion: Array.isArray(model.businessRegion)
-        ? model.businessRegion.join('/')
-        : model.businessRegion,
+      businessRegion: Array.isArray(region) ? region.join('/') : region,
       supportFields: fixedModel.supportFields,
       compactFields: fixedModel.compactFields
     })
@@ -486,13 +488,9 @@
   .drawer-footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    /* 底部只剩操作按钮，靠右对齐，与原先 space-between 下按钮的位置一致 */
+    justify-content: flex-end;
     width: 100%;
-
-    &__hint {
-      color: var(--el-text-color-secondary);
-      font-size: 12px;
-    }
 
     &__actions {
       display: flex;

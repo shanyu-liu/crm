@@ -35,7 +35,18 @@
     )
   })
 
-  /** 弹出意见输入后提交；驳回时意见必填 */
+  /** 审批意见长度上限，与工作台审批详情一致 */
+  const COMMENT_MAX_LENGTH = 200
+
+  /** 审批意见校验：驳回必填，长度不超过上限 */
+  function validateComment(result: '通过' | '驳回', value: string | null) {
+    const text = value?.trim() || ''
+    if (result === '驳回' && !text) return '驳回时请填写审批意见'
+    if (text.length > COMMENT_MAX_LENGTH) return `不能超过 ${COMMENT_MAX_LENGTH} 字`
+    return true
+  }
+
+  /** 弹出意见输入后提交；驳回时意见必填，不超过 200 字 */
   async function handle(result: '通过' | '驳回') {
     let comment = ''
     try {
@@ -45,7 +56,7 @@
         {
           inputType: 'textarea',
           inputPlaceholder: '请输入审批意见',
-          inputValidator: (v) => result !== '驳回' || !!v?.trim() || '驳回时请填写审批意见',
+          inputValidator: (v) => validateComment(result, v),
           confirmButtonText: result,
           cancelButtonText: '取消'
         }

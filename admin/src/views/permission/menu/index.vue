@@ -41,10 +41,13 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
+        <!-- 工具栏按钮按 perm:menu:* 按钮权限显隐 -->
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
+        <ElButton v-if="can('export')" :icon="Document" :loading="exporting" @click="handleExport"
+          >导出 Excel</ElButton
+        >
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
       </div>
 
       <div class="table-container">
@@ -72,21 +75,32 @@
             </ElIcon>
             <span v-else-if="(row as MenuItem).icon">{{ (row as MenuItem).icon }}</span>
           </template>
-          <!-- 显示列：开关切换菜单显隐，失败回滚 -->
+          <!-- 显示列：开关切换菜单显隐，失败回滚；无编辑权限时只读 -->
           <template #col:isShow="{ row }">
             <ElSwitch
+              :disabled="!can('edit')"
               :model-value="normalizeBinarySwitchValue((row as MenuItem).isShow)"
               :active-value="1"
               :inactive-value="0"
               @update:model-value="(val) => handleToggleShow(row as MenuItem, val)"
             />
           </template>
-          <!-- 操作列：树形每行新增子菜单/编辑/操作日志/删除，不参与编排 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleAdd((row as MenuItem).id)">新增</ElButton>
-            <ElButton link type="primary" @click="handleEdit(row as MenuItem)">编辑</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as MenuItem)">删除</ElButton>
-            <AuditLogButton entity-type="menu" :entity-id="(row as MenuItem).id" />
+          <!-- 操作列：树形每行新增子菜单/编辑/操作日志/删除，不参与编排；无任一行内权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton v-if="can('add')" link type="primary" @click="handleAdd((row as MenuItem).id)"
+              >新增</ElButton
+            >
+            <ElButton v-if="can('edit')" link type="primary" @click="handleEdit(row as MenuItem)"
+              >编辑</ElButton
+            >
+            <ElButton v-if="can('delete')" link type="danger" @click="handleDelete(row as MenuItem)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="menu"
+              :entity-id="(row as MenuItem).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -180,8 +194,14 @@
   import { normalizeBinarySwitchValue } from '@/utils/switchValue'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'PermissionMenu' })
+
+  // 按钮权限：perm:menu:{动作}，超管由 hasAuth 内部放行；显示开关归 edit
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`perm:menu:${action}`)
+  const hasAnyRowAction = computed(() => ['add', 'edit', 'delete', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {

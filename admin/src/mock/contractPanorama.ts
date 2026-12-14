@@ -6,15 +6,9 @@
  */
 import { mockContracts } from './contract'
 import { mockBusinessUnits, mockUnitDeliveryProjects } from './customerBusinessUnit.seed'
-import { isVoidedStatus } from '@/config/contractRules'
+import { isVoidedStatus, EFFECTIVE_STATUSES } from '@/config/contractRules'
 // 只在函数体内调用（customer.ts 不 import 本模块），不受 ESM 求值顺序影响
 import { getCustomerNameByIdMock } from './customer'
-
-/**
- * 不计入签约总额的合同状态：与 customerBusinessUnit.ts 的 EXCLUDED_CONTRACT_STATUS 同源同值
- * （那边未导出，且该模块反向 import contract.ts，不在此加边），两处口径须同步修改
- */
-const EXCLUDED_CONTRACT_STATUS = ['未提交', '已驳回', '流程作废', '合同作废']
 
 /** 找到指定合同所属关联组的根合同（无 parentId 的最上层合同） */
 function findRootContract(contract) {
@@ -92,9 +86,10 @@ export function getContractPanoramaMock(id) {
   const root = findRootContract(target)
   const group = collectGroup(root.id)
 
-  // 未生效（未提交/已驳回）与作废合同不计入签约总额；清单里仍展示便于追溯
-  const counted = group.filter((c) => !EXCLUDED_CONTRACT_STATUS.includes(c.status))
+  // 签约总额只统计已生效合同（审批通过、扫描件已归档）；其余合同在清单里仍展示便于追溯
+  const counted = group.filter((c) => EFFECTIVE_STATUSES.includes(c.status))
   const totalAmount = counted.reduce((sum, c) => sum + (c.amount || 0), 0)
+  const countedIds = new Set(counted.map((c) => c.id))
 
   const deliveryProjects = collectDeliveryProjects(group)
   return {
@@ -106,6 +101,10 @@ export function getContractPanoramaMock(id) {
     stats: {
       contractCount: group.length,
       totalAmount,
+      // 「占签约总额」比例的分子：只取已生效合同下的交付项目金额，与签约总额同口径
+      effectiveDeliveryAmount: deliveryProjects
+        .filter((p) => countedIds.has(p.contractId))
+        .reduce((sum, p) => sum + (p.amount || 0), 0),
       ...summarizeDelivery(deliveryProjects)
     },
     deliveryProjects,

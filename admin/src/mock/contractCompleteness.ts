@@ -44,6 +44,10 @@ const DELIVERY_LOC = {
   紧密型: { menu: 'contract', subPage: 'contract_draft', subModule: 'delivery_tight' }
 }
 
+// 必填但「空即合法选择」的字段：关联招投标项目选「无」存为 null（不关联），表单必填只要求做出选择，
+// 存储上与「未选」无法区分，送审完整性不能把 null 判成缺项，否则选「无」的合同永远送不了审
+const NONE_ALLOWED_CODES = ['biddingId']
+
 const isBlank = (v) =>
   v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
 
@@ -92,7 +96,11 @@ export function listContractMissingFields(c) {
     // 表单里开始/结束日期是一个区间控件
     dateRange: c.effectiveDate && c.expiryDate ? [c.effectiveDate, c.expiryDate] : []
   }
-  const basicSkip = [...READONLY_CODES, ...conditionalHiddenCodes(c.contractType, c.renewMode)]
+  const basicSkip = [
+    ...READONLY_CODES,
+    ...NONE_ALLOWED_CODES,
+    ...conditionalHiddenCodes(c.contractType, c.renewMode)
+  ]
   const missing = missingIn(BASIC_LOC, basicModel, basicSkip)
   const deliveryLoc = DELIVERY_LOC[c.deliveryCategory]
   if (deliveryLoc) {

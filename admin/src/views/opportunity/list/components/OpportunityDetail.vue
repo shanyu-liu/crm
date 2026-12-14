@@ -1,7 +1,11 @@
 <!-- 商机详情抽屉：基本信息、跟进记录时间轴及审批流程 -->
 <template>
   <ElDrawer class="crm-detail-drawer" v-model="visible" title="商机详情" size="1600px">
-    <div v-loading="loading" class="detail-wrap detail-split" :class="{ 'detail-split--expanded': basicInfoExpanded }">
+    <div
+      v-loading="loading"
+      class="detail-wrap detail-split"
+      :class="{ 'detail-split--expanded': basicInfoExpanded }"
+    >
       <template v-if="detail">
         <!-- 信息区：限高内部滚动，避免字段多时把下方 Tab 顶出可视区（基线见 app.scss 的 .detail-split） -->
         <div class="detail-split__info">
@@ -13,15 +17,18 @@
                 basicInfoExpanded ? '收起' : '展开'
               }}</ElButton>
               <template v-if="!editMode">
-                <!-- 已转招投标(4)/已作废(8)不可编辑，与服务端 updateOpportunityMock 拦截同一口径 -->
-                <ElButton
-                  v-if="!readonly && ![4, 8].includes(detail.stage)"
-                  link
-                  type="primary"
-                  @click="editMode = true"
+                <!-- 编辑口径见 useOpportunityDetailPermission：公海商机不分入口仅超管可编辑 -->
+                <ElButton v-if="canEdit" link type="primary" @click="editMode = true"
                   >编辑</ElButton
                 >
-                <AuditLogButton entity-type="opportunity" :entity-id="viewingId" />
+                <!-- 作废 / 恢复：与列表行内同口径（已转招投标、已作废、转招投标审批中不可作废） -->
+                <ElButton v-if="!viewOnly && canVoid" link type="danger" @click="voidVisible = true"
+                  >作废</ElButton
+                >
+                <ElButton v-if="!viewOnly && canRestore" link type="success" @click="handleRestore"
+                  >恢复</ElButton
+                >
+                <AuditLogButton v-if="canLog" entity-type="opportunity" :entity-id="viewingId" />
               </template>
               <template v-else>
                 <ElButton link @click="editMode = false">取消</ElButton>
@@ -60,12 +67,14 @@
               }}</template>
               <template #detail:relatedTenderUrl>
                 <ElButton
-                  v-if="relatedBiddingLink"
+                  v-if="relatedBiddingLink && hasAuth('bidding:list:detail')"
                   link
                   type="primary"
                   @click="viewRelatedBidding(relatedBiddingLink.id)"
                   >{{ relatedBiddingLink.label }}</ElButton
                 >
+                <!-- 无招投标详情权限时降级为纯文本 -->
+                <span v-else-if="relatedBiddingLink">{{ relatedBiddingLink.label }}</span>
                 <span v-else>{{ detail?.relatedTenderUrl || '-' }}</span>
               </template>
               <template #detail:leadLevel="{ entity }">
@@ -101,12 +110,14 @@
                   label="关联合同"
                 >
                   <ElButton
-                    v-if="detail?.sourceRefId"
+                    v-if="detail?.sourceRefId && hasAuth('contract:list:detail')"
                     link
                     type="primary"
                     @click="viewSourceRef(3, detail.sourceRefId)"
                     >{{ formatSourceRefLabel('合同') }}</ElButton
                   >
+                  <!-- 无合同详情权限时降级为纯文本 -->
+                  <span v-else-if="detail?.sourceRefId">{{ formatSourceRefLabel('合同') }}</span>
                   <span v-else>-</span>
                 </ElDescriptionsItem>
                 <!-- 溯源实体：投标未中标线索转化而来，关联原始招投标项目，可点击跳招投标列表并打开详情 -->
@@ -115,12 +126,14 @@
                   label="关联招投标项目"
                 >
                   <ElButton
-                    v-if="detail?.sourceRefId"
+                    v-if="detail?.sourceRefId && hasAuth('bidding:list:detail')"
                     link
                     type="primary"
                     @click="viewSourceRef(4, detail.sourceRefId)"
                     >{{ formatSourceRefLabel('项目') }}</ElButton
                   >
+                  <!-- 无招投标详情权限时降级为纯文本 -->
+                  <span v-else-if="detail?.sourceRefId">{{ formatSourceRefLabel('项目') }}</span>
                   <span v-else>-</span>
                 </ElDescriptionsItem>
                 <ElDescriptionsItem label="商机编号">{{ detail?.code }}</ElDescriptionsItem>
@@ -163,14 +176,25 @@
                 </ElDescriptionsItem>
                 <ElDescriptionsItem label="转化状态">
                   <ElTag
+                    v-if="detail?.convertStatus && convertStatusMap[detail.convertStatus]"
                     class="business-status-tag"
-                    :style="getBusinessStatusTagStyle(businessStatusTagColor(convertStatusMap[detail?.convertStatus || 'none']))"
+                    :style="
+                      getBusinessStatusTagStyle(
+                        businessStatusTagColor(convertStatusMap[detail.convertStatus])
+                      )
+                    "
                     size="small"
                     disable-transitions
                   >
-                    {{ convertStatusMap[detail?.convertStatus || 'none'] || '-' }}
+                    {{ convertStatusMap[detail.convertStatus] }}
                   </ElTag>
+                  <!-- 无值显示「-」，与列表同口径 -->
+                  <span v-else>-</span>
                 </ElDescriptionsItem>
+                <!-- 已作废商机（stage=8）补充作废原因 -->
+                <ElDescriptionsItem v-if="detail?.stage === 8" label="作废原因">{{
+                  detail?.voidReason || '-'
+                }}</ElDescriptionsItem>
                 <ElDescriptionsItem label="下次跟进">
                   <span :class="{ 'overdue-text': isOverdue(detail?.nextFollowTime ?? null) }">
                     {{ detail?.nextFollowTime || '-' }}
@@ -197,14 +221,18 @@
           <ElTabPane :label="`跟进记录 (${followList.length})`" name="follow">
             <div class="tab-header">
               <ElButton
-                v-if="!readonly"
+                v-if="!viewOnly && canWriteFollow"
                 link
                 type="primary"
                 :icon="Plus"
                 @click="followVisible = true"
                 >添加跟进记录</ElButton
               >
-              <AuditLogButton entity-type="opportunityFollow" :entity-id="viewingId" />
+              <AuditLogButton
+                v-if="canLog"
+                entity-type="opportunityFollow"
+                :entity-id="viewingId"
+              />
             </div>
             <FollowTimelineSection :list="followList" />
           </ElTabPane>
@@ -231,6 +259,14 @@
     <BiddingDetail v-model:open="biddingDetailVisible" :bidding-id="biddingDetailId" />
     <!-- 溯源合同详情抽屉：叠加在商机详情上，关闭后回到当前商机 -->
     <ContractDetail v-model:open="sourceContractVisible" :contract-id="sourceContractId" />
+    <!-- 作废：复用状态调整弹窗并预选作废(8)，成功后刷新详情并通知父级列表 -->
+    <StageAdjustForm
+      v-model:open="voidVisible"
+      :opportunity-id="viewingId"
+      :current-stage="detail?.stage ?? 1"
+      :initial-stage="8"
+      @success="handleUpdated"
+    />
   </ElDrawer>
 </template>
 
@@ -254,9 +290,13 @@
   import { projectFieldRows } from '../../components/projectFieldRows'
   import { formatRefLabel } from '@/utils/businessCode'
   import FollowForm from './FollowForm.vue'
+  import StageAdjustForm from './StageAdjustForm.vue'
   import OpportunityInfoEdit from './OpportunityInfoEdit.vue'
   import FollowTimelineSection from './FollowTimelineSection.vue'
   import { isOverdue } from '../listHelpers'
+  import { restoreOpportunityWithConfirm } from '../opportunityVoid'
+  import { useOpportunityDetailPermission } from '../useOpportunityDetailPermission'
+  import { useAuth } from '@/composables/useAuth'
   import AttachmentListView from '@/components/AttachmentListView/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DetailSection from '@/components/business/DetailSection/index.vue'
@@ -279,11 +319,16 @@
       open: boolean
       opportunityId: number | null
       readonly?: boolean
+      // 只读模式下仍允许超管编辑基本信息（公海池入口使用）
+      superAdminEditable?: boolean
       initialTab?: string
     }>(),
-    { readonly: false, initialTab: 'follow' }
+    { readonly: false, superAdminEditable: false, initialTab: 'follow' }
   )
   const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
+
+  // 跨模块打开合同详情按合同列表的 detail 权限判定
+  const { hasAuth } = useAuth()
 
   const visible = ref(false)
   const basicInfoExpanded = ref(false)
@@ -321,6 +366,14 @@
   const relatedBiddingLink = computed(() =>
     detail.value ? getOpportunityBiddingLink(detail.value) : null
   )
+  // 只读、编辑、添加跟进、作废的显示口径（与服务端拦截同口径）
+  const { viewOnly, canEdit, canWriteFollow, canVoid, canRestore, canLog } =
+    useOpportunityDetailPermission(detail, {
+      readonly: () => props.readonly,
+      superAdminEditable: () => props.superAdminEditable
+    })
+  // 作废弹窗开关
+  const voidVisible = ref(false)
 
   /** 查看本商机的来源线索详情 */
   function viewSourceClue(id: number) {
@@ -344,6 +397,8 @@
   function viewSourceRef(refType: number, refId: number) {
     if (!refId) return
     if (refType === 3) {
+      // 无合同详情权限时兜底不打开
+      if (!hasAuth('contract:list:detail')) return
       sourceContractId.value = refId
       sourceContractVisible.value = true
     } else {
@@ -353,11 +408,13 @@
 
   /** 查看招投标项目（立项转化或投标未中标溯源）：叠开招投标详情抽屉，关闭后回到当前商机 */
   function viewRelatedBidding(biddingId: number) {
+    // 无招投标详情权限时兜底不打开
+    if (!hasAuth('bidding:list:detail')) return
     biddingDetailId.value = biddingId
     biddingDetailVisible.value = true
   }
 
-  // 配置驱动详情：编码→文案映射(商机来源)，线索等级/招标链接等不规则渲染走 #detail 插槽
+  // 配置驱动详情：编码→文案映射(商机来源)，商机等级/招标链接等不规则渲染走 #detail 插槽
   const detailValueMaps = computed(() => ({ source: sourceMap }))
 
   watch(
@@ -396,6 +453,11 @@
   function handleUpdated() {
     loadDetail()
     emit('refresh')
+  }
+
+  /** 恢复作废商机：与列表行内「恢复」共用确认与提示，成功后刷新详情与父列表 */
+  async function handleRestore() {
+    if (detail.value && (await restoreOpportunityWithConfirm(detail.value))) handleUpdated()
   }
 
   /** 审批流内就地处理后刷新商机详情、审批流和工作台统计 */

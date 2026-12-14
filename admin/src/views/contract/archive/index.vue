@@ -15,13 +15,18 @@
           <ElInput v-model="filterForm.contractCode" placeholder="输入合同编号" clearable />
         </ElFormItem>
         <ElFormItem label="合同名称">
-          <ElInput v-model="filterForm.contractName" placeholder="输入合同名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.contractName"
+            :fetcher="searchContractNames"
+            placeholder="请选择合同名称"
+          />
         </ElFormItem>
-        <ElFormItem label="客户名称">
-          <ElInput v-model="filterForm.customerName" placeholder="输入客户名称" clearable />
+        <ElFormItem label="所属客户">
+          <CustomerNameSelect v-model="filterForm.customerName" />
         </ElFormItem>
-        <ElFormItem label="归档人">
-          <ElInput v-model="filterForm.archivist" placeholder="输入归档人" clearable />
+        <ElFormItem label="档案管理员">
+          <!-- 显示「姓名（工号）」，选中值为人员档案编号（D1） -->
+          <RemotePersonSelect v-model="filterForm.archivistId" placeholder="请选择档案管理员" />
         </ElFormItem>
         <ElFormItem label="归档类型">
           <ElSelect v-model="filterForm.archiveType" placeholder="全部" clearable>
@@ -29,7 +34,7 @@
             <ElOption label="扫描件" value="扫描件" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="归档状态">
+        <ElFormItem label="审批状态">
           <ElSelect
             fit-input-width
             filterable
@@ -60,12 +65,21 @@
     <ElCard shadow="never" class="table-card">
       <!-- 表格操作区：与其他列表页一致，独占一行靠右 -->
       <div class="table-header">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ElButton :icon="Upload" @click="batchVisible = true">批量归档</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="openApply">发起归档申请</ElButton>
+        <!-- 工具栏按钮按 contract:archive:* 按钮权限显隐 -->
+        <ElButton
+          v-if="can('export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ElButton v-if="can('batch-archive')" :icon="Upload" @click="batchVisible = true"
+          >批量归档</ElButton
+        >
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="openApply"
+          >发起归档申请</ElButton
+        >
       </div>
       <div class="table-container">
         <!-- 配置驱动列表：列由「合同归档/列表列」编排决定；status 条件色标签走插槽 -->
@@ -77,16 +91,12 @@
           :data-loading="loading"
           :hidden-codes="hiddenCodes"
           empty-text="暂无归档记录"
-          :action-width="220"
+          :action-width="260"
           @columns-loaded="onColumnsLoaded"
         >
           <!-- 归档状态即审批状态 -->
           <template #col:status="{ row }">
-            <ElTag
-              :type="statusTagType(row.status)"
-              size="small"
-              disable-transitions
-            >
+            <ElTag :type="archiveStatusTagType(row.status)" size="small" disable-transitions>
               {{ row.status }}
             </ElTag>
           </template>
@@ -95,16 +105,24 @@
               {{ row.voidStatus === '已作废' ? '已作废' : '有效' }}
             </ElTag>
           </template>
-          <!-- 操作列 -->
-          <template #actions="{ row }">
+          <!-- 操作列：全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
             <ElButton
-              v-if="row.archiveType === '扫描件'"
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="openDetail(row as ArchiveRecord)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="can('detail') && row.archiveType === '扫描件'"
               link
               type="primary"
               @click="showAttachments(row as ArchiveRecord)"
-            >查看附件</ElButton>
+              >查看附件</ElButton
+            >
             <ElButton
-              v-if="activeTab === 'active' && row.status === '已通过'"
+              v-if="can('void') && activeTab === 'active' && row.status === '已通过'"
               link
               type="danger"
               :disabled="row.voidApprovalStatus === '审批中'"
@@ -113,7 +131,7 @@
               {{ row.voidApprovalStatus === '审批中' ? '作废审批中' : '作废' }}
             </ElButton>
             <ElButton
-              v-if="activeTab === 'void'"
+              v-if="can('restore') && activeTab === 'void'"
               link
               type="success"
               :disabled="row.restoreStatus === '审批中'"
@@ -121,8 +139,12 @@
             >
               {{ row.restoreStatus === '审批中' ? '恢复审批中' : '恢复有效' }}
             </ElButton>
-            <!-- 「操作日志」每行常驻，作为整组行内操作的标注锚点（class 透传到组件根按钮） -->
-            <AuditLogButton entity-type="contract" :entity-id="(row as ArchiveRecord).contractId" />
+            <!-- 「操作日志」作为整组行内操作的标注锚点（class 透传到组件根按钮） -->
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="contractArchive"
+              :entity-id="(row as ArchiveRecord).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -142,10 +164,20 @@
     <ArchiveApplyDialog v-model:open="applyVisible" @success="fetchList" />
     <!-- 批量归档：与批量起拟同一交互（上传 → 匹配预览与确认 → 完成） -->
     <BatchArchiveDialog v-model:open="batchVisible" @success="fetchList" />
-    <ElDrawer class="crm-detail-drawer" v-model="attachmentVisible" title="扫描件附件" size="1600px" append-to-body>
+    <ElDrawer
+      class="crm-detail-drawer"
+      v-model="attachmentVisible"
+      title="扫描件附件"
+      size="1600px"
+      append-to-body
+    >
       <ElEmpty v-if="!selectedAttachments.length" description="暂无扫描件附件" />
       <div v-else class="archive-attachment-previews">
-        <ElCard v-for="(name, index) in selectedAttachments" :key="`${name}-${index}`" shadow="never">
+        <ElCard
+          v-for="(name, index) in selectedAttachments"
+          :key="`${name}-${index}`"
+          shadow="never"
+        >
           <template #header>
             <div class="attachment-preview-header">
               <span>{{ name }}</span>
@@ -160,6 +192,7 @@
         </ElCard>
       </div>
     </ElDrawer>
+    <ArchiveDetailDrawer v-model:open="detailVisible" :archive-id="detailId" />
   </div>
 </template>
 
@@ -176,17 +209,31 @@
   import { useArchiveExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import CustomerNameSelect from '@/components/business/CustomerNameSelect/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
+  import { searchContractNames } from '@/components/business/RemoteNameSelect/sources'
   import ArchiveApplyDialog from './components/ArchiveApplyDialog.vue'
   import BatchArchiveDialog from './components/BatchArchiveDialog.vue'
+  import ArchiveDetailDrawer from './components/ArchiveDetailDrawer.vue'
+  import { archiveStatusTagType } from './constants'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
+  import { useAuth } from '@/composables/useAuth'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { fetchAllPages } from '@/utils/http/pagination'
   import { Document } from '@element-plus/icons-vue'
   import { getFileExt, getFileKind } from '@/utils/fileAsset'
 
   defineOptions({ name: 'ContractArchive' })
+
+  // 按钮权限：行内操作全部无权限时整列隐藏
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`contract:archive:${action}`)
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'void', 'restore', 'audit-log'].some((a) => can(a))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -223,7 +270,8 @@
     contractCode: '',
     contractName: '',
     customerName: '',
-    archivist: '',
+    // 档案管理员人员档案编号（D1 精确匹配）
+    archivistId: null as number | null,
     archiveType: '',
     status: '',
     // 申请时间范围 [起, 止]，daterange 组件绑定
@@ -237,7 +285,7 @@
       contractCode: filterForm.contractCode || undefined,
       contractName: filterForm.contractName || undefined,
       customerName: filterForm.customerName || undefined,
-      archivist: filterForm.archivist || undefined,
+      archivistId: filterForm.archivistId ?? undefined,
       archiveType: filterForm.archiveType || undefined,
       status: filterForm.status || undefined,
       voidStatus: (activeTab.value === 'void' ? '已作废' : '正常') as '已作废' | '正常',
@@ -273,7 +321,7 @@
       contractCode: '',
       contractName: '',
       customerName: '',
-      archivist: '',
+      archivistId: null,
       archiveType: '',
       status: '',
       dateRange: undefined
@@ -299,20 +347,25 @@
     fetchList()
   }
 
-  function statusTagType(status: string) {
-    if (status === '已通过') return 'success'
-    if (status === '已驳回') return 'danger'
-    if (status === '已撤回') return 'info'
-    return 'warning'
+  // 归档记录详情：按 id 打开只读抽屉，抽屉内取最新数据
+  const detailVisible = ref(false)
+  const detailId = ref<number | null>(null)
+  function openDetail(row: ArchiveRecord) {
+    detailId.value = row.id
+    detailVisible.value = true
   }
 
   async function handleVoid(row: ArchiveRecord) {
     try {
-      await ElMessageBox.confirm('提交后将进入归档作废审批，审批通过后移入“已作废”。', '发起作废审批', {
-        type: 'warning',
-        confirmButtonText: '提交审批',
-        cancelButtonText: '取消'
-      })
+      await ElMessageBox.confirm(
+        '提交后将进入归档作废审批，审批通过后移入“已作废”。',
+        '发起作废审批',
+        {
+          type: 'warning',
+          confirmButtonText: '提交审批',
+          cancelButtonText: '取消'
+        }
+      )
       await voidArchive(row.id)
       ElMessage.success('归档作废申请已提交审批')
       fetchList()
@@ -323,11 +376,20 @@
 
   async function handleRestore(row: ArchiveRecord) {
     try {
+      await ElMessageBox.confirm(
+        '提交后将进入恢复有效审批，审批通过后该归档记录恢复有效。',
+        '发起恢复有效审批',
+        {
+          type: 'warning',
+          confirmButtonText: '提交审批',
+          cancelButtonText: '取消'
+        }
+      )
       await restoreArchive(row.id)
       ElMessage.success('恢复有效申请已提交审批')
       fetchList()
     } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+      if (error !== 'cancel' && error?.message) ElMessage.error(error.message)
     }
   }
 

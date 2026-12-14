@@ -3,21 +3,21 @@
  * 招投标开标提醒规则 + 开标待办扫描
  * - 单例规则：启用开关 + 开标前提前天数，系统配置页维护
  * - 进入「开标前 N 天」窗口的项目，给投标负责人派一条「到期预警」待办
- * - 立项审批未通过、已作废、已有开标结果、开标时间已过的项目不提醒；开标时间/负责人变更或移出窗口时
- *   自动关闭旧待办，仍在窗口内的按新值重新派发
+ * - 立项审批未通过、已作废、已有开标结果、开标时间已过的项目不派新待办；
+ *   开标时间/负责人变更后仍在窗口内的按新值另派一条
+ * - 已派的开标待办一律不自动关闭，由投标负责人在工作台手动完成
  * - 项目数据由 bidding.ts 顶层注入（bindBiddingOpenRemindSource），本模块不 import 它，避免循环依赖
  */
 import { recordUpdate } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
-import {
-  addReminderMock,
-  hasReminderBySourceKeyMock,
-  registerReminderScanner,
-  resolveRemindersMock
-} from './reminder'
+import { addReminderMock, hasReminderBySourceKeyMock } from './reminder'
+// 系统定时检查入口：只依赖 reminder 与 mock 注册表，无循环
+import { registerScheduledCheck } from './scheduledChecks'
 // biddingInitApproval 不 import bidding，引入无循环
 import { isInitApproved } from './biddingInitApproval'
+// biddingVoid.store 无任何 import，引入无循环
+import { deriveVoidState } from './data/biddingVoid.store'
 
 /** 单例配置固定 entityId：全系统仅一份规则，无业务主键 */
 const RULE_ENTITY_ID = 1
@@ -93,9 +93,6 @@ registerAuditBaseline('biddingOpenRemindRule', {
 const SOURCE_TYPE = 'biddingOpen'
 /** 「去处理」跳转页面 */
 const BIDDING_PAGE_PATH = '/bidding/list'
-/** 已有开标结果的投标状态 */
-const RESULT_STATUSES = ['已中标', '未中标', '已流标', '已废标']
-
 /** 项目数据源：由 bidding.ts 顶层注入，扫描只在函数体内读取 */
 let getBiddings = () => []
 
@@ -105,7 +102,8 @@ let getBiddings = () => []
  */
 export function bindBiddingOpenRemindSource(getter) {
   if (typeof getter === 'function') getBiddings = getter
-  registerReminderScanner(scanBiddingOpenRemindMock)
+  // 开标提醒属系统定时检查：读取待办与相关列表前由统一入口执行，不再只挂在待办读取上
+  registerScheduledCheck(scanBiddingOpenRemindMock)
 }
 
 /** 'YYYY-MM-DD…' → 本地零点时间戳，格式不对返回 NaN */
@@ -116,10 +114,11 @@ function dateOnly(str) {
 
 /**
  * 去重键：同一项目、同一开标时间、同一投标负责人只派一次。
- * 开标时间或负责人一改键就变，旧待办被关闭、按新值重新派发
+ * 开标时间或负责人一改键就变，旧待办保留，按新值另派一条
  */
 function openRemindKey(b) {
-  return `${SOURCE_TYPE}:${b.id}:${b.openTime}:${b.ownerId}`
+  // 开标时间只取到分钟：同一时间带不带秒都算同一个键，避免格式差异重复派发
+  return `${SOURCE_TYPE}:${b.id}:${String(b.openTime).slice(0, 16)}:${b.ownerId}`
 }
 
 /**
@@ -129,7 +128,11 @@ function openRemindKey(b) {
  */
 function remainingDaysIfDue(b, today) {
   if (!mockOpenRemindRule.enabled || !b?.openTime || !b.ownerId) return null
-  if (b.status === '项目作废' || RESULT_STATUSES.includes(b.status) || b.openResult) return null
+  // 已有开标结果：投标结果由未作废的结果条目派生；已作废条目保留但不计入，全部作废视同无结果
+  const liveResults = (b.openResults || []).filter(
+    (r) => deriveVoidState('result', r.id).voidStatus !== '已作废'
+  )
+  if (b.voided || liveResults.length || b.openResult) return null
   // 立项审批未通过（待提交/已提交/审批中/已驳回）不提醒，通过后才开始
   if (!isInitApproved(b)) return null
   const open = dateOnly(b.openTime)
@@ -140,32 +143,17 @@ function remainingDaysIfDue(b, today) {
 }
 
 /**
- * 关闭某项目未处理的开标待办
- * 自动关闭时作废去重键：否则开标时间改走再改回原值，扫描会把这条系统关闭的记录当成「已派过」
- * @param biddingId 项目 id
- * @param keepKey 仍应保留的去重键；不传则全部关闭
- */
-function closeOpenReminders(biddingId, keepKey = '') {
-  return resolveRemindersMock(
-    (r) => r.sourceType === SOURCE_TYPE && r.sourceId === biddingId && r.sourceKey !== keepKey,
-    (r) => {
-      r.sourceKey = `${r.sourceKey}:closed`
-    }
-  )
-}
-
-/**
- * 对账全部项目的开标待办：该提醒且未派过的派给投标负责人；
- * 不再该提醒（作废/出结果/开标已过/规则停用）或开标时间、负责人变了的旧待办自动关闭
+ * 扫描全部项目的开标待办：该提醒且未派过的派给投标负责人。
+ * 已派的开标待办不自动关闭（开标日已过照常显示逾期），由投标负责人在工作台手动完成
  */
 export function scanBiddingOpenRemindMock() {
   const d = new Date()
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   getBiddings().forEach((b) => {
     const remaining = remainingDaysIfDue(b, today)
-    const key = remaining == null ? '' : openRemindKey(b)
-    closeOpenReminders(b.id, key)
-    if (remaining == null || hasReminderBySourceKeyMock(key)) return
+    if (remaining == null) return
+    const key = openRemindKey(b)
+    if (hasReminderBySourceKeyMock(key)) return
     const openDate = String(b.openTime).slice(0, 10)
     const when =
       remaining === 0 ? `今天（${openDate}）开标` : `将于 ${openDate} 开标（剩 ${remaining} 天）`

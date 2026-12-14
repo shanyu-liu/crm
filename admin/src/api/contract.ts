@@ -162,6 +162,8 @@ export interface PanoramaStats {
   serviceHeadcount: number
   /** 交付项目金额合计（各项目分摊金额之和） */
   deliveryAmount: number
+  /** 已生效合同下的交付项目金额（「占签约总额」比例的分子） */
+  effectiveDeliveryAmount?: number
 }
 
 /**
@@ -251,8 +253,8 @@ export interface ContractListParams extends ContractListExtraParams {
   /** 是否包含失效终态（流程作废/合同作废/合同终止），默认包含 */
   excludeDead?: boolean
   archiveStatus?: string
-  /** 负责人名称（模糊匹配） */
-  ownerName?: string
+  /** 合同经办人人员档案编号（精确匹配；缺编号的历史记录不命中） */
+  ownerId?: number | string
   /** 创建时间范围起（YYYY-MM-DD，含当日） */
   startTime?: string
   /** 创建时间范围止（YYYY-MM-DD，含当日全天） */
@@ -313,18 +315,22 @@ export interface ContractImportRefQuery {
   subjectNames: string[]
   deptNames: string[]
   userNames: string[]
+  /** 市场人员工号：同名人员按工号区分 */
+  userCodes?: string[]
   parentCodes: string[]
   biddingRefs: string[]
 }
 
 /** 合同导入关联名称批量反查结果：各类匹配到的候选，同名部门/用户可能多条 */
 export interface ContractImportRefResult {
-  customers: Array<{ id: number; name: string }>
+  /** 客户：按编号或名称命中，code 为客户编号（同名客户按编号区分） */
+  customers: Array<{ id: number; name: string; code?: string }>
   subjects: Array<{ id: number; name: string }>
   depts: Array<{ id: number; name: string }>
-  users: Array<{ id: number; name: string }>
+  /** 市场人员：按工号或姓名命中，code 为工号（同名人员按工号区分） */
+  users: Array<{ id: number; name: string; code?: string }>
   parents: Array<{ id: number; code: string; contractType: string }>
-  biddings: Array<{ id: number; code: string; name: string; status: string }>
+  biddings: Array<{ id: number; code: string; name: string; voided: boolean; bidResult: string }>
 }
 
 /**

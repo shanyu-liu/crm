@@ -33,21 +33,39 @@ function collectTree(tree, names, out) {
   return out
 }
 
+/** 递归展平客户树，收集编号（不区分大小写）或名称命中的客户，回传编号供同名客户区分 */
+function collectCustomers(tree, refs, codes, out) {
+  for (const node of tree || []) {
+    const code = String(node.code || '')
+    if (refs.has(node.name) || (code && codes.has(code.toUpperCase()))) {
+      out.push({ id: node.id, name: node.name, code })
+    }
+    if (node.children?.length) collectCustomers(node.children, refs, codes, out)
+  }
+  return out
+}
+
 /**
  * 批量反查合同导入的关联对象
- * @param data { customerNames, subjectNames, deptNames, userNames, parentCodes, biddingRefs }
- * @returns 各类匹配到的候选（同名部门/用户会返回多条，由前端判定歧义）
+ * @param data { customerNames, subjectNames, deptNames, userNames, userCodes, parentCodes, biddingRefs }
+ * @returns 各类匹配到的候选（同名客户/部门/用户会返回多条，由前端判定歧义）
  */
 export function resolveContractImportRefsMock(data = {}) {
+  // 客户列可填客户编号或名称：同一批值既按名称、也按编号（统一大写）命中
   const customerNames = new Set(uniq(data.customerNames))
+  const customerCodes = new Set([...customerNames].map((s) => s.toUpperCase()))
   const subjectNames = new Set(uniq(data.subjectNames))
   const deptNames = new Set(uniq(data.deptNames))
   const userNames = new Set(uniq(data.userNames))
+  // 市场人员工号：统一大写，手填小写也能命中
+  const userCodes = new Set(uniq(data.userCodes).map((s) => s.toUpperCase()))
   const parentCodes = new Set(uniq(data.parentCodes))
   const biddingRefs = new Set(uniq(data.biddingRefs))
 
   // 客户：只认审批通过的客户（与合同表单客户树同口径）
-  const customers = customerNames.size ? collectTree(getCustomerTreeMock(), customerNames, []) : []
+  const customers = customerNames.size
+    ? collectCustomers(getCustomerTreeMock(), customerNames, customerCodes, [])
+    : []
   // 我方合同主体：只认启用状态
   const subjects = subjectNames.size
     ? getContractSubjectListMock({ status: 1, ...ALL })
@@ -55,23 +73,33 @@ export function resolveContractImportRefsMock(data = {}) {
         .map((s) => ({ id: s.id, name: s.subjectName }))
     : []
   const depts = deptNames.size ? collectTree(getDepartmentTreeMock(), deptNames, []) : []
-  // 市场人员：只认启用用户
-  const users = userNames.size
-    ? getUserListMock({ status: 1, ...ALL })
-        .list.filter((u) => userNames.has(u.name))
-        .map((u) => ({ id: u.id, name: u.name }))
-    : []
+  // 市场人员：只认启用用户；按姓名或工号命中，回传工号供同名人员区分
+  const users =
+    userNames.size || userCodes.size
+      ? getUserListMock({ status: 1, ...ALL })
+          .list.filter(
+            (u) => userNames.has(u.name) || userCodes.has(String(u.code || '').toUpperCase())
+          )
+          .map((u) => ({ id: u.id, name: u.name, code: u.code || '' }))
+      : []
   // 上级合同：只认可作上级的类型且未失效
   const parents = parentCodes.size
     ? getContractListMock({ contractTypes: PARENT_TYPES.join(','), ...ALL })
         .list.filter((c) => parentCodes.has(c.code) && !DEAD_STATUSES.includes(c.status))
         .map((c) => ({ id: c.id, code: c.code, contractType: c.contractType }))
     : []
-  // 招投标项目：编号或名称命中均返回，状态原样带回，由前端给出「非已中标」的明确错误
+  // 招投标项目：编号或名称命中均返回，作废标记与投标结果原样带回，由前端给出「非已中标」的明确错误
+  // （列表默认排除已作废项目，与改动前口径一致）
   const biddings = biddingRefs.size
     ? getBiddingListMock(ALL)
         .list.filter((b) => biddingRefs.has(b.code) || biddingRefs.has(b.name))
-        .map((b) => ({ id: b.id, code: b.code, name: b.name, status: b.status }))
+        .map((b) => ({
+          id: b.id,
+          code: b.code,
+          name: b.name,
+          voided: Boolean(b.voided),
+          bidResult: b.bidResult || ''
+        }))
     : []
 
   return { customers, subjects, depts, users, parents, biddings }

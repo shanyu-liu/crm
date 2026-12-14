@@ -185,4 +185,4 @@ export function updateReview(data: ReviewWriteData & { id: number }) {
   return request.put({ url: '/admin/crm/bidding/review/update', data })
 }
 
-// 投标复盘不提供删除：统一走 @/api/bidding 的 applyVoid/approveVoid（targetType='review'）
+// 投标复盘不提供删除：统一走 @/api/bidding 的 applyVoid 发起作废申请（targetType='review'），审批在工作台审批中心处理

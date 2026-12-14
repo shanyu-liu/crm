@@ -16,7 +16,7 @@ import { registerMockBeforeWrite } from '@/utils/http/mockRegistry'
 import { getNodeApprover } from './approverConfig'
 import { getOverdueFeedbackListMock, isFeeOverdue } from './biddingFeeOverdue'
 import { currentUser, isSuperAdmin } from './currentUser'
-import { getPersonDepartmentNameMock } from './organization'
+import { getPersonDepartmentNameMock, getUserCodeByIdMock } from './organization'
 import { registerReminderAccessGuard } from './reminder'
 
 type ReportSource = {
@@ -55,7 +55,16 @@ export function canViewBondOverdueReportMock() {
 }
 
 function assertReportAccess() {
-  if (!canViewBondOverdueReportMock()) throw new Error('仅财务人员可查看保证金汇总')
+  if (!canViewBondOverdueReportMock()) throw new Error('无权查看保证金汇总')
+}
+
+/** 汇总行的申请人身份：编号沿用记录上的人员档案编号，工号按编号反查（D84，不按姓名兜底） */
+function applicantIdentity(id: number | null | undefined) {
+  const applicantId = id == null ? null : Number(id)
+  return {
+    applicantId,
+    applicantCode: applicantId == null ? '' : getUserCodeByIdMock(applicantId) || ''
+  }
 }
 
 function feedbackAt(fee: BiddingFee, end: string) {
@@ -90,6 +99,7 @@ function capturePeriod(period: BondReportPeriod) {
         code: fee.code,
         project: source.biddingName(fee),
         applicant: fee.applicant || '',
+        ...applicantIdentity(fee.applicantId),
         due: fee.expectedRefundDate || '',
         overdueDays: bondOverdueDays(fee.expectedRefundDate || '', period.end),
         balance: Number(fee.unconfirmedAmount),
@@ -100,6 +110,29 @@ function capturePeriod(period: BondReportPeriod) {
     })
     .sort((a, b) => b.overdueDays - a.overdueDays || b.balance - a.balance)
   snapshots.set(period.key, { period, rows, details })
+}
+
+/**
+ * 期末快照的审批节点：期末之后才处理的节点回退为未处理。
+ * 第一个回退节点在期末时点正是当前待处理节点（审批中），其后的才是尚未轮到（待审批）
+ * @param nodes 审批节点
+ * @param byEnd 判断时间是否在期末（含）之前
+ */
+function rollbackNodesAfterEnd<T extends { time?: string | null; result?: string }>(
+  nodes: T[],
+  byEnd: (time?: string | null) => boolean
+) {
+  let rolledBack = false
+  return nodes.map((node) => {
+    if (node.time && byEnd(node.time)) return node
+    // 回退点之后仍在途的节点在期末时点尚未轮到
+    if (!node.time) {
+      return rolledBack && node.result === '审批中' ? { ...node, result: '待审批' as const } : node
+    }
+    const result = rolledBack ? ('待审批' as const) : ('审批中' as const)
+    rolledBack = true
+    return { ...node, result, time: null, approver: '', comment: '' }
+  })
 }
 
 function snapshotFeeDetail(fee: BiddingFee, end: string, row: BondOverdueReportRow) {
@@ -129,11 +162,7 @@ function snapshotFeeDetail(fee: BiddingFee, end: string, row: BondOverdueReportR
           ? ('审批中' as const)
           : flow.status,
         handleable: false,
-        nodes: flow.nodes.map((node) =>
-          node.time && !byEnd(node.time)
-            ? { ...node, result: '待审批' as const, time: null, approver: '', comment: '' }
-            : node
-        )
+        nodes: rollbackNodesAfterEnd(flow.nodes, byEnd)
       }))
   }
 }
@@ -176,9 +205,10 @@ export function getBondOverdueReportMock(period?: string, startDate?: string, en
     capturePeriod(custom)
     const selected = snapshots.get(custom.key)
     if (!selected) throw new Error('未找到该日期范围的超期汇总')
+    // 与月报/季报同口径：以结束日期为判定日，不再按预计回款日二次过滤
     return {
       period: selected.period,
-      rows: selected.rows.filter((row) => row.due >= startDate && row.due <= endDate),
+      rows: selected.rows,
       periods: [...snapshots.values()]
         .map(({ period }) => period)
         .sort((a, b) => b.end.localeCompare(a.end))
@@ -222,7 +252,7 @@ export function getBondExtensionReportMock(
       const approvedOn = record.reviewTime?.slice(0, 10)
       if (
         !fee ||
-        record.status !== '通过' ||
+        record.status !== '已通过' ||
         !approvedOn ||
         approvedOn < startDate ||
         approvedOn > endDate
@@ -236,6 +266,7 @@ export function getBondExtensionReportMock(
           code: fee.code,
           project: source.biddingName(fee),
           applicant: record.applicant,
+          ...applicantIdentity(record.applicantId),
           oldDueDate,
           newDueDate: record.newDueDate,
           extensionDays: oldDueDate ? bondOverdueDays(oldDueDate, record.newDueDate) : null,
@@ -270,7 +301,7 @@ export function getBondExtensionReportMock(
     const approvedOn = record.reviewTime?.slice(0, 10)
     if (
       !fee ||
-      record.status !== '通过' ||
+      record.status !== '已通过' ||
       !approvedOn ||
       !/^\d{4}-\d{2}-\d{2}$/.test(approvedOn)
     ) {
@@ -289,6 +320,7 @@ export function getBondExtensionReportMock(
       code: fee.code,
       project: source.biddingName(fee),
       applicant: record.applicant,
+      ...applicantIdentity(record.applicantId),
       oldDueDate,
       newDueDate: record.newDueDate,
       extensionDays: oldDueDate ? bondOverdueDays(oldDueDate, record.newDueDate) : null,

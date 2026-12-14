@@ -6,6 +6,7 @@
       <Teleport v-if="fallbackToolbar" :to="tableToolbar || fallbackToolbar">
         <div class="op-actions rule-actions">
           <ElButton
+            v-if="allow('export')"
             :icon="Document"
             :loading="exporting"
             :disabled="!configReady || !userOptionsReady || isBusy"
@@ -14,6 +15,7 @@
             导出 Excel
           </ElButton>
           <ElButton
+            v-if="allow('import')"
             :icon="Upload"
             :disabled="!configReady || !userOptionsReady || isBusy || exporting"
             @click="importVisible = true"
@@ -22,6 +24,7 @@
           </ElButton>
           <slot name="audit-action" />
           <ElButton
+            v-if="allow('add')"
             type="primary"
             :icon="Plus"
             :disabled="!tableToolbar || !canEdit"
@@ -56,7 +59,7 @@
                 :model-value="Boolean(value)"
                 :aria-label="row.dictName"
                 :loading="saving"
-                :disabled="!formReady || !userOptionsReady || isLocked"
+                :disabled="!formReady || !userOptionsReady || isLocked || !allow('enable')"
                 :before-change="confirmToggle"
               />
               {{ row.dictName }}
@@ -79,7 +82,7 @@
             :label="row.dictName"
             :placeholder="row.placeholder || '补充说明分配规则'"
             :max-length="row.validation?.maxLength ?? 200"
-            :disabled="!formReady || isBusy"
+            :disabled="!formReady || isBusy || !allow('edit')"
             :save="saveRemark"
             @cancel="cancelRemark"
           />
@@ -90,6 +93,8 @@
             :rows="config.regionAssignments"
             :users="userOptions"
             :can-edit="canEdit"
+            :can-update="allow('edit')"
+            :can-remove="allow('delete')"
             @edit="openEditor"
             @remove="removeAssignment"
           >
@@ -179,7 +184,11 @@
     loadApi: () => Promise<{ data: ClueAssignConfig }>
     /** 保存配置接口 */
     saveApi: (data: ClueAssignConfig) => Promise<unknown>
+    /** 按钮权限判断，由父页按权限码传入；未传时按无权限处理 */
+    canAction?: (action: string) => boolean
   }>()
+
+  const allow = (action: string) => props.canAction?.(action) ?? false
 
   // 页面展示的始终是最近一次读取或保存成功的配置，没有本地草稿
   const config = reactive<ClueAssignConfig>(cloneRuleConfig())
@@ -277,7 +286,7 @@
   }
 
   function openEditor(row: ClueRegionAssignment | undefined) {
-    if (!canEdit.value) return
+    if (!canEdit.value || !allow(row ? 'edit' : 'add')) return
     editorTarget.value = row
     editorVisible.value = true
   }
@@ -296,7 +305,7 @@
   }
 
   async function removeAssignment(row: ClueRegionAssignment) {
-    if (!canEdit.value) return
+    if (!canEdit.value || !allow('delete')) return
     if (config.enabled && config.regionAssignments.length <= 1) {
       ElMessage.warning('启用自动分配时至少保留一个地域组')
       return
@@ -333,10 +342,12 @@
 
   /** 开关受控：二次确认并保存成功后才改变状态，取消或失败保持原状 */
   async function toggleEnabled(enabled: boolean) {
-    if (isLocked.value || enabled === config.enabled) return
+    if (isLocked.value || enabled === config.enabled || !allow('enable')) return
     try {
       await ElMessageBox.confirm(
-        enabled ? '启用后新线索将按地域组自动分配。' : '停用后新线索将全部进入公海池。',
+        enabled
+          ? '启用后新线索将按地域组自动分配。'
+          : '停用后，审核有效的爬虫线索及合同到期、投标未中标线索将进入公海池；开启按市场人员分配的线索仍分给市场人员，手工录入、批量导入的线索仍归当前登录人。',
         enabled ? '启用自动分配' : '停用自动分配',
         { type: 'warning', confirmButtonText: enabled ? '启用' : '停用', cancelButtonText: '取消' }
       )

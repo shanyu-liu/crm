@@ -13,7 +13,7 @@ const opportunitySeaListColumn = loc('opportunity', 'opportunity_sea', 'list_col
 export const opportunityPlacementBackfillFields = [
   bf(84400, opportunityListListColumn, 'opportunityCode', '商机编号', 'input', { dataKey: 'code' }),
   bf(84401, opportunityListListColumn, 'opportunityName', '商机名称', 'text', { dataKey: 'name' }),
-  bf(84402, opportunityListListColumn, 'customerName', '客户名称', 'text'),
+  bf(84402, opportunityListListColumn, 'customerName', '所属客户', 'text'),
   bf(84403, opportunityListListColumn, 'customerGrade', '客户等级', 'select'),
   bf(84404, opportunityListListColumn, 'ownerDeptName', '负责人所属部门', 'text'),
   bf(84405, opportunityListListColumn, 'customerCode', '客户编号', 'text'),
@@ -39,7 +39,7 @@ export const opportunityPlacementBackfillFields = [
   bf(84419, opportunityPendingListColumn, 'opportunityName', '商机名称', 'text', {
     dataKey: 'name'
   }),
-  bf(84420, opportunityPendingListColumn, 'customerName', '客户名称', 'text'),
+  bf(84420, opportunityPendingListColumn, 'customerName', '所属客户', 'text'),
   bf(84421, opportunityPendingListColumn, 'customerGrade', '客户等级', 'select'),
   bf(84422, opportunityPendingListColumn, 'ownerDeptName', '负责人所属部门', 'text'),
   bf(84423, opportunityPendingListColumn, 'customerCode', '客户编号', 'text'),
@@ -61,7 +61,7 @@ export const opportunityPlacementBackfillFields = [
   bf(84435, opportunityPendingListColumn, 'updateTime', '更新时间', 'datetime'),
   bf(84436, opportunitySeaListColumn, 'opportunityCode', '商机编号', 'input', { dataKey: 'code' }),
   bf(84437, opportunitySeaListColumn, 'opportunityName', '商机名称', 'text', { dataKey: 'name' }),
-  bf(84438, opportunitySeaListColumn, 'customerName', '客户名称', 'text'),
+  bf(84438, opportunitySeaListColumn, 'customerName', '所属客户', 'text'),
   bf(84439, opportunitySeaListColumn, 'customerGrade', '客户等级', 'select'),
   bf(84440, opportunitySeaListColumn, 'opportunityOwnerName', '负责人', 'text', {
     dataKey: 'ownerName'

@@ -480,7 +480,13 @@
     const okExtra = (await extraRuntimeRef.value?.validate()) ?? true
     if (!okTop || !okExtra) return false
     // 日期下限：草稿可能是前几天存的，提交时按当天重新判定
-    const m = rt.getModel() as Record<string, unknown>
+    // 提交前校验是「读值」：用 getValue 取，避免字段权限只读键被 getModel 剔除后漏校或误报未填
+    const m = {
+      payoutDate: rt.getValue('payoutDate'),
+      expectedRefundDate: rt.getValue('expectedRefundDate'),
+      contractId: rt.getValue('contractId'),
+      promisedInvoiceDate: rt.getValue('promisedInvoiceDate')
+    }
     const today = todayStr()
     if (m.payoutDate && String(m.payoutDate) < today) {
       ElMessage.warning('出款时间只能选择当日及以后')
@@ -566,7 +572,7 @@
 </script>
 
 <style lang="scss" scoped>
-  // 版式对齐往来付款抽屉（PaymentFormDrawer）：分区标题 + 区块间距；
+  // 抽屉版式：分区标题 + 区块间距；
   // 抽屉经 teleport 渲染，样式挂在插槽内容自身（插槽内容带本组件 scope id）
   .drawer-title {
     color: var(--el-text-color-primary);

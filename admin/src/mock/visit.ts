@@ -25,11 +25,19 @@ import {
 import { getCustomerCodeByIdMock, getCustomerNameByIdMock } from './customer'
 import { EXTRA_VISITS } from './visit.seed'
 // 只在函数体内调用，不在模块顶层求值
-import { getUserIdByNameMock, isUserActiveMock, getPersonDepartmentNameMock } from './organization'
-import { currentUser, isSuperAdmin } from './currentUser'
+import {
+  getUserNameByIdMock,
+  getPersonDepartmentNameMock,
+  uniqueUserIdByName
+} from './organization'
+import { currentUser, isSuperAdmin, assertActiveUser } from './currentUser'
 import { currentUserCanAccessData } from './currentDataScope'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 import { getVisitTodoDeadline, hasOverdueVisitTodos, isTaskOverdue } from '@/utils/taskDeadline'
 import { getVisitVisibilityLabel } from '@/utils/visitVisibility'
+import { isVisitDateTooEarly, VISIT_DATE_TOO_EARLY_MESSAGE } from '@/utils/visitDate'
+// 只在函数体内调用：按位置取编排字段的长度上限
+import { getFieldsByPlacementMock } from './dictionaryPlacement'
 
 /**
  * 拜访申请人取当前登录人，部门按其身份反查；不采用前端传值（不允许代他人填报）
@@ -44,19 +52,41 @@ export function getVisitApplicantMock() {
 }
 
 /**
- * 校验按姓名选择的人员未停用（通用方案 E，拜访人/待办负责人页面只列启用人员）
- * 档案里查不到的历史姓名不拦截，只拦档案中已停用的人员
+ * 待办负责人按人员编号认人（不按姓名）：新指定的须存在且已启用，姓名取档案
+ * 未改负责人的待办沿用原编号（人员后来停用不影响历史待办编辑保存）
+ * @param id 提交的负责人编号
+ * @param prevId 该待办原负责人编号；新增传 undefined
+ * @returns {{ assigneeId: number|null, assignee: string }}
  */
-function assertNameNotDisabled(name, label) {
-  if (!name) return
-  const id = getUserIdByNameMock(name)
-  if (id != null && !isUserActiveMock(id)) throw new Error(`${label}「${name}」已停用，不能选择`)
+function resolveTodoAssignee(id, prevId) {
+  if (id == null || id === '') throw new Error('请选择待办负责人')
+  const assigneeId = Number(id)
+  if (prevId != null && Number(prevId) === assigneeId) {
+    return { assigneeId, assignee: getUserNameByIdMock(assigneeId) }
+  }
+  return { assigneeId, assignee: assertActiveUser(assigneeId, '待办负责人') }
 }
 
-/** 校验一组待办的负责人均未停用（只校验待反馈的） */
-function assertTodoAssignees(todos) {
-  ;(Array.isArray(todos) ? todos : []).forEach((t) => {
-    if ((t.status || 'pending') === 'pending') assertNameNotDisabled(t.assignee, '待办负责人')
+/**
+ * 整份 TO DO 清单的负责人规整：待反馈的待办按编号认人并取档案姓名；
+ * 已完成/已废弃的待办不再改负责人，沿用原记录（避免停用人员挡住历史清单保存）
+ * @param todos 提交的清单
+ * @param prevTodos 原清单；新增拜访传 []
+ */
+function resolveTodoListAssignees(todos, prevTodos) {
+  const prevById = new Map((prevTodos || []).map((t) => [t.id, t]))
+  return (Array.isArray(todos) ? todos : []).map((t) => {
+    const prev = t.id != null ? prevById.get(t.id) : undefined
+    if ((t.status || 'pending') !== 'pending') {
+      return prev ? { ...t, assigneeId: prev.assigneeId, assignee: prev.assignee } : t
+    }
+    if (!t.content) return t
+    // 存量待办编号无法确认（重名或档案查无此人）且本次未改负责人：沿用原记录放行，
+    // 不让一条历史待办挡住整条拜访的保存；要改负责人时再按编号认人
+    if (prev && prev.assigneeId == null && t.assigneeId == null) {
+      return { ...t, assigneeId: null, assignee: prev.assignee }
+    }
+    return { ...t, ...resolveTodoAssignee(t.assigneeId, prev?.assigneeId) }
   })
 }
 
@@ -78,22 +108,23 @@ registerEntityFields('visit', {
   attachments: '附件',
   todoList: 'TO DO清单',
   visitDate: '拜访日期',
-  applicant: '拜访人',
-  applicantDept: '拜访人部门',
-  customerName: '拜访客户',
+  // 日志字段名与列表列/表单同名（用户 2026-12-09 裁决：以页面为准）
+  applicant: '申请人',
+  applicantDept: '申请部门',
+  customerName: '所属客户',
   parentCustomer: '上级客户',
   subCustomers: '下级客户',
   customerGrade: '客户等级',
-  keyContact: '关键联系人',
-  contactDept: '联系人部门',
-  jobLevel: '职级',
+  keyContact: '客户关键人',
+  contactDept: '所在部门',
+  jobLevel: '职务层级',
   visitMethod: '拜访方式',
   communication: '沟通内容',
   code: '拜访编号'
 })
 
 /** 待办状态中文（与 api/visit.ts 的 VisitTodoStatus 注释一致） */
-const TODO_STATUS_LABELS = { pending: '待反馈', done: '已完成', discarded: '已废弃' }
+const TODO_STATUS_LABELS = { pending: '待反馈', done: '已反馈', discarded: '已废弃' }
 
 /** TO DO 清单转可读文本：对象数组直接序列化会把反馈/时间戳等噪声带进日志 */
 function describeTodos(todos) {
@@ -315,7 +346,10 @@ function createTodoReminder(visit, todo) {
     content: todo.content,
     project: visit.customerName,
     deadline: getVisitTodoDeadline(todo.dueDate),
+    // 认人只按编号：派发人取拜访申请人编号，处理人取待办负责人编号
     assigner: visit.applicant,
+    assignerId: visitApplicantId(visit),
+    assigneeId: todo.assigneeId ?? null,
     assigneeName: todo.assignee,
     priority: todoPriority(todo.dueDate),
     path: '/customer/visit',
@@ -330,10 +364,15 @@ function normalizeTodo(todo) {
   const now = nowDateTime()
   const status =
     todo.status === 'done' ? 'done' : todo.status === 'discarded' ? 'discarded' : 'pending'
+  // 负责人以编号为准：有编号时姓名取档案（档案查不到才保留原姓名快照）；
+  // 只记了姓名的存量种子按唯一姓名回填一次编号，重名留空不猜人
+  const assigneeId =
+    todo.assigneeId != null ? Number(todo.assigneeId) : uniqueUserIdByName(todo.assignee)
   return {
     id: todo.id ?? nextTodoId++,
     content: todo.content || '',
-    assignee: todo.assignee || '',
+    assigneeId: assigneeId ?? null,
+    assignee: (assigneeId != null && getUserNameByIdMock(assigneeId)) || todo.assignee || '',
     dueDate: getVisitTodoDeadline(todo.dueDate),
     status,
     feedback: todo.feedback || '',
@@ -424,16 +463,60 @@ function paginate(list, page = 1, pageSize = 20) {
 function withVisitCustomerCode(v) {
   const { applicantId, applicantAccountId, ...record } = v
   return {
-    ...record,
-    visibility: v.visibility ?? 'superiors',
-    canChangeVisibility: isVisitApplicant(v),
+    ...withVisitPermissions(record, v),
     customerCode: getCustomerCodeByIdMock(v.customerId)
   }
 }
 
-/** 历史拜访按姓名关联人员档案，新记录按创建时保存的身份判断。 */
+/**
+ * 给返回的拜访附上当前登录人的操作权限：可见范围（canChangeVisibility）、
+ * 编辑/删除/布置/废弃（canEdit）、每条待办能否填写反馈（todoList[].canFeedback）
+ * @param record 要返回的记录（可能已改写过 todoList 的展示字段）
+ * @param visit 原始记录，权限按它判定
+ */
+function withVisitPermissions(record, visit) {
+  // 超时标记与列表同口径派生：详情、编辑保存后的回传值也带上，就地刷新时不丢「已超时」
+  const now = new Date()
+  return {
+    ...record,
+    visibility: visit.visibility ?? 'superiors',
+    canChangeVisibility: isVisitApplicant(visit),
+    canEdit: canManageVisit(visit),
+    overdue: hasOverdueVisitTodos(record.todoList || [], now),
+    todoList: (record.todoList || []).map((t) => ({
+      ...t,
+      dueDate: getVisitTodoDeadline(t.dueDate),
+      overdue: isTaskOverdue(getVisitTodoDeadline(t.dueDate), t.status, now),
+      canFeedback: canFeedbackTodo(visit, t)
+    }))
+  }
+}
+
+// 拜访基本信息表单位置：服务端长度校验与页面表单读同一份编排配置
+const VISIT_BASIC_LOCATION = { menu: 'customer', subPage: 'visit_record', subModule: 'visit_basic' }
+
+/**
+ * 服务端校验拜访主字段：拜访日期不早于今天往前 14 天、文本字段长度不超过编排配置的上限
+ * @param data 请求体
+ * @param prev 编辑前的记录；新增传 undefined。编辑时未改动的日期和字段不再校验，存量记录可继续编辑其他信息
+ */
+function assertVisitFields(data, prev) {
+  if (data.visitDate && (!prev || data.visitDate !== prev.visitDate)) {
+    if (isVisitDateTooEarly(data.visitDate)) throw new Error(VISIT_DATE_TOO_EARLY_MESSAGE)
+  }
+  const fields = getFieldsByPlacementMock(VISIT_BASIC_LOCATION).list || []
+  for (const f of fields) {
+    const max = f.validation?.maxLength
+    const key = f.dataKey || f.dictCode
+    if (max == null || data[key] == null || (prev && data[key] === prev[key])) continue
+    const len = String(data[key]).length
+    if (len > max) throw new Error(`「${f.dictName}」至多${max}个字符（当前${len}个）`)
+  }
+}
+
+/** 新记录按创建时保存的申请人编号；只记了姓名的历史拜访按唯一姓名回填，重名不猜人 */
 function visitApplicantId(visit) {
-  return 'applicantId' in visit ? visit.applicantId : getUserIdByNameMock(visit.applicant)
+  return 'applicantId' in visit ? visit.applicantId : uniqueUserIdByName(visit.applicant)
 }
 
 function isVisitApplicant(visit) {
@@ -443,10 +526,44 @@ function isVisitApplicant(visit) {
   return visit.applicantAccountId != null && me.accountId === visit.applicantAccountId
 }
 
+/** 当前登录人是否这条待办的负责人：只按人员档案编号认定，不按姓名 */
+function isTodoAssignee(todo) {
+  const me = currentUser()
+  return me.id != null && todo?.assigneeId != null && Number(todo.assigneeId) === Number(me.id)
+}
+
+/** 当前登录人是否这条拜访里任一待办的负责人（含已反馈/已废弃的待办，便于回看） */
+function isAnyTodoAssignee(visit) {
+  return (visit.todoList || []).some(isTodoAssignee)
+}
+
+/**
+ * 数据范围：申请人本人；待办负责人（不受可见范围与申请人数据范围限制，仅可查看并反馈本人待办）；
+ * 「仅自己可见」另只给超级管理员查看；其余按申请人的上下级数据范围
+ */
 function canReadVisit(visit) {
   if (isVisitApplicant(visit)) return true
+  if (isAnyTodoAssignee(visit)) return true
   if (visit.visibility === 'private') return isSuperAdmin()
   return currentUserCanAccessData(visitApplicantId(visit))
+}
+
+/**
+ * 编辑/删除拜访、布置/编辑/废弃待办：只有申请人本人；
+ * 超级管理员沿用原口径（他人「仅自己可见」的拜访只读，其余可操作）。上级与待办负责人只能查看
+ */
+function canManageVisit(visit) {
+  if (isVisitApplicant(visit)) return true
+  return isSuperAdmin() && visit.visibility !== 'private'
+}
+
+/**
+ * 填写待办反馈：只有该待办的负责人；负责人编号无法确认（重名或档案查无此人）的存量待办
+ * 由派发人即申请人本人填写，与工作台待办同口径。超级管理员仅可代填「本人及上级可见」拜访中的待办
+ */
+function canFeedbackTodo(visit, todo) {
+  if (todo?.assigneeId != null ? isTodoAssignee(todo) : isVisitApplicant(visit)) return true
+  return isSuperAdmin() && visit.visibility !== 'private'
 }
 
 function findAccessibleVisit(id) {
@@ -456,12 +573,19 @@ function findAccessibleVisit(id) {
   return visit
 }
 
-function findEditableVisit(id) {
+/**
+ * 取可管理的拜访：能查看但不可管理时按动作给出提示
+ * @param id 拜访记录 ID
+ * @param deniedMessage 不可管理时的提示（如「仅申请人本人可编辑该拜访记录」）
+ */
+function findEditableVisit(id, deniedMessage) {
   const visit = findAccessibleVisit(id)
-  if (visit.visibility === 'private' && !isVisitApplicant(visit)) {
+  if (canManageVisit(visit)) return visit
+  // 超级管理员查看他人私密拜访：沿用原提示
+  if (visit.visibility === 'private' && isSuperAdmin()) {
     throw new Error('无权修改该私密拜访记录')
   }
-  return visit
+  throw new Error(deniedMessage)
 }
 
 function findVisitScope(id) {
@@ -473,10 +597,13 @@ registerAuditReadGuard('visit', (id) => {
   return !!visit && canReadVisit(visit)
 })
 
-// 普通拜访待办沿用指派权限，超管可只读查看私密拜访待办。
-registerReminderAccessGuard('visit', (id) => {
+// 普通拜访待办沿用指派权限；私密拜访的待办只对申请人与「这条待办」的负责人可见，超管只读，其余隐藏。
+// 按提醒对应的那条待办（sourceTodoId）判定负责人，不按整条拜访：同一私密拜访里别人负责的待办不对我放开
+registerReminderAccessGuard('visit', (id, reminder) => {
   const visit = findVisitScope(id)
   if (visit?.visibility !== 'private' || isVisitApplicant(visit)) return 'editable'
+  const todo = (visit.todoList || []).find((t) => t.id === reminder?.sourceTodoId)
+  if (todo && isTodoAssignee(todo)) return 'editable'
   return isSuperAdmin() ? 'read-only' : 'hidden'
 })
 
@@ -495,7 +622,8 @@ export function getVisitListMock(params = {}) {
   const {
     code,
     customerName,
-    applicant,
+    customerId,
+    applicantId,
     applicantDept,
     visitMethod,
     customerGrade,
@@ -512,7 +640,14 @@ export function getVisitListMock(params = {}) {
   if (visibility) list = list.filter((v) => (v.visibility ?? 'superiors') === visibility)
   if (code) list = list.filter((v) => matchBizCode(v.code, code))
   if (customerName) list = list.filter((v) => v.customerName.includes(customerName))
-  if (applicant) list = list.filter((v) => v.applicant.includes(applicant))
+  // 查询参数经路由传入时可能是字符串，统一按字符串比较
+  if (customerId != null && customerId !== '')
+    list = list.filter((v) => v.customerId != null && String(v.customerId) === String(customerId))
+  // 申请人按所选人员的人员档案编号精确匹配（与申请人认人同口径），不按姓名包含匹配；非法编号按未选处理
+  const wantedApplicant = parsePersonIdParam(applicantId)
+  if (wantedApplicant != null) {
+    list = list.filter((v) => samePersonId(visitApplicantId(v), wantedApplicant))
+  }
   if (applicantDept) list = list.filter((v) => v.applicantDept.includes(applicantDept))
   if (visitMethod) list = list.filter((v) => v.visitMethod === visitMethod)
   if (customerGrade) list = list.filter((v) => v.customerGrade === customerGrade)
@@ -551,8 +686,9 @@ function assertVisitVisibility(visibility) {
 export function addVisitMock(data) {
   const { visibility = 'superiors' } = data
   assertVisitVisibility(visibility)
-  assertTodoAssignees(data.todoList)
-  assertTodoDueDates(data.todoList)
+  assertVisitFields(data)
+  const todoInput = resolveTodoListAssignees(data.todoList, [])
+  assertTodoDueDates(todoInput)
   // 申请人/申请部门一律取当前登录人，忽略请求体里的值（导入同走此口）
   const { applicant, applicantDept } = getVisitApplicantMock()
   const me = currentUser()
@@ -579,7 +715,7 @@ export function addVisitMock(data) {
     communication: data.communication || '',
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     // 规整待办：补齐 id/status，反馈字段初始化
-    todoList: (Array.isArray(data.todoList) ? data.todoList : []).map(normalizeTodo),
+    todoList: todoInput.map(normalizeTodo),
     createTime: createdAt,
     updateTime: createdAt
   }
@@ -632,7 +768,7 @@ export function updateVisitVisibilityMock(id, visibility) {
 
 /** 更新客户拜访 */
 export function updateVisitMock(id, rawData) {
-  const existing = findEditableVisit(id)
+  const existing = findEditableVisit(id, '仅申请人本人可编辑该拜访记录')
   const index = mockVisits.indexOf(existing)
   // 申请人/申请部门创建时定格为录入人，编辑不可改：直接剔除，也不进审计比对
   const {
@@ -643,11 +779,13 @@ export function updateVisitMock(id, rawData) {
     applicantAccountId: _applicantAccountId,
     visibility: _visibility,
     canChangeVisibility: _canChangeVisibility,
+    // 权限标记由服务端按登录人派生，回传的值不落库
+    canEdit: _canEdit,
     ...data
   } = rawData || {}
+  assertVisitFields(data, existing)
   if (Array.isArray(data.todoList)) {
-    const prevAssignee = new Map((mockVisits[index].todoList || []).map((t) => [t.id, t.assignee]))
-    assertTodoAssignees(data.todoList.filter((t) => prevAssignee.get(t.id) !== t.assignee))
+    data.todoList = resolveTodoListAssignees(data.todoList, mockVisits[index].todoList || [])
     assertTodoDueDates(data.todoList)
   }
   // 变更前快照，用于计算字段级差异
@@ -680,7 +818,7 @@ export function updateVisitMock(id, rawData) {
       } else if (
         t.status === 'pending' &&
         (prev.content !== t.content ||
-          prev.assignee !== t.assignee ||
+          prev.assigneeId !== t.assigneeId ||
           prev.dueDate !== t.dueDate ||
           customerChanged)
       ) {
@@ -688,7 +826,8 @@ export function updateVisitMock(id, rawData) {
         updateReminderBySourceMock('visit', t.id, {
           content: t.content,
           project: mockVisits[index].customerName,
-          deadline: t.dueDate ? `${t.dueDate} 18:00` : '',
+          deadline: getVisitTodoDeadline(t.dueDate),
+          assigneeId: t.assigneeId ?? null,
           assigneeName: t.assignee,
           priority: todoPriority(t.dueDate)
         })
@@ -700,7 +839,8 @@ export function updateVisitMock(id, rawData) {
   const saved = mockVisits[index]
   const afterAudit = Object.fromEntries(Object.keys(data || {}).map((k) => [k, saved[k]]))
   recordUpdate('visit', id, saved.customerName, toAuditVisit(before), toAuditVisit(afterAudit))
-  return true
+  // 回传落库后的记录（含当前登录人的操作权限），详情就地刷新后按钮口径与重新打开一致
+  return withVisitCustomerCode(saved)
 }
 
 /**
@@ -711,9 +851,19 @@ export function updateVisitMock(id, rawData) {
  * @param feedbackAttachments 反馈附件
  */
 export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackAttachments) {
-  const visit = findEditableVisit(visitId)
+  const visit = findAccessibleVisit(visitId)
   const todo = (visit.todoList || []).find((t) => t.id === todoId)
   if (!todo) throw new Error('待办任务不存在')
+  // 只有待反馈的待办可提交：已反馈的不可重复提交，已废弃的不可再反馈
+  if (todo.status === 'done') throw new Error('该待办已反馈，不可重复提交')
+  if (todo.status === 'discarded') throw new Error('该待办已废弃，不可填写反馈')
+  if (!canFeedbackTodo(visit, todo)) {
+    // 超级管理员查看他人私密拜访：沿用原提示
+    if (visit.visibility === 'private' && isSuperAdmin()) {
+      throw new Error('无权修改该私密拜访记录')
+    }
+    throw new Error('仅待办负责人可填写反馈')
+  }
   const now = nowDateTime()
   // 改写前取旧状态，供日志出「待办状态」前后值
   const prevStatus = todo.status
@@ -731,7 +881,7 @@ export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackA
     entityId: visitId,
     entityName: visit.customerName,
     action: 'action',
-    summary: `提交待办「${todo.content}」的反馈，待办状态调整为「已完成」`,
+    summary: `提交待办「${todo.content}」的反馈，待办状态调整为「已反馈」`,
     changes: todoRows([
       ['todo.status', '待办状态', TODO_STATUS_LABELS[prevStatus], TODO_STATUS_LABELS.done],
       ['todo.feedback', '反馈结果', '', todo.feedback],
@@ -743,7 +893,8 @@ export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackA
       ]
     ]).filter((r) => r.before !== r.after)
   })
-  return { ...todo, overdue: false }
+  // 已反馈后不可再提交：随结果回传 canFeedback=false，详情就地合并后按钮口径与重新打开一致
+  return { ...todo, overdue: false, canFeedback: false }
 }
 
 /**
@@ -752,13 +903,13 @@ export function submitVisitTodoFeedbackMock(visitId, todoId, feedback, feedbackA
  * @param data 待办内容/负责人/截止时间
  */
 export function addVisitTodoMock(visitId, data) {
-  const visit = findEditableVisit(visitId)
+  const visit = findEditableVisit(visitId, '仅申请人本人可布置待办')
   if (!data.content || !String(data.content).trim()) throw new Error('待办任务内容不能为空')
   if (!data.dueDate) throw new Error('请选择截止时间')
-  assertNameNotDisabled(data.assignee, '待办负责人')
+  const owner = resolveTodoAssignee(data.assigneeId)
   const todo = normalizeTodo({
     content: data.content,
-    assignee: data.assignee,
+    ...owner,
     dueDate: data.dueDate,
     status: 'pending'
   })
@@ -776,11 +927,12 @@ export function addVisitTodoMock(visitId, data) {
     changes: todoRows([
       ['todo.content', '待办内容', '', todo.content],
       ['todo.assignee', '待办负责人', '', todo.assignee],
-      ['todo.dueDate', '待办截止日期', '', todo.dueDate],
+      ['todo.dueDate', '截止时间', '', todo.dueDate],
       ['todo.status', '待办状态', '', TODO_STATUS_LABELS[todo.status]]
     ]).filter((r) => r.after !== '空')
   })
-  return { ...todo, overdue: false }
+  // 回传当前登录人对这条待办的反馈权限，详情就地合并后按钮口径与重新打开一致
+  return { ...todo, overdue: false, canFeedback: canFeedbackTodo(visit, todo) }
 }
 
 /**
@@ -790,17 +942,18 @@ export function addVisitTodoMock(visitId, data) {
  * @param data 待办内容/负责人/截止时间
  */
 export function updateVisitTodoMock(visitId, todoId, data) {
-  const visit = findEditableVisit(visitId)
+  const visit = findEditableVisit(visitId, '仅申请人本人可编辑待办')
   const todo = (visit.todoList || []).find((t) => t.id === todoId)
   if (!todo) throw new Error('待办任务不存在')
   if (todo.status !== 'pending') throw new Error('仅待反馈的待办可编辑')
   if (!data.content || !String(data.content).trim()) throw new Error('待办任务内容不能为空')
   if (!data.dueDate) throw new Error('请选择截止时间')
-  if ((data.assignee || '') !== todo.assignee) assertNameNotDisabled(data.assignee, '待办负责人')
+  const owner = resolveTodoAssignee(data.assigneeId, todo.assigneeId)
   // 改动前快照：用于日志里出具字段级前后对比
   const beforeTodo = { content: todo.content, assignee: todo.assignee, dueDate: todo.dueDate }
   todo.content = data.content
-  todo.assignee = data.assignee || ''
+  todo.assigneeId = owner.assigneeId
+  todo.assignee = owner.assignee
   todo.dueDate = data.dueDate || ''
   todo.updateTime = nowDateTime()
   visit.updateTime = todo.updateTime
@@ -809,11 +962,12 @@ export function updateVisitTodoMock(visitId, todoId, data) {
     content: todo.content,
     project: visit.customerName,
     deadline: getVisitTodoDeadline(todo.dueDate),
+    assigneeId: todo.assigneeId ?? null,
     assigneeName: todo.assignee,
     priority: todoPriority(todo.dueDate)
   })
   // 记录待办编辑操作日志：逐字段列出实际发生变化的项
-  const todoFieldNames = { content: '待办内容', assignee: '待办负责人', dueDate: '待办截止日期' }
+  const todoFieldNames = { content: '待办内容', assignee: '待办负责人', dueDate: '截止时间' }
   const todoDiff = Object.keys(todoFieldNames)
     .filter((k) => (beforeTodo[k] || '') !== (todo[k] || ''))
     .map((k) => `${todoFieldNames[k]}「${beforeTodo[k] || '空'}」→「${todo[k] || '空'}」`)
@@ -830,7 +984,8 @@ export function updateVisitTodoMock(visitId, todoId, data) {
         .map((k) => [`todo.${k}`, todoFieldNames[k], beforeTodo[k], todo[k]])
     )
   })
-  return { ...todo }
+  // 改负责人后反馈权限可能变化，随结果回传
+  return { ...todo, canFeedback: canFeedbackTodo(visit, todo) }
 }
 
 /**
@@ -839,7 +994,7 @@ export function updateVisitTodoMock(visitId, todoId, data) {
  * @param todoId 待办任务 ID
  */
 export function discardVisitTodoMock(visitId, todoId) {
-  const visit = findEditableVisit(visitId)
+  const visit = findEditableVisit(visitId, '仅申请人本人可废弃待办')
   const todo = (visit.todoList || []).find((t) => t.id === todoId)
   if (!todo) throw new Error('待办任务不存在')
   if (todo.status !== 'pending') throw new Error('仅待反馈的待办可废弃')
@@ -864,7 +1019,7 @@ export function discardVisitTodoMock(visitId, todoId) {
 
 /** 删除客户拜访 */
 export function deleteVisitMock(id) {
-  const removed = findEditableVisit(id)
+  const removed = findEditableVisit(id, '仅申请人本人可删除该拜访记录')
   deletedVisitScopes.set(removed.id, {
     visibility: removed.visibility,
     applicantId: visitApplicantId(removed),
@@ -890,7 +1045,7 @@ export function deleteVisitMock(id) {
 export function getVisitsByCustomerMock(customerId) {
   return mockVisits
     .filter((v) => v.customerId === customerId && canReadVisit(v))
-    .map((v) => ({ ...v, canChangeVisibility: isVisitApplicant(v) }))
+    .map((v) => withVisitPermissions(v, v))
 }
 
 /** 客户删除依赖检查需包含所有关联拜访。 */

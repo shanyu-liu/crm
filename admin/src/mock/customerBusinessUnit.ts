@@ -13,10 +13,16 @@ import { getCustomerDetailMock } from './customer'
 import { nextBizCode } from './bizCode'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { recordAudit, recordUpdate } from './auditLog'
+import { registerAuditReadGuard, getDeletedAuditRecord, canReadAuditRecord } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { mockBusinessUnits, mockUnitDeliveryProjects } from './customerBusinessUnit.seed'
 import { assertUniqueFields } from './dict/uniqueCheck'
+import { EFFECTIVE_STATUSES } from '@/config/contractRules'
+import {
+  CUSTOMER_CONTACT_PHONE_PATTERN,
+  CUSTOMER_CONTACT_PHONE_MESSAGE
+} from '@/config/customerRules'
 import {
   registerApprovalTarget,
   takeApprover,
@@ -58,7 +64,13 @@ const UNIT_FORM_LOC = {
   subModule: 'business_unit_form'
 }
 
-export const EXCLUDED_CONTRACT_STATUS = ['未提交', '已驳回', '流程作废', '合同作废']
+/** 签约额只统计已生效合同（审批通过、扫描件已归档），与合同全景、客户全景同口径；合同数仍排除草稿/作废 */
+export function isCountedContract(c) {
+  return EFFECTIVE_STATUSES.includes(c.status)
+}
+
+/** 联系电话格式：与字段定义 validation.regexCustom、关键人联系电话同一条正则 */
+const CONTACT_PHONE_RE = new RegExp(CUSTOMER_CONTACT_PHONE_PATTERN)
 
 /** 单元名称反查，用于派生 parentName —— 单元可改名故不存快照 */
 function unitNameOf(id) {
@@ -82,13 +94,16 @@ function collectUnitIds(rootId, includeChildren) {
   return ids
 }
 
+/** 不计入合同数与合同清单的状态：草稿与作废 */
+const UNCOUNTED_CONTRACT_STATUS = ['未提交', '已驳回', '流程作废', '合同作废']
+
 /** 取归属指定单元集合的有效合同（排除作废/草稿） */
 function contractsOfUnits(unitIds) {
   return mockContracts.filter(
     (c) =>
       c.businessUnitId != null &&
       unitIds.includes(c.businessUnitId) &&
-      !EXCLUDED_CONTRACT_STATUS.includes(c.status)
+      !UNCOUNTED_CONTRACT_STATUS.includes(c.status)
   )
 }
 
@@ -129,7 +144,8 @@ function calcStats(unitId, includeChildren) {
   const projects = mockUnitDeliveryProjects.filter((p) => unitIds.includes(p.businessUnitId))
   return {
     contractCount: contracts.length,
-    totalAmount: contracts.reduce((sum, c) => sum + (c.amount ?? 0), 0),
+    // 签约额只算已生效合同（与合同全景、客户全景同口径）
+    totalAmount: contracts.filter(isCountedContract).reduce((sum, c) => sum + (c.amount ?? 0), 0),
     ...amounts,
     deliveryProjectCount: projects.length,
     inProgressCount: projects.filter((p) => p.status === '进行中').length,
@@ -248,7 +264,11 @@ export function getBusinessUnitDetailMock(id, includeChildren = true) {
     })
 
   return {
-    unit: { ...found, parentName: unitNameOf(found.parentId) },
+    // 附审批派生字段：详情显示审批状态（在途变更为「变更审批中」），与列表同口径
+    unit: {
+      ...withApprovalMeta('customerBusinessUnit', found),
+      parentName: unitNameOf(found.parentId)
+    },
     stats: calcStats(unitId, includeChildren),
     contracts,
     deliveryProjects,
@@ -276,6 +296,12 @@ function assertParentValid(customerId, parentId) {
   }
 }
 
+/** 联系电话选填；填了须为手机号或座机（与关键人联系电话同一规则、同一提示） */
+function assertManagerPhoneValid(phone) {
+  const value = String(phone ?? '').trim()
+  if (value && !CONTACT_PHONE_RE.test(value)) throw new Error(CUSTOMER_CONTACT_PHONE_MESSAGE)
+}
+
 /** 同一客户同层级不允许同名 */
 function assertNameUnique(customerId, parentId, name, excludeId) {
   const duplicated = mockBusinessUnits.some(
@@ -300,6 +326,7 @@ export function addBusinessUnitMock(input) {
   if (!data.customerId) throw new Error('所属客户不能为空')
   getCustomerDetailMock(data.customerId)
   if (!data.unitType) throw new Error('单元类型不能为空')
+  assertManagerPhoneValid(data.managerPhone)
   assertParentValid(data.customerId, parentId)
   assertNameUnique(data.customerId, parentId, name)
   // 字典页开启唯一性的字段：提交时对已有单元查重
@@ -349,7 +376,8 @@ export function updateBusinessUnitMock(id, data) {
     throw new Error('上级单元不能是自身或自身的下级')
   }
   assertParentValid(current.customerId, parentId)
-  // 空串不算改名：?? 只兜 null/undefined，传 '' 会把已有单元改成无名
+  // 传了名称但为空时拒绝保存（与新增同一提示）；未传名称沿用原名
+  if ('name' in data && !String(data.name ?? '').trim()) throw new Error('单元名称不能为空')
   const nextName = String(data.name ?? '').trim() || current.name
   assertNameUnique(current.customerId, parentId, nextName, unitId)
   // 变更前快照：parentName 现场按当前单元档案派生，与 after 侧同源，不会比出伪变更
@@ -418,7 +446,7 @@ registerApprovalTarget('customerBusinessUnit', {
   // 新增单回显：记录只存 parentId，补上级单元名称
   view: (u) => ({ ...u, parentName: unitNameOf(u.parentId) }),
   // parentName 由 parentId 派生，两侧都现场补齐，diff 才能比出「上级单元」变化
-  // 口径与 updateBusinessUnitMock 一致：parentId 缺省即 null、空串名不算改名
+  // 口径与 updateBusinessUnitMock 一致：parentId 缺省即 null、未传名称沿用原名（空名已在 validate 拒绝）
   preview: (u, data) => {
     const parentId = data.parentId ?? null
     const name = String(data.name ?? '').trim() || u.name
@@ -429,8 +457,11 @@ registerApprovalTarget('customerBusinessUnit', {
   },
   // 提交即校验，与写入端同一组守卫
   validate: (u, data) => {
+    if ('name' in data && !String(data.name ?? '').trim()) throw new Error('单元名称不能为空')
     const parentId = data.parentId ?? null
     if (parentId && isDescendant(u.id, parentId)) throw new Error('上级单元不能是自身或自身的下级')
+    // 只校验本次提交了的电话：未改电话时沿用原值，不因存量数据挡住其它字段的变更
+    if ('managerPhone' in data) assertManagerPhoneValid(data.managerPhone)
     assertParentValid(u.customerId, parentId)
     assertNameUnique(u.customerId, parentId, String(data.name ?? '').trim() || u.name, u.id)
     assertUniqueFields(UNIT_FORM_LOC, { ...u, ...data }, mockBusinessUnits, u.id)
@@ -465,7 +496,7 @@ seedCustomerApprovals('customerBusinessUnit', [
     action: 'update',
     submitterId: 4,
     submitTime: '2026-11-05 16:20:00',
-    payload: { managerName: '刘振宇', managerPhone: '025-8812-3405' }
+    payload: { managerName: '刘振宇', managerPhone: '025-88123405' }
   },
   {
     targetId: 62,
@@ -499,7 +530,7 @@ seedCustomerApprovals('customerBusinessUnit', [
     action: 'update',
     submitterId: 4,
     submitTime: '2026-11-06 10:05:00',
-    payload: { managerName: '赵立新', managerPhone: '0551-6543-2110' }
+    payload: { managerName: '赵立新', managerPhone: '0551-65432110' }
   },
   {
     targetId: 7,
@@ -528,7 +559,46 @@ registerAuditBaseline('customerBusinessUnit', {
   summary: (u, name) => `新增甲方经营单元「${name}」`
 })
 
-/** 客户被删时级联清理其下全部单元、交付项目与合同归属标记 */
+// 操作日志读取守卫（3.5.1 通用规则）：经营单元按所属客户判定，看得到客户才看得到其单元日志
+registerAuditReadGuard('customerBusinessUnit', (id) => {
+  const u =
+    mockBusinessUnits.find((x) => x.id === Number(id)) ||
+    getDeletedAuditRecord('customerBusinessUnit', id)
+  return !!u && canReadAuditRecord('customer', u.customerId)
+})
+
+/**
+ * 统计客户名下全部经营单元挂的交付项目数（删除客户守卫用：有交付项目时阻止删除客户）
+ * @param customerId 客户 id
+ * @returns 交付项目数
+ */
+export function countDeliveryProjectsByCustomerMock(customerId) {
+  const cid = Number(customerId)
+  const unitIds = new Set(mockBusinessUnits.filter((u) => u.customerId === cid).map((u) => u.id))
+  return mockUnitDeliveryProjects.filter((p) => unitIds.has(p.businessUnitId)).length
+}
+
+/**
+ * 删除客户级联的撤销快照：记下经营单元表与合同单元引用的现状，
+ * 客户删除任一步失败时由 deleteCustomerMock 调返回的函数整体恢复
+ * @returns 恢复函数
+ */
+export function snapshotUnitsForCustomerDelete() {
+  const units = [...mockBusinessUnits]
+  const contractRefs = mockContracts.map((c) => [c, c.businessUnitId, c.businessUnitName])
+  return () => {
+    mockBusinessUnits.splice(0, mockBusinessUnits.length, ...units)
+    contractRefs.forEach(([c, unitId, unitName]) => {
+      c.businessUnitId = unitId
+      c.businessUnitName = unitName
+    })
+  }
+}
+
+/**
+ * 客户被删时级联清理其下全部单元与合同归属标记；
+ * 交付项目不级联删除：有交付项目的客户已被 deleteCustomerMock 的守卫拦下
+ */
 export function removeUnitsByCustomerMock(customerId) {
   const cid = Number(customerId)
   const removedIds = mockBusinessUnits.filter((u) => u.customerId === cid).map((u) => u.id)
@@ -552,11 +622,6 @@ export function removeUnitsByCustomerMock(customerId) {
         summary: `删除客户时级联删除甲方经营单元「${snapshot.name}」`,
         data: snapshot
       })
-    }
-    for (let i = mockUnitDeliveryProjects.length - 1; i >= 0; i -= 1) {
-      if (mockUnitDeliveryProjects[i].businessUnitId === unitId) {
-        mockUnitDeliveryProjects.splice(i, 1)
-      }
     }
     // 合同侧置空而非删记录：合同本身不随客户删除消失（客户有关联业务时也删不掉），
     // 但单元没了，引用必须断开，否则合同详情会显示指向不存在单元的 id

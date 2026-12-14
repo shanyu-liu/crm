@@ -11,14 +11,24 @@
  */
 
 import { recordAudit, recordUpdate, SYSTEM_OPERATOR } from './auditLog'
+import { registerAuditReadGuard, getDeletedAuditRecord } from './auditLog'
 import { currentUserCanAccessData, assertCurrentUserCanAccessData } from './currentDataScope'
 import { registerAuditBaseline } from './auditBaseline'
+// 唯一性查重只依赖字典/编排数据，不反向 import 业务模块；只在函数体内调用
+import { assertUniqueFields } from './dict/uniqueCheck'
+
+/** 线索录入表单位置（唯一性查重按该位置的字段配置） */
+const CLUE_FORM_LOC = { menu: 'clue', subPage: 'clue_list', subModule: 'clue_basic' }
 // planReminder 只 import reminder/organization，引入无循环
 import { bindPlanReminder, fulfillPlanReminderMock } from './planReminder'
 import { registerReminderCustomerResolver } from './reminder'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import { nowDateTime } from '@/utils/dataprocess/format'
+// 所在区域筛选与线索录入、区域市场人员映射共用同一套省市字典
+import { matchRegionPath } from '@/utils/constants/chinaRegion'
+// 列表组内按创建时间倒序，与商机列表共用同一比较器
+import { compareCreateTimeDesc } from './listSort'
 import {
   getUserNameByIdMock,
   getUserCodeByIdMock,
@@ -28,12 +38,12 @@ import {
 } from './organization'
 import {
   addOpportunityMock,
-  addFollowMock,
+  addSystemFollowMock,
   getOpportunityName,
   findOpportunityDuplicatesMock
 } from './opportunity'
 // 线索分配规则匹配器（系统衍生线索与审核有效的爬虫线索共用，仅按地域）
-import { matchClueRegionOwner, previewClueRegionOwner } from './clueAssign'
+import { matchClueRegionOwner, previewClueRegionOwner, isClueSeedRuleOwner } from './clueAssign'
 // customer.ts 反向 import 本模块（getCluesByCustomerMock）构成循环，但此函数只在
 // withConvertedOpportunity 内按需调用（非模块顶层），届时 mockCustomers 已初始化完毕
 import {
@@ -43,7 +53,10 @@ import {
   getCustomerNameByIdMock
 } from './customer'
 // 当前登录人与人员启用校验（只在函数体内调用，不在顶层求值）
-import { currentUser, assertActiveUser } from './currentUser'
+import { currentUser, assertActiveUser, isSuperAdmin } from './currentUser'
+import { clueViewScope } from './regionViewScope'
+// 作废恢复的负责人去向与商机共用（D52～D58）；零依赖纯函数模块，引入无循环
+import { resolveRestoreOwner, applyRestoreOwner, restoreOwnerSummary } from './restoreOwner'
 // 转商机审批：申请单模块不 import 本模块（本模块末尾注册适配器），无循环
 import {
   registerClueConvertTarget,
@@ -53,10 +66,15 @@ import {
 } from './clueConvertApproval'
 import {
   CLUE_FIELD_LIMITS,
+  CLUE_CONTACT_PHONE_PATTERN,
   CLUE_FOLLOW_TYPES,
   CLUE_FOLLOW_CONTENT_RANGE,
-  validateRegionPath
+  validateRegionPath,
+  // 公海口径与前端详情共用（列表、详情、跟进记录查看、编辑拦截）
+  isClueInSeaPool
 } from '@/api/clue'
+
+const CLUE_CONTACT_PHONE_RE = new RegExp(CLUE_CONTACT_PHONE_PATTERN)
 // 扩充种子（纯字面量零 import，不引入新的循环依赖）
 import {
   EXTRA_CLUES,
@@ -68,12 +86,16 @@ import {
 import { EXTRA_CLUE_FOLLOWS } from './clueFollow.seed'
 import { getLatestFollowTime, matchesFollowTimeRange } from '@/utils/recentFollow'
 import { scanStaleCluesMock } from './staleLeadRelease'
+// 系统定时检查入口：只依赖 reminder 与 mock 注册表，无循环
+import { registerScheduledCheck } from './scheduledChecks'
 import { normalizeClueAttachments } from '@/utils/clueAttachments'
 // 爬虫平台：crawlerConfig 不 import 本模块（线索数计数器由本模块反向注入），无循环
 import {
   bindCrawlerClueCounter,
   getCrawlerPlatformByIdMock,
-  getCrawlerPlatformIdByNameMock
+  getCrawlerPlatformIdByNameMock,
+  getCrawlerPlatformKeywordsMock,
+  matchCrawlerKeywordsMock
 } from './crawlerConfig'
 
 // 注册线索审计字段中文名
@@ -497,21 +519,6 @@ const SEED_CLUE_CRAWLER_STATE = {
   ...EXTRA_CLUE_CRAWLER_STATE
 }
 
-// 演示数据中由管理员人工指派的线索（manualAssigned=true）：负责人不在分配规则命中行的启用人员里，
-// 只能是人工指派的结果，派生日志写「手动分配」而非「按地域规则分配」。
-// 其余有负责人的线索必须能由规则推出（地区命中最精确的一行且负责人在该行启用人员中），探针 clue-seed 校验
-const SEED_MANUAL_ASSIGNED_IDS = new Set([
-  // 爬虫线索：与其余线索共用线索规则，负责人不在命中行启用人员内的为人工指派
-  12, 15, 16, 29, 34, 47, 55,
-  // 手工/系统衍生线索：线索规则只配江苏→李四/王五、广东/广州→赵六、北京→孙七/周八（周八已停用）
-  8, 9, 10, 11, 13, 14, 19, 25, 28, 32, 35, 37, 38, 40, 44, 46, 48, 50, 52, 54, 57,
-  // 合同到期续标链路线索 #60：负责人取合同市场人员（超级管理员），安徽不在任何规则行
-  60,
-  // 扩充样本 #500-#519 中奇数下标的由超级管理员直接指派（ownerId=1），地区未命中规则行；
-  // 爬虫来源的奇数下标负责人被审核态覆盖为空，不在此列
-  503, 505, 507, 509, 513
-])
-
 // 补齐种子数据：客户关联 ID、审核/无效字段、转化状态默认值
 // 与扩充客户/商机配套的线索样本：每条均指向真实客户，状态字段完整。
 for (let i = 0; i < 20; i++) {
@@ -636,6 +643,12 @@ mockClues.forEach((c) => {
   // 来源平台编号：爬虫线索按种子的平台名补齐（平台数线索、停用拒收都按编号认），其余来源为 null
   c.sourcePlatformId =
     c.sourceType === 1 ? (c.sourcePlatformId ?? getCrawlerPlatformIdByNameMock(c.source)) : null
+  // 演示种子：公告内容没有提到来源平台任何采集关键词的，按编号轮换补一句关键词，
+  // 保证「命中关键词」筛选有数据可演示（只改种子，运行时入库的线索不补）
+  if (c.sourceType === 1 && !matchCrawlerKeywordsMock(c.sourcePlatformId, c.detail).length) {
+    const kws = getCrawlerPlatformKeywordsMock(c.sourcePlatformId)
+    if (kws.length) c.detail = `${c.detail || ''}涉及${kws[c.id % kws.length]}相关建设内容。`
+  }
   // 爬虫线索(sourceType=1)走审核流程，按种子状态覆盖；手工线索无需审核
   if (c.sourceType === 1) {
     const state = SEED_CLUE_CRAWLER_STATE[c.id] || {
@@ -654,8 +667,6 @@ mockClues.forEach((c) => {
     c.auditStatus = null
     c.invalidReason = c.invalidReason || ''
   }
-  // 人工指派标记：仅有负责人的登记线索打标，此后自动分配（重新标记有效等）不覆盖其负责人
-  c.manualAssigned = !!c.ownerId && SEED_MANUAL_ASSIGNED_IDS.has(c.id)
   // 负责人姓名按 ownerId 反查补齐
   if (c.ownerId && !c.ownerName) c.ownerName = getUserNameByIdMock(c.ownerId) || ''
   // 创建人姓名同理按 creatorId 反查（扩充种子只写 id，避免 id 与姓名错配）
@@ -772,6 +783,8 @@ bindPlanReminder({
   records: () => mockClues,
   spec: (clue) => {
     if (clue.validStatus === 2 || clue.converted || !clue.ownerId) return null
+    // 转商机审批中不能写跟进（addClueFollowMock 会拒绝），也就不派跟进提醒；已派的待办由对账自动关闭
+    if (isClueConvertLocked(clue)) return null
     const follow = latestClueFollowOf(clue.id)
     if (!follow?.nextFollowTime) return null
     return {
@@ -843,8 +856,10 @@ export function backfillClueConvertedOppCodes(resolveCode) {
   })
 }
 
-// 线索自增 ID
-let nextClueId = 100
+// 线索自增 ID：起点取种子最大 id 之后（与 nextClueFollowId 同一处理）
+// 种子含 #500-#519 扩充段及其后按最大 id 续号的补样本，写死 100 起，新增约 400 条后会与种子撞号
+// 此处之前已完成全部种子并入，之后只有新增接口 unshift
+let nextClueId = Math.max(...mockClues.map((c) => c.id)) + 1
 
 /**
  * 按线索分配规则（仅按地域）匹配负责人；客户单位不参与判定
@@ -853,6 +868,51 @@ let nextClueId = 100
  */
 function matchClueOwner(regionPath) {
   return matchClueRegionOwner(regionPath)
+}
+
+/** 线索负责人去向日志片段的称呼：未命中写法与系统衍生线索日志（addSystemClueMock）一致 */
+const CLUE_OWNER_LABELS = { ruleLabel: '地域规则', poolLabel: '公海池' }
+
+/**
+ * 作废（标记无效）后恢复、以及首次审核有效时落负责人：判定、写入与日志片段复用 restoreOwner，
+ * 与商机 restoreOpportunityMock 同一套调用（D52～D58）。
+ * 作废时有负责人且仍启用 → 归还并从此刻重新计时；没有或已停用 → 查线索分配规则，未命中进公海池与待分配。
+ * 作废不清负责人，演示种子没有 voidOwnerId 时以当前负责人为作废时负责人
+ * @param clue 线索（updateTime 须已刷新为本次操作时间）
+ * @returns 日志中的负责人去向片段，如「，归还原负责人张三」
+ */
+function settleClueRestoreOwner(clue) {
+  const decision = resolveRestoreOwner({
+    ownerIdAtVoid: 'voidOwnerId' in clue ? clue.voidOwnerId : clue.ownerId,
+    isUserActive: isUserActiveMock,
+    getUserName: getUserNameByIdMock,
+    matchRule: () => matchClueOwner(clue.regionPath)
+  })
+  applyRestoreOwner(clue, decision, clue.updateTime)
+  clue.voidOwnerId = null
+  return restoreOwnerSummary(decision, CLUE_OWNER_LABELS)
+}
+
+/**
+ * 尚未审核有效的爬虫线索（待审核、审核无效）：负责人在审核标记有效时才按规则落定（D74）
+ * @param clue 线索
+ * @returns 是爬虫线索且审核状态为待审核或审核无效时返回 true
+ */
+function isCrawlerClueUnaudited(clue) {
+  return clue.sourceType === 1 && (clue.auditStatus === 1 || clue.auditStatus === 3)
+}
+
+/**
+ * 恢复时保持无负责人、待分配（D74）：不查分配规则、不推进轮流计数、不写计时重置时间
+ * @param clue 线索
+ * @returns 日志中的负责人去向片段，固定为空串（不拼负责人去向）
+ */
+function keepClueUnassigned(clue) {
+  clue.ownerId = null
+  clue.ownerName = ''
+  clue.assignStatus = 1
+  clue.voidOwnerId = null
+  return ''
 }
 
 /**
@@ -871,9 +931,25 @@ function toDateKey(v) {
 /** 线索转化状态键：none 未转化 / pending 审批中 / rejected 已驳回 / converted 已转商机 */
 function clueConvertStateKey(c) {
   if (c.converted) return 'converted'
-  if (c.convertApprovalStatus === '审批中') return 'pending'
+  if (isClueConvertLocked(c)) return 'pending'
   if (c.convertApprovalStatus === '已驳回') return 'rejected'
   return 'none'
+}
+
+/**
+ * 线索列表排序分组：未提交转化的优先处理，其次被驳回待重提，再是审批中，已转商机沉底
+ * 与列表「转化状态」列、筛选同用 clueConvertStateKey 口径
+ */
+const CLUE_CONVERT_SORT_RANK = { none: 0, rejected: 1, pending: 2, converted: 3 }
+
+/**
+ * 线索列表比较器：先按转化状态分组，组内按创建时间倒序，同一时间再按 id 倒序兜底
+ * 不直接用 id 排：新建线索 id 不一定大于种子 id，按 id 会沉到组底
+ */
+function compareClueForList(a, b) {
+  const rankDiff =
+    CLUE_CONVERT_SORT_RANK[clueConvertStateKey(a)] - CLUE_CONVERT_SORT_RANK[clueConvertStateKey(b)]
+  return rankDiff || compareCreateTimeDesc(a, b)
 }
 
 function filterClues(params = {}) {
@@ -889,9 +965,10 @@ function filterClues(params = {}) {
     assignStatus,
     validStatus,
     ownerId,
+    ownerIds,
     creatorName,
     convertState,
-    regionKeyword,
+    regionPath,
     startTime,
     endTime,
     recentFollowStartTime,
@@ -902,11 +979,9 @@ function filterClues(params = {}) {
     if (convertState && clueConvertStateKey(c) !== convertState) return false
     if (code && !matchBizCode(c.code, code)) return false
     if (customerName && !c.customerName.includes(customerName)) return false
-    if (
-      customerUnitName &&
-      !(customerUnitNameOf(c) || c.customerName || '').includes(customerUnitName)
-    )
-      return false
+    // 所属客户只按客户档案名匹配，与列表「所属客户」列同源；不再兜底线索上的客户名称，
+    // 否则未匹配档案的爬虫线索能筛出、列表却显示「-」
+    if (customerUnitName && !(customerUnitNameOf(c) || '').includes(customerUnitName)) return false
     if (contactName && !(c.contactName || '').includes(contactName)) return false
     if (contactPhone && !(c.contactPhone || '').includes(contactPhone)) return false
     if (contactAddress && !(c.contactAddress || '').includes(contactAddress)) return false
@@ -917,10 +992,13 @@ function filterClues(params = {}) {
     // 有效性状态筛选：1有效 2无效
     if (validStatus != null && c.validStatus !== Number(validStatus)) return false
     if (ownerId != null && c.ownerId !== Number(ownerId)) return false
+    // 负责人多选：命中任一人即匹配；空数组不过滤（与 ownerId 同时传时取交集）
+    if (Array.isArray(ownerIds) && ownerIds.length && !ownerIds.map(Number).includes(c.ownerId))
+      return false
     // 创建人筛选：按创建人名称精确匹配（含「系统爬虫」「系统」等非人员账户）
     if (creatorName && c.creatorName !== creatorName) return false
-    // 地区关键词筛选：按省市路径拼接文本模糊匹配
-    if (regionKeyword && !(c.regionPath || []).join('/').includes(regionKeyword)) return false
+    // 所在区域：省市路径前缀匹配（只选省命中全省，选到市精确到市）
+    if (!matchRegionPath(c.regionPath, regionPath)) return false
     // 创建时间范围筛选（含止日全天）
     if (startTime && toDateKey(c.createTime) < toDateKey(startTime)) return false
     if (endTime && toDateKey(c.createTime) > toDateKey(endTime)) return false
@@ -938,6 +1016,15 @@ function filterClues(params = {}) {
  */
 export function getCluesByCustomerMock(customerId) {
   return mockClues.filter((c) => c.customerId === customerId).sort((a, b) => b.id - a.id)
+}
+
+/**
+ * 按客户 ID 查询关联线索，并补齐与线索列表同口径的派生字段（最近跟进时间、客户单位名称、转化状态等）
+ * 供客户详情聚合使用：移动端关联线索卡片与线索列表卡片同款，需要这些派生字段
+ * @param {number} customerId 客户档案 ID
+ */
+export function getCluesByCustomerWithDerivedMock(customerId) {
+  return getCluesByCustomerMock(customerId).map(withConvertedOpportunity)
 }
 
 /**
@@ -968,8 +1055,17 @@ function withConvertedOpportunity(clue) {
     ownerDeptName: getUserDepartmentMock(clue.ownerId)?.name || '',
     creatorCode: getUserCodeByIdMock(clue.creatorId),
     // 当前查看人能否提交转商机审批（线索负责人本人或超管），与提交守卫同口径
-    convertSubmittable: canSubmitClueConvert(clue)
+    convertSubmittable: canSubmitClueConvert(clue),
+    hitKeywords: hitKeywordsOf(clue)
   }
+}
+
+/**
+ * 命中关键词（读取时派生，不落快照）：爬虫线索按来源平台当前配置的采集关键词匹配线索详情。
+ * 详情可编辑、平台关键词可改，读取时现算才能与筛选下拉的选项保持一致；非爬虫线索为空数组
+ */
+function hitKeywordsOf(clue) {
+  return clue.sourceType === 1 ? matchCrawlerKeywordsMock(clue.sourcePlatformId, clue.detail) : []
 }
 
 /** 通用分页 */
@@ -980,20 +1076,21 @@ function paginate(list, page = 1, pageSize = 20) {
 }
 
 /**
- * 获取线索列表（分页，按创建时间倒序）
+ * 获取线索列表（分页，按转化状态分组：未转化 → 已驳回 → 审批中 → 已转商机，组内按创建时间倒序）
  * 口径与商机列表一致：仅展示已分配(assignStatus=2、有负责人)的线索；
  * 待分配线索(assignStatus=1)走「待分配线索」页处理，此处不展示。
  * 同时排除待审核(auditStatus=1)与无效(auditStatus=3)的爬虫线索——这两类在爬虫线索审核页处理。
  */
 export function getClueListMock(params = {}) {
-  scanStaleCluesMock(mockClues, mockClueFollows)
+  // 超时释放改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const { page = 1, pageSize = 20 } = params || {}
   const list = filterClues(params)
     .filter((c) => c.ownerId != null && currentUserCanAccessData(c.ownerId))
     .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3)
     // 仅已分配线索进入主列表，待分配的在「待分配线索」页手动分配
     .filter((c) => c.assignStatus === 2)
-    .sort((a, b) => b.id - a.id)
+    // 排序须在分页前完成，否则只能排当前页
+    .sort(compareClueForList)
   const paged = paginate(list, page, pageSize)
   // 转化商机名称按当页记录实时派生（放分页之后，只反查本页 20 条而非全表）
   return { ...paged, list: paged.list.map(withConvertedOpportunity) }
@@ -1013,16 +1110,11 @@ export function getClueCreatorOptionsMock(params = {}) {
   const notAudited = (c) => c.auditStatus !== 1 && c.auditStatus !== 3
   let source
   if (scope === 'sea') {
-    source = mockClues.filter(
-      (c) =>
-        c.auditStatus !== 1 &&
-        c.auditStatus !== 3 &&
-        !c.ownerId &&
-        c.validStatus !== 2 &&
-        !c.converted
-    )
+    // 与公海页列表共用公海口径
+    source = mockClues.filter(isClueInSeaPool)
   } else if (scope === 'pending') {
-    source = mockClues.filter((c) => notAudited(c) && c.validStatus !== 2 && !c.converted)
+    // 与线索分配列表共用口径：含转商机审批中排除、只取当前登录人查看范围内的线索
+    source = mockClues.filter(isClueOnAssignPage)
   } else {
     source = mockClues.filter((c) => notAudited(c) && c.assignStatus === 2)
   }
@@ -1030,12 +1122,45 @@ export function getClueCreatorOptionsMock(params = {}) {
   return Array.from(new Set(names))
 }
 
-/** 获取线索详情 */
+/**
+ * 线索是否在线索分配页列表内（getCluePendingListMock 与创建人选项 pending 口径共用）：
+ * 排除待审核/无效爬虫线索、作废、已转化（负责人已交由商机管理）、转商机审批中（锁定不可分配）；
+ * 只取当前登录人分配查看范围内的地区（系统配置 > 线索分配查看范围），超管看全部
+ * @param {object} c 线索
+ * @returns {boolean} 在分配页列表内返回 true
+ */
+function isClueOnAssignPage(c) {
+  return (
+    c.auditStatus !== 1 &&
+    c.auditStatus !== 3 &&
+    c.validStatus !== 2 &&
+    !c.converted &&
+    !isClueConvertLocked(c) &&
+    clueViewScope.canView(c.regionPath)
+  )
+}
+
+/**
+ * 线索详情 / 跟进记录的读取判定（D75）
+ * 公海线索任何人可查看以便认领；负责人在数据范围内可读写；
+ * 否则线索在当前登录人的分配页列表内时只读放行；其余抛「无权访问该{label}」
+ * @param {object} clue 线索
+ * @param {string} label 无权提示中的对象名
+ * @returns {boolean} 只读放行返回 true，可读写返回 false
+ */
+function resolveClueReadOnlyAccess(clue, label) {
+  if (isClueInSeaPool(clue) || currentUserCanAccessData(clue.ownerId)) return false
+  if (isClueOnAssignPage(clue)) return true
+  assertCurrentUserCanAccessData(clue.ownerId, label)
+  return false
+}
+
+/** 获取线索详情：readOnlyAccess 为 true 表示仅凭分配查看范围只读查看，写操作仍由各接口按负责人校验 */
 export function getClueDetailMock(id) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
-  assertCurrentUserCanAccessData(clue.ownerId, '线索')
-  return withConvertedOpportunity(clue)
+  const readOnlyAccess = resolveClueReadOnlyAccess(clue, '线索')
+  return { ...withConvertedOpportunity(clue), readOnlyAccess }
 }
 
 /**
@@ -1067,8 +1192,13 @@ function validateClueInput(data = {}) {
   const attachments = Array.isArray(data.attachments)
     ? normalizeClueAttachments(data.attachments)
     : []
-  if (contactName.length > 100) throw new Error('联系人姓名不能超过100个字')
-  if (contactPhone.length > 50) throw new Error('联系人电话不能超过50个字')
+  // 与商机同规则（字段定义 2301/2302、商机 CONTACT_PHONE_RE）；线索里两项仍为选填
+  if (contactName.length > CLUE_FIELD_LIMITS.contactName) {
+    throw new Error(`联系人姓名不能超过${CLUE_FIELD_LIMITS.contactName}个字`)
+  }
+  if (contactPhone && !CLUE_CONTACT_PHONE_RE.test(contactPhone)) {
+    throw new Error('联系人电话格式不正确')
+  }
   if (contactAddress.length > 200) throw new Error('联系人地址不能超过200个字')
   return {
     customerName,
@@ -1091,6 +1221,8 @@ function validateClueInput(data = {}) {
 export function addClueMock(data) {
   // 校验全部先行，不通过不占用编号、不触发分配轮转
   const input = validateClueInput(data)
+  // 字典页开启唯一性的字段：提交时对已有线索查重
+  assertUniqueFields(CLUE_FORM_LOC, { ...data, ...input }, mockClues)
   const me = currentUser()
   const regionPath = input.regionPath
   const now = nowDateTime()
@@ -1181,7 +1313,6 @@ export function ingestCrawlerClueMock(data = {}) {
     auditStatus: 1,
     invalidReason: '',
     validStatus: 1,
-    manualAssigned: false,
     converted: false,
     convertedOpportunityId: null,
     convertedOpportunityCode: null,
@@ -1209,6 +1340,9 @@ export function ingestCrawlerClueMock(data = {}) {
   return withConvertedOpportunity(newClue)
 }
 
+// 系统定时检查：线索超时释放（读取待办与线索/商机等相关列表前统一执行，不依赖打开某个页面）
+registerScheduledCheck(() => scanStaleCluesMock(mockClues, mockClueFollows))
+
 // 平台列表的线索数：按来源平台编号统计（含待审核、无效、已转化，口径为「该平台抓取过的线索」）
 bindCrawlerClueCounter(
   (platformId) => mockClues.filter((c) => c.sourcePlatformId === platformId).length
@@ -1218,20 +1352,21 @@ bindCrawlerClueCounter(
  * 编辑线索基本信息
  * 仅更新客户单位/地区/线索详情 4 个基本字段，
  * 不触发地域自动分配、不改动负责人/来源/分配状态/审核状态；
- * 已转商机的线索不可编辑。按字段级 diff 记录编辑操作日志。
+ * 已转商机的线索不可编辑；公海池中的线索仅超级管理员可编辑。按字段级 diff 记录编辑操作日志。
  * @param {number} id 线索 ID
  * @param {Object} data 待更新的基本字段
  * @returns {Object} 更新后的线索
  */
 export function updateClueMock(id, data = {}) {
-  const existing = mockClues.find((c) => c.id === Number(id))
-  if (!existing) throw new Error('线索不存在')
-  assertCurrentUserCanAccessData(existing.ownerId, '线索')
-  const clue = mockClues.find((c) => c.id === id)
+  // 统一按数值编号查找一次，避免字符串编号误报「线索不存在」
+  const clue = mockClues.find((c) => c.id === Number(id))
   if (!clue) throw new Error('线索不存在')
+  // 公海线索：超管可直接编辑，其他人认领后才能编辑；旁路请求同样拒绝
+  if (isClueInSeaPool(clue) && !isSuperAdmin()) throw new Error('该线索在公海池中，认领后才能编辑')
+  assertCurrentUserCanAccessData(clue.ownerId, '线索')
   if (clue.converted) throw new Error('该线索已转化为商机，不可编辑')
   if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可编辑')
-  if (clue.validStatus === 2) throw new Error('该线索已标记作废，不可编辑')
+  if (clue.validStatus === 2) throw new Error('该线索已作废，不可编辑')
   // 未改动客户单位时沿用已关联档案（关联后客户又进入变更审批不影响线索编辑）
   const keepUnit =
     data.customerId != null &&
@@ -1243,6 +1378,8 @@ export function updateClueMock(id, data = {}) {
     input.customerId = clue.customerId
     input.customerUnitName = customerUnitNameOf(clue)
   }
+  // 字典页开启唯一性的字段：按合并后的记录对已有线索查重（排除自身）
+  assertUniqueFields(CLUE_FORM_LOC, { ...clue, ...data, ...input }, mockClues, clue.id)
   const regionPath = input.regionPath
   // 变更前快照（仅取参与 diff 的字段，region 用数组值供格式化器顿号拼接）
   const before = {
@@ -1294,13 +1431,14 @@ function resolvePreferredOwner(userId, label = '负责人') {
   const superior = resolveActiveSuperiorMock(userId)
   if (!superior) return null
   const name = getUserNameByIdMock(userId)
-  return { ...superior, note: `（原${label}${name}已离职，转其上级）` }
+  return { ...superior, note: `（原${label}${name}已停用，转其上级）` }
 }
 
 /**
  * 系统衍生线索入口（合同到期 sourceType=3 / 投标未中标 sourceType=4 等自动生成）
  * 传了 meta.preferOwnerId 先按人分配（离职转上级），否则或整条链无在职人员时走地域自动分配：
- * 命中→已分配；未命中/无地区→待分配（转入公海池，同时出现在线索分配中可由管理员指派）。
+ * 命中→已分配；未命中/无地区→待分配（转入公海池，同时出现在线索分配中，
+ * 由该地区的分配查看人（未匹配时为默认查看人）或超级管理员指派）。
  * @param {Object} data 已由字段转换引擎组装好的线索字段（customerName/regionPath/detail）
  * @param {Object} meta { source 来源文案, sourceType 来源类型码(3合同到期/4投标未中标), sourceTypeText 日志用来源说明,
  *   preferOwnerId 优先负责人 ID, preferOwnerLabel 优先负责人称呼 }
@@ -1343,6 +1481,8 @@ export function addSystemClueMock(data, meta = {}) {
     ownerId: matched ? matched.ownerId : null,
     ownerName: matched ? matched.ownerName : '',
     assignStatus: matched ? 2 : 1,
+    // 自动分到人时从分配时间重新计时（D57，与手动分配、认领同一 claimTime 机制）
+    claimTime: matched ? now : null,
     auditStatus: null,
     invalidReason: '',
     // 系统衍生线索默认有效
@@ -1378,47 +1518,96 @@ export function addSystemClueMock(data, meta = {}) {
  * 标记线索无效（替代删除的作废操作）
  * 线索保留在列表并置 validStatus=2 + 无效原因；已转商机的线索不可作废。
  * @param {number} id 线索 ID
- * @param {Object} data { invalidReason 无效原因(必填，自由填写) }
+ * @param {Object} data { invalidReason 作废原因(必填，自由填写) }
  */
 export function voidClueMock(id, data = {}) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
-  if (clue.converted) throw new Error('该线索已转化为商机，不可标记作废')
-  if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可标记作废')
+  // 与编辑同口径：按线索负责人做数据范围校验
+  assertCurrentUserCanAccessData(clue.ownerId, '线索')
+  if (clue.converted) throw new Error('该线索已转化为商机，不可作废')
+  if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可作废')
   if (clue.validStatus === 2) throw new Error('该线索已是无效状态')
   const reason = (data.invalidReason || '').trim()
-  if (!reason) throw new Error('请填写无效原因')
+  if (!reason) throw new Error('请填写作废原因')
   const before = { ...clue }
   clue.validStatus = 2
   clue.invalidReason = reason
+  // 留存作废那一刻的负责人：恢复时据此判断归还原负责人还是按分配规则处理（D58，与商机同名字段）
+  clue.voidOwnerId = clue.ownerId ?? null
   clue.updateTime = nowDateTime()
   recordAudit({
     entityType: 'clue',
     entityId: id,
     entityName: clue.customerUnitName || clue.customerName || '',
     action: 'action',
-    summary: `标记线索作废（${reason}）`,
+    summary: `作废线索（${reason}）`,
     before,
     after: clue
   })
   return true
 }
 
+/**
+ * 关闭某合同尚未转化的到期线索（合同顺延审批通过时由系统调用）
+ * 只处理来源为「合同到期」且指向该合同、未转化、不在转商机审批中、仍有效的线索。
+ * @param {number} contractId 合同 ID
+ * @param {string} reason 无效原因
+ * @returns {number} 关闭条数
+ */
+export function closeContractExpiryCluesMock(contractId, reason) {
+  const targets = mockClues.filter(
+    (c) =>
+      c.sourceType === 3 &&
+      c.sourceRefId === contractId &&
+      !c.converted &&
+      !isClueConvertLocked(c) &&
+      c.validStatus !== 2
+  )
+  for (const clue of targets) {
+    const before = { ...clue }
+    clue.validStatus = 2
+    clue.invalidReason = reason
+    // 留存关闭那一刻的负责人，恢复有效时据此判定去向（D58）
+    clue.voidOwnerId = clue.ownerId ?? null
+    clue.updateTime = nowDateTime()
+    recordAudit({
+      entityType: 'clue',
+      entityId: clue.id,
+      entityName: clue.customerUnitName || clue.customerName || '',
+      action: 'action',
+      summary: `作废线索（${reason}）`,
+      before,
+      after: clue,
+      operator: SYSTEM_OPERATOR
+    })
+  }
+  return targets.length
+}
+
 /** 恢复线索有效（无效线索 → 有效，清空无效原因） */
 export function restoreClueMock(id) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
+  // 与编辑同口径：按线索负责人做数据范围校验
+  assertCurrentUserCanAccessData(clue.ownerId, '线索')
   if (clue.validStatus !== 2) throw new Error('该线索非无效状态，无需恢复')
   const before = { ...clue }
   clue.validStatus = 1
   clue.invalidReason = ''
   clue.updateTime = nowDateTime()
+  // 负责人去向按作废时留存的负责人判定（D58）：仍启用则归还并重新计时，否则走线索分配规则。
+  // 尚未审核有效的爬虫线索（待审核、审核无效）不落负责人（D74）：保持无负责人、待分配，
+  // 不推进轮流计数，等审核有效时再按规则分配；日志不拼负责人去向
+  const ownerPart = isCrawlerClueUnaudited(clue)
+    ? keepClueUnassigned(clue)
+    : settleClueRestoreOwner(clue)
   recordAudit({
     entityType: 'clue',
     entityId: id,
     entityName: clue.customerUnitName || clue.customerName || '',
     action: 'action',
-    summary: '恢复线索有效',
+    summary: `恢复线索有效${ownerPart}`,
     before,
     after: clue
   })
@@ -1429,18 +1618,14 @@ export function restoreClueMock(id) {
  * 线索分配列表（显示全量参与分配的线索，分页）
  * 含已分配与待分配线索，供管理员统一调整负责人；可选按 assignStatus 筛选。
  * 排除：待审核(auditStatus=1)、无效(auditStatus=3)、无效性(validStatus=2)、
- * 已转化(converted=true)线索——这些不参与分配。已转化线索的负责人已与商机脱钩，
+ * 已转化(converted=true)、转商机审批中的线索——这些不参与分配。已转化线索的负责人已与商机脱钩，
  * 与 updateClueMock/voidClueMock 的 converted 锁定口径保持一致。
  */
 export function getCluePendingListMock(params = {}) {
   const { page = 1, pageSize = 20 } = params || {}
   // 透传 assignStatus 做可选筛选（不传则含已分配+待分配全量）
   const list = filterClues(params)
-    .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3)
-    // 无效线索不参与分配
-    .filter((c) => c.validStatus !== 2)
-    // 已转化商机的线索不再参与分配（负责人已交由商机独立管理）
-    .filter((c) => !c.converted)
+    .filter(isClueOnAssignPage)
     .sort((a, b) => b.id - a.id)
   // 客户单位编号派生：本页列表列虽未编排该列，但导出与主列表共用 clueRefCodeColumns，
   // 不派生会让导出的「客户单位编号」整列空白
@@ -1456,10 +1641,19 @@ export function getCluePendingListMock(params = {}) {
 function assignBlockReason(clue) {
   if (clue.converted) return '该线索已转化为商机，不可分配'
   if (isClueConvertLocked(clue)) return '该线索转商机审批中，不可分配'
-  if (clue.validStatus === 2) return '该线索已标记作废，不可分配'
+  if (clue.validStatus === 2) return '该线索已作废，不可分配'
   if (clue.auditStatus === 1) return '该爬虫线索尚未审核，不可分配'
   if (clue.auditStatus === 3) return '该爬虫线索审核无效，不可分配'
   return ''
+}
+
+/**
+ * 越权分配提示（D60、D76）：只显示线索编号，不向越权人透露客户名称
+ * @param clue 线索
+ * @returns 提示文案
+ */
+function clueAssignOutOfScopeMessage(clue) {
+  return `线索「${clue.code}」不在您的分配查看范围内，不可分配`
 }
 
 /**
@@ -1469,16 +1663,26 @@ function assignBlockReason(clue) {
 export function assignClueMock(id, ownerId, _ownerName) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
+  // 查看范围校验（D60）：只能分配当前登录人在「线索分配查看范围」内能看到的线索，超管不受限；
+  // 绕过列表直接请求的越权分配在此拒绝，先于状态校验，不向越权人透露线索状态和名称
+  if (!clueViewScope.canView(clue.regionPath)) {
+    // 带 outOfScope 标记：批量失败明细据此只显示线索编号（D76）
+    throw Object.assign(new Error(clueAssignOutOfScopeMessage(clue)), { outOfScope: true })
+  }
   const blocked = assignBlockReason(clue)
   if (blocked) throw new Error(blocked)
+  // 调整负责人不能选回原负责人：负责人没变化不记分配日志、不刷新更新时间
+  if (clue.ownerId != null && Number(clue.ownerId) === Number(ownerId)) {
+    throw new Error('新负责人不能与原负责人相同')
+  }
   const name = assertActiveUser(ownerId, '负责人')
   const before = { ...clue }
   clue.ownerId = Number(ownerId)
   clue.ownerName = name
   clue.assignStatus = 2
-  // 打人工指派标记：此后自动分配（审核转有效等）不再覆盖其负责人
-  clue.manualAssigned = true
   clue.updateTime = nowDateTime()
+  // 分配、调整负责人从分配时间重新计时（D57，与认领同一 claimTime 机制）
+  clue.claimTime = clue.updateTime
   // 记录手动分配操作日志（操作类型「分配」，与商机分配/认领同口径，系统操作日志页按「分配」可筛出）
   recordAudit({
     entityType: 'clue',
@@ -1506,18 +1710,39 @@ function runBatch(ids, fn) {
       fn(id)
       count++
     } catch (e) {
-      const name = mockClues.find((c) => c.id === id)?.customerName || `线索${id}`
+      // 失败明细名称取所属客户（客户档案当前名称），与列表、确认框同口径；未关联档案时取线索编号。
+      // 越权分配失败只取线索编号，不向越权人透露客户名称（D76）
+      const clue = mockClues.find((c) => c.id === id)
+      const label = clue && (e?.outOfScope ? clue.code : customerUnitNameOf(clue) || clue.code)
+      const name = label || `线索${id}`
       failures.push({ id, name, reason: e?.message || '操作失败' })
     }
   }
   return { count, failCount: failures.length, failures }
 }
 
-/** 批量分配线索负责人（逐条走 assignClueMock，同样打人工指派标记；返回成功/失败明细） */
+/** 批量分配线索负责人（逐条走 assignClueMock，同样校验查看范围、重新计时；返回成功/失败明细） */
 export function batchAssignClueMock(ids = [], ownerId, ownerName) {
   // 负责人不可用时整批都会失败，先行拦截给出一条明确提示
   assertActiveUser(ownerId, '负责人')
-  return runBatch(ids, (id) => assignClueMock(id, ownerId, ownerName))
+  // 负责人已是所选人员、且本可分配的线索跳过（无需改动，不算失败、不记日志），其余逐条分配。
+  // 不可分配的（越权、已转商机、审批中、作废、未审核）仍走分配并报出原因，不能被当成「无需改动」吞掉
+  const list = Array.isArray(ids) ? ids : []
+  const unchanged = list.filter((id) => {
+    const clue = mockClues.find((c) => c.id === id)
+    return (
+      !!clue &&
+      clueViewScope.canView(clue.regionPath) &&
+      !assignBlockReason(clue) &&
+      clue.ownerId != null &&
+      Number(clue.ownerId) === Number(ownerId)
+    )
+  })
+  const result = runBatch(
+    list.filter((id) => !unchanged.includes(id)),
+    (id) => assignClueMock(id, ownerId, ownerName)
+  )
+  return { ...result, skipped: unchanged.length }
 }
 
 /**
@@ -1538,7 +1763,8 @@ export function recommendClueOwnerMock(id) {
 export function getClueFollowListMock(clueId) {
   const clue = mockClues.find((c) => c.id === Number(clueId))
   if (!clue) throw new Error('线索不存在')
-  assertCurrentUserCanAccessData(clue.ownerId, '线索跟进记录')
+  // 与详情同口径放行查看（公海、数据范围内、分配页只读）；添加跟进仍按负责人校验
+  resolveClueReadOnlyAccess(clue, '线索跟进记录')
   return mockClueFollows
     .filter((f) => f.clueId === clueId)
     .sort((a, b) => (a.createTime < b.createTime ? 1 : -1))
@@ -1549,6 +1775,8 @@ export function addClueFollowMock(data) {
   const clue = mockClues.find((c) => c.id === data.clueId)
   if (!clue) throw new Error('线索不存在')
   assertCurrentUserCanAccessData(clue.ownerId, '线索')
+  // 转商机审批在途锁定：不可添加跟进，与详情页隐藏「添加跟进记录」同一口径
+  if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可添加跟进记录')
   // 与跟进弹窗同口径：跟进方式必选且在可选值内，内容 10-1000 字
   const followType = String(data.followType ?? '').trim()
   if (!followType) throw new Error('请选择跟进方式')
@@ -1600,7 +1828,7 @@ export function addClueFollowMock(data) {
 function executeClueConvert(clue, { customerId, customerUnitName, opportunityFields = {} }) {
   // 在途期间线索已锁定，此处兜底复核一次（负责人停用等由 addOpportunityMock 的负责人校验拦下）
   if (clue.converted) throw new Error('该线索已转化为商机，不可重复转化')
-  if (clue.validStatus === 2) throw new Error('该线索已标记作废，不可转商机')
+  if (clue.validStatus === 2) throw new Error('该线索已作废，不可转商机')
   if (!clue.ownerId) throw new Error('该线索尚未分配负责人，不可转商机')
   // 复用商机新增逻辑：指定负责人（沿用线索负责人）走「指定优先」分支，不再按商机规则重新分配；
   // 线索列表只收已分配线索（assignStatus=2），故可转商机的线索必有负责人
@@ -1629,9 +1857,10 @@ function executeClueConvert(clue, { customerId, customerUnitName, opportunityFie
   clue.convertedOpportunityId = opp.id
   clue.convertedOpportunityCode = opp.code
   // 线索详情写入商机首条跟进记录（附带信息，写入失败不阻断转化，详情仍留在线索上）
+  // 走系统写入：不按审批人的数据范围校验，否则审批人看不到线索负责人数据时首条跟进会被悄悄丢掉
   if (clue.detail) {
     try {
-      addFollowMock({
+      addSystemFollowMock({
         opportunityId: opp.id,
         followType: '线索转化',
         content: clue.detail,
@@ -1639,7 +1868,7 @@ function executeClueConvert(clue, { customerId, customerUnitName, opportunityFie
         nextFollowTime: null
       })
     } catch {
-      /* 跟进内容校验不通过时跳过，不影响已生成的商机 */
+      /* 商机阶段或转招投标审批锁不允许写跟进时跳过，不影响已生成的商机 */
     }
   }
   return { opportunityId: opp.id, opportunityName: opp.name }
@@ -1656,7 +1885,7 @@ registerClueConvertTarget({
 })
 
 /** 已有专属种子申请单（已转化 / 审批中 / 已驳回）的线索，在途种子不再重复生成 */
-const CONVERT_SEED_EXCLUDED_CLUE_IDS = [4, 13, 17, 19, 21, 23, 25, 28, 30, 56]
+const CONVERT_SEED_EXCLUDED_CLUE_IDS = [4, 13, 17, 19, 21, 23, 25, 28, 30, 56, 58, 59, 61, 65]
 
 /** 在途申请单种子候选：已关联客户、有负责人、有效、非爬虫待审/无效、尚未发起过转商机 */
 function isInflightConvertSeedCandidate(clue) {
@@ -1698,6 +1927,32 @@ seedClueConvertApprovals([
     customerUnitName: mockClues.find((c) => c.id === 19)?.customerUnitName || '',
     reject: { comment: '客户需求尚未确认预算来源，请补充跟进后再提交', time: '2026-11-02 17:30:00' }
   },
+  // 超管「我的线索」转商机已驳回样本 #58 #59 #61（客户见 clue.seed.ts 的 EXTRA_CLUE_CUSTOMER_IDS）
+  ...[
+    [58, '2026-10-28 10:10:00', '2026-10-28 16:30:00', '集团预算尚未批复，请确认资金来源后再提交'],
+    [
+      59,
+      '2026-10-30 14:20:00',
+      '2026-10-31 09:40:00',
+      '改造范围与现有系统边界不清，请补充需求调研后再提交'
+    ],
+    [
+      61,
+      '2026-11-04 09:30:00',
+      '2026-11-04 15:50:00',
+      '各项目部数据口径未统一，客户决策人尚未明确，请继续跟进'
+    ]
+  ].map(([clueId, submitTime, rejectTime, comment]) => {
+    const clue = mockClues.find((item) => item.id === clueId)
+    return {
+      clueId,
+      submitter: getUserNameByIdMock(clue?.ownerId),
+      submitTime,
+      customerId: clue?.customerId,
+      customerUnitName: clue?.customerUnitName || '',
+      reject: { comment, time: rejectTime }
+    }
+  }),
   ...[
     [17, 220, '2026-08-20 10:20:00', '2026-08-21 09:10:00'],
     [21, 222, '2026-08-23 10:00:00', '2026-08-24 16:20:00'],
@@ -1776,6 +2031,7 @@ export function getClueCrawlerAuditListMock(params = {}) {
     contactAddress,
     keywords,
     auditStatus,
+    regionPath,
     startTime,
     endTime
   } = params || {}
@@ -1786,9 +2042,11 @@ export function getClueCrawlerAuditListMock(params = {}) {
   if (contactName) list = list.filter((c) => (c.contactName || '').includes(contactName))
   if (contactPhone) list = list.filter((c) => (c.contactPhone || '').includes(contactPhone))
   if (contactAddress) list = list.filter((c) => (c.contactAddress || '').includes(contactAddress))
-  // 命中关键词：按线索详情模糊匹配（爬虫线索详情含公告内容）
-  if (keywords) list = list.filter((c) => (c.detail || '').includes(keywords))
+  // 命中关键词：按来源平台采集关键词派生的命中关键词精确匹配（与列表展示同口径）
+  if (keywords) list = list.filter((c) => hitKeywordsOf(c).includes(String(keywords).trim()))
   if (auditStatus != null) list = list.filter((c) => c.auditStatus === Number(auditStatus))
+  // 所在区域：与 filterClues 同口径（只选省命中全省，选到市精确到市）
+  list = list.filter((c) => matchRegionPath(c.regionPath, regionPath))
   if (startTime) list = list.filter((c) => toDateKey(c.createTime) >= toDateKey(startTime))
   if (endTime) list = list.filter((c) => toDateKey(c.createTime) <= toDateKey(endTime))
   list = list.sort((a, b) => b.id - a.id)
@@ -1799,8 +2057,8 @@ export function getClueCrawlerAuditListMock(params = {}) {
 }
 
 /**
- * 标记有效：审核通过后按线索地区省份自动分配（复用分配规则配置的 regionAssignments）
- * 命中省份/地域规则 → 分配给对应负责人（已分配）；未命中/无地区 → 转入公海池待认领
+ * 标记有效：审核通过后按线索分配规则的地域配置自动分配，可精确到市（复用 regionAssignments）
+ * 命中地域规则 → 分配给对应负责人（已分配）；未命中/无地区 → 转入公海池待认领
  */
 export function markClueValidMock(id) {
   const clue = mockClues.find((c) => c.id === id)
@@ -1810,47 +2068,22 @@ export function markClueValidMock(id) {
   const before = { ...clue }
   clue.auditStatus = 2
   clue.invalidReason = ''
-  // 已被人工手动指派过的线索：自动分配不覆盖，保留现负责人
-  if (clue.manualAssigned) {
-    clue.updateTime = nowDateTime()
-    recordAudit({
-      entityType: 'clue',
-      entityId: id,
-      entityName: clue.customerUnitName || clue.customerName || '',
-      action: 'action',
-      summary: `审核标记为有效，保留人工指派负责人${clue.ownerName}`,
-      before,
-      after: clue
-    })
-    return true
-  }
-  // 与其余线索统一按线索分配规则的地区匹配（共用轮流计数），命中则直接配人，未命中则进公海池
-  const matched = matchClueRegionOwner(clue.regionPath)
-  if (matched) {
-    clue.ownerId = matched.ownerId
-    clue.ownerName = matched.ownerName
-    clue.assignStatus = 2
-  } else {
-    clue.ownerId = null
-    clue.ownerName = ''
-    clue.assignStatus = 1
-  }
   clue.updateTime = nowDateTime()
+  // 待审核线索没有负责人，判定结果恒为按线索分配规则（共用轮流计数）：命中配人，未命中进公海池
+  const ownerPart = settleClueRestoreOwner(clue)
   recordAudit({
     entityType: 'clue',
     entityId: id,
     entityName: clue.customerUnitName || clue.customerName || '',
     action: 'action',
-    summary: matched
-      ? `审核标记为有效，按地域规则分配给${clue.ownerName}`
-      : '审核标记为有效，转入公海池',
+    summary: `审核标记为有效${ownerPart}`,
     before,
     after: clue
   })
   return true
 }
 
-/** 标记无效（转入无效池） */
+/** 标记无效（审核状态改为「无效」，仍在爬虫线索审核页按审核状态查看） */
 export function markClueInvalidMock(id, data) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
@@ -1862,13 +2095,15 @@ export function markClueInvalidMock(id, data) {
   const before = { ...clue }
   clue.auditStatus = 3
   clue.invalidReason = reason
+  // 留存标记无效那一刻的负责人，重新标记有效时据此判定去向（D58）
+  clue.voidOwnerId = clue.ownerId ?? null
   clue.updateTime = nowDateTime()
   recordAudit({
     entityType: 'clue',
     entityId: id,
     entityName: clue.customerUnitName || clue.customerName || '',
     action: 'action',
-    summary: `审核标记为无效，转入无效池（${reason}）`,
+    summary: `审核标记为无效状态（${reason}）`,
     before,
     after: clue
   })
@@ -1884,7 +2119,7 @@ export function markClueInvalidMock(id, data) {
 function assertCrawlerAudit(clue, expected, action) {
   if (clue.sourceType !== 1) throw new Error(`仅爬虫线索可${action}`)
   if (clue.converted) throw new Error(`该线索已转化为商机，不可${action}`)
-  if (clue.validStatus === 2) throw new Error(`该线索已标记无效，不可${action}`)
+  if (clue.validStatus === 2) throw new Error(`该线索已作废，不可${action}`)
   if (clue.auditStatus !== expected) {
     const label = { 1: '待审核', 2: '审核有效', 3: '审核无效' }[clue.auditStatus] || '未知'
     throw new Error(`该线索当前为「${label}」，不可${action}`)
@@ -1901,7 +2136,7 @@ export function batchClueAuditMock(ids = [], action, data) {
   )
 }
 
-/** 重新标记有效（审核无效线索 → 按省份自动分配，未命中转入公海池） */
+/** 重新标记有效（审核无效线索 → 按线索分配规则的地域配置自动分配，可精确到市，未命中转入公海池） */
 export function remarkClueValidMock(id) {
   const clue = mockClues.find((c) => c.id === id)
   if (!clue) throw new Error('线索不存在')
@@ -1910,40 +2145,15 @@ export function remarkClueValidMock(id) {
   const before = { ...clue }
   clue.auditStatus = 2
   clue.invalidReason = ''
-  // 已被人工手动指派过的线索：自动分配不覆盖，保留现负责人
-  if (clue.manualAssigned) {
-    clue.updateTime = nowDateTime()
-    recordAudit({
-      entityType: 'clue',
-      entityId: id,
-      entityName: clue.customerUnitName || clue.customerName || '',
-      action: 'action',
-      summary: `重新标记为有效，保留人工指派负责人${clue.ownerName}`,
-      before,
-      after: clue
-    })
-    return true
-  }
-  // 与其余线索统一按线索分配规则的地区匹配（共用轮流计数），命中则直接配人，未命中则进公海池
-  const matched = matchClueRegionOwner(clue.regionPath)
-  if (matched) {
-    clue.ownerId = matched.ownerId
-    clue.ownerName = matched.ownerName
-    clue.assignStatus = 2
-  } else {
-    clue.ownerId = null
-    clue.ownerName = ''
-    clue.assignStatus = 1
-  }
   clue.updateTime = nowDateTime()
+  // 按标记无效时留存的负责人判定去向（D58，与恢复有效同一路径），不再保留人工指派负责人（D20）
+  const ownerPart = settleClueRestoreOwner(clue)
   recordAudit({
     entityType: 'clue',
     entityId: id,
     entityName: clue.customerUnitName || clue.customerName || '',
     action: 'action',
-    summary: matched
-      ? `重新标记为有效，按地域规则分配给${clue.ownerName}`
-      : '重新标记为有效，转入公海池',
+    summary: `重新标记为有效${ownerPart}`,
     before,
     after: clue
   })
@@ -1952,14 +2162,11 @@ export function remarkClueValidMock(id) {
 
 /** 线索公海池列表（有效 auditStatus===2 且无负责人，分页） */
 export function getClueSeaPoolListMock(params = {}) {
-  scanStaleCluesMock(mockClues, mockClueFollows)
+  // 超时释放改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const { page = 1, pageSize = 20 } = params || {}
+  // 无效线索不进入公海池；已转化线索负责人已交由商机管理，不再进入公海待认领
   const list = filterClues(params)
-    .filter((c) => c.auditStatus !== 1 && c.auditStatus !== 3 && !c.ownerId)
-    // 无效线索不进入公海池
-    .filter((c) => c.validStatus !== 2)
-    // 已转化线索负责人已交由商机管理，不再进入公海待认领
-    .filter((c) => !c.converted)
+    .filter(isClueInSeaPool)
     .sort((a, b) => b.id - a.id)
   // 与待分配页同因：导出复用主列表的关联编号列，须派生否则该列全空
   const paged = paginate(list, page, pageSize)
@@ -1986,33 +2193,33 @@ function deriveClueHistory(c) {
   const AUDITOR = '超级管理员'
   // 线索归属人做的动作（标记无效/转商机）落负责人，无负责人时回落管理员
   const owner = c.ownerName || AUDITOR
+  // 负责人能否由种子规则推出：推不出的视为未命中规则后人工指派（取代已删除的 manualAssigned 标记）
+  const ruleAssigned = Boolean(c.ownerName) && isClueSeedRuleOwner(c.regionPath, c.ownerId)
   // 1. 爬虫线索的审核环节（auditStatus: 1 待审核 / 2 有效 / 3 无效）
   if (c.sourceType === 1) {
     if (c.auditStatus === 2) {
-      // 人工指派的爬虫线索：审核时未命中规则先进公海，之后由管理员在线索分配页手动分配
-      const ruleAssigned = c.ownerName && !c.manualAssigned
-      acts.push({
-        action: 'action',
-        operator: AUDITOR,
-        summary: ruleAssigned
-          ? `审核标记为有效，按地域规则分配给${c.ownerName}`
-          : '审核标记为有效，转入公海池'
-      })
+      // 日志片段与 markClueValidMock 运行时埋点同源（restoreOwnerSummary），种子线索无作废前负责人
+      const matched = ruleAssigned ? { ownerId: c.ownerId, ownerName: c.ownerName } : null
+      const ownerPart = restoreOwnerSummary(
+        { mode: 'rule', matched, deactivatedOwnerName: '' },
+        CLUE_OWNER_LABELS
+      )
+      acts.push({ action: 'action', operator: AUDITOR, summary: `审核标记为有效${ownerPart}` })
     } else if (c.auditStatus === 3) {
       acts.push({
         action: 'action',
         operator: AUDITOR,
-        summary: `审核标记为无效，转入无效池${c.invalidReason ? `（${c.invalidReason}）` : ''}`
+        summary: `审核标记为无效状态${c.invalidReason ? `（${c.invalidReason}）` : ''}`
       })
     }
   }
   // 2. 非爬虫线索走地域自动分配/待分配（爬虫的分配已并入上面的审核摘要，不重复记）
   //    自动分配由地域规则触发，操作人是系统而非某个人
-  if (c.sourceType !== 1 && c.assignStatus === 2 && c.ownerName && !c.manualAssigned) {
+  if (c.sourceType !== 1 && c.assignStatus === 2 && ruleAssigned) {
     acts.push({ action: 'assign', operator: '系统', summary: `分配线索给${c.ownerName}` })
   }
   // 人工指派（未命中规则后管理员手动分配），文案与 assignClueMock 埋点一致
-  if (c.assignStatus === 2 && c.ownerName && c.manualAssigned) {
+  if (c.assignStatus === 2 && c.ownerName && !ruleAssigned) {
     acts.push({ action: 'assign', operator: AUDITOR, summary: `手动分配线索给${c.ownerName}` })
   }
   // 3. 标记无效（validStatus 独立于爬虫审核 auditStatus，两者可同时成立）
@@ -2020,7 +2227,7 @@ function deriveClueHistory(c) {
     acts.push({
       action: 'status',
       operator: owner,
-      summary: `标记线索作废${c.invalidReason ? `（${c.invalidReason}）` : ''}`
+      summary: `作废线索${c.invalidReason ? `（${c.invalidReason}）` : ''}`
     })
   }
   // 4. 转商机（converted 为 true 时必然发生过，带出目标商机名便于追溯）
@@ -2083,19 +2290,22 @@ export function claimClueMock(id) {
   if (clue.ownerId) throw new Error('该线索已被他人认领')
   // 与公海池列表同口径：审核有效、无负责人、未转化、未作废；旁路请求也不能认领
   if (clue.converted) throw new Error('该线索已转化为商机，不可认领')
-  if (clue.validStatus === 2) throw new Error('该线索已标记作废，不可认领')
+  if (clue.validStatus === 2) throw new Error('该线索已作废，不可认领')
+  if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可认领')
   if (clue.auditStatus === 1 || clue.auditStatus === 3)
     throw new Error('该线索不在公海池，不可认领')
   // 负责人取认领人（通用方案 A）；档案里没有此人时无法落负责人编号，拒绝认领
   const me = currentUser()
   if (me.id == null) throw new Error(`当前登录人「${me.name}」未建人员档案，不能认领线索`)
   // 先校验后写入：认领人须启用，姓名取档案（与商机认领同口径）
-  const ownerName = assertActiveUser(me.id, '认领人')
+  const ownerName = assertActiveUser(me.id, '认领人', '认领')
   const before = { ...clue }
   clue.ownerId = me.id
   clue.ownerName = ownerName
   clue.assignStatus = 2
   clue.updateTime = nowDateTime()
+  // 认领重置超时未跟进的计时起点（staleLeadRelease 取跟进/创建时间与认领时间中较晚者）
+  clue.claimTime = clue.updateTime
   recordAudit({
     entityType: 'clue',
     entityId: id,
@@ -2107,3 +2317,25 @@ export function claimClueMock(id) {
   })
   return true
 }
+
+// 操作日志读取守卫（3.5.1 通用规则）：看得到线索才看得到它及跟进记录的日志。
+// 与各页列表同口径取并集：线索列表按负责人数据范围；爬虫线索审核、线索分配、公海池对全部人员可见
+// （见 3.4 权限矩阵），这些页面的行内「操作日志」同样可见
+function canReadClueAudit(id) {
+  const clue = mockClues.find((c) => c.id === Number(id))
+  if (!clue) {
+    const removed = getDeletedAuditRecord('clue', id)
+    return !!removed && (!removed.ownerId || currentUserCanAccessData(removed.ownerId))
+  }
+  if (clue.ownerId != null && currentUserCanAccessData(clue.ownerId)) return true
+  if (clue.sourceType === 1) return true
+  return (
+    clue.auditStatus !== 1 &&
+    clue.auditStatus !== 3 &&
+    clue.validStatus !== 2 &&
+    !clue.converted &&
+    !isClueConvertLocked(clue)
+  )
+}
+registerAuditReadGuard('clue', canReadClueAudit)
+registerAuditReadGuard('clueFollow', canReadClueAudit)

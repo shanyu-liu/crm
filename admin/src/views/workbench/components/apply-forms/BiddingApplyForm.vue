@@ -19,6 +19,8 @@
     <template #detail:ownerId="{ entity: e }">{{ e.ownerName || '-' }}</template>
     <template #detail:deliveryOwnerId="{ entity: e }">{{ e.deliveryOwnerName || '-' }}</template>
     <template #detail:customerId="{ entity: e }">{{ e.customerName || '-' }}</template>
+    <!-- 所属地区：省市数组显示为「省/市」，改造前提交的快照是文本，原样显示 -->
+    <template #detail:region="{ entity: e }">{{ formatRegionText(e.region) }}</template>
     <template #detail:contractId="{ entity: e }">{{
       e.contractId ? e.contractName || `合同#${e.contractId}` : '-'
     }}</template>
@@ -152,6 +154,7 @@
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import AttachmentListView from '@/components/AttachmentListView/index.vue'
   import { BASIC_FORM_HIDDEN_CODES } from '@/views/bidding/list/constants'
+  import { formatRegionText } from '@/utils/constants/chinaRegion'
 
   defineOptions({ name: 'BiddingApplyForm' })
 

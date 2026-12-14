@@ -9,8 +9,8 @@ export interface ContractFilterForm {
   /** 合同类型（中文值，见 CONTRACT_TYPES） */
   contractType?: string
   status: string
-  /** 合同经办人姓名（模糊匹配） */
-  ownerName?: string
+  /** 合同经办人人员档案编号（精确匹配，D1） */
+  ownerId?: number | null
   /** 创建时间区间 [起, 止] */
   dateRange?: [string, string]
   partyAContractNo: string
@@ -37,7 +37,7 @@ export function createContractFilterForm(): ContractFilterForm {
     code: '',
     name: '',
     customerName: '',
-    ownerName: '',
+    ownerId: null,
     contractType: '',
     status: '',
     dateRange: undefined,
@@ -98,7 +98,7 @@ export function buildContractQuery(f: ContractFilterForm) {
     customerName: f.customerName || undefined,
     contractType: f.contractType || undefined,
     status: f.status || undefined,
-    ownerName: f.ownerName || undefined,
+    ownerId: optNum(f.ownerId),
     startTime: f.dateRange?.[0],
     endTime: f.dateRange?.[1],
     partyAContractNo: f.partyAContractNo || undefined,

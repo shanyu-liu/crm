@@ -1,4 +1,4 @@
-<!-- 业务字段聚合表：一行一字段，位置明细在编辑抽屉内查看；列显隐由父级列配置驱动 -->
+<!-- 业务字段聚合表：一行一字段，位置明细经「使用范围」打开位置配置弹窗查看；列显隐由父级列配置驱动 -->
 <template>
   <ElTable
     :data="data"
@@ -79,15 +79,15 @@
     </ElTableColumn>
     <ElTableColumn v-if="visible.positions" label="使用范围" width="120" align="center">
       <template #default="{ row }">
-        <!-- 多位置高亮；点击直接进编辑抽屉的位置区块，与「编辑」按钮同一入口 -->
+        <!-- 按位置绑定数计；多位置高亮，点击打开字段位置配置弹窗 -->
         <ElTag
-          :type="(row as DictFieldGroup).positions.length > 1 ? 'primary' : 'info'"
+          :type="(row as DictFieldGroup).placementCount > 1 ? 'primary' : 'info'"
           size="small"
           disable-transitions
           class="position-tag"
-          @click="emit('edit', row as DictFieldGroup)"
+          @click="emit('open-placement', row as DictFieldGroup)"
         >
-          {{ (row as DictFieldGroup).positions.length }} 处位置
+          {{ (row as DictFieldGroup).placementCount }} 处位置
         </ElTag>
       </template>
     </ElTableColumn>
@@ -116,18 +116,30 @@
     >
       <template #default="{ row }">{{ row.updateTime || '-' }}</template>
     </ElTableColumn>
-    <ElTableColumn label="操作" width="200" fixed="right">
+    <!-- 无任何行内按钮权限时整列隐藏 -->
+    <ElTableColumn v-if="hasAnyRowAction" label="操作" width="200" fixed="right">
       <template #default="{ row }">
         <div class="op-actions">
           <ElButton
-            v-if="isOptionBased(row.fieldType) && !isBusinessSource(row as DictFieldGroup)"
+            v-if="
+              can('item') &&
+              isOptionBased(row.fieldType) &&
+              !isBusinessSource(row as DictFieldGroup)
+            "
             link
             type="primary"
             @click="emit('manage-items', row as DictFieldGroup)"
             >管理选项</ElButton
           >
-          <ElButton link type="primary" @click="emit('edit', row as DictFieldGroup)">编辑</ElButton>
+          <ElButton
+            v-if="can('edit')"
+            link
+            type="primary"
+            @click="emit('edit', row as DictFieldGroup)"
+            >编辑</ElButton
+          >
           <AuditLogButton
+            v-if="can('audit-log')"
             entity-type="dictDefinition"
             :entity-id="(row as DictFieldGroup).primaryId"
           />
@@ -148,6 +160,7 @@
     type DictFieldType
   } from '@/api/dictionary'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useDictPerm } from '../composables/useDictPerm'
   import type { DictColumnKey } from './dictColumns'
 
   defineProps<{
@@ -163,9 +176,15 @@
 
   const emit = defineEmits<{
     'manage-items': [group: DictFieldGroup]
-    /** 进编辑抽屉；位置级操作（启停/删除/去编排）已收进抽屉内部，不再由本表转发 */
+    /** 进编辑抽屉 */
     edit: [group: DictFieldGroup]
+    /** 打开字段位置配置弹窗（位置级操作统一在弹窗内） */
+    'open-placement': [group: DictFieldGroup]
   }>()
+
+  // 行内按钮权限：管理选项归 item，编辑归 edit
+  const { can } = useDictPerm()
+  const hasAnyRowAction = computed(() => ['item', 'edit', 'audit-log'].some((a) => can(a)))
 
   const iconMap = ElIcons as unknown as Record<string, unknown>
 

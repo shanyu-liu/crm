@@ -7,7 +7,7 @@
  *   计划时间/负责人变了、记录已完成/作废的，旧待办自动关闭
  * - 同一记录同一计划时间同一负责人只派一次（去重键），处理过的也算派过，不会重复派
  */
-import { getUserIdByNameMock, getUserNameByIdMock } from './organization'
+import { uniqueUserIdByName, getUserNameByIdMock } from './organization'
 import {
   addReminderMock,
   hasReminderBySourceKeyMock,
@@ -68,7 +68,8 @@ function reconcileSource(source) {
   records.forEach((record) => {
     const spec = record ? source.spec(record) : null
     const deadline = spec ? toReminderDeadline(spec.deadline) : ''
-    const assigneeId = spec ? (spec.assigneeId ?? getUserIdByNameMock(spec.assigneeName)) : null
+    // 认人只按编号：只给了姓名的按唯一姓名回填，重名留空不猜人
+    const assigneeId = spec ? (spec.assigneeId ?? uniqueUserIdByName(spec.assigneeName)) : null
     const assigneeKey = assigneeId ?? spec?.assigneeName ?? ''
     const valid = !!deadline && assigneeKey !== ''
     const key = valid ? planKey(source.sourceType, record.id, deadline, assigneeKey) : ''

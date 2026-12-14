@@ -136,15 +136,58 @@ export const CONTRACT_STATUS_COLOR: Record<string, string> = {
   合同终止: '#e67e22'
 }
 
-/** 作废/终止/变更/顺延流程在审标记（流程审批期间合同状态不变） */
-export const PENDING_ACTIONS = ['作废审批中', '终止审批中', '变更审批中', '顺延审批中'] as const
+/**
+ * 作废/终止/变更/顺延/归档流程在审标记（流程审批期间合同状态不变）
+ * 「归档审批中」覆盖原件归档、扫描件归档、归档作废、恢复归档有效四类归档审批
+ */
+export const PENDING_ACTIONS = [
+  '作废审批中',
+  '终止审批中',
+  '变更审批中',
+  '顺延审批中',
+  '归档审批中'
+] as const
 export type PendingAction = (typeof PENDING_ACTIONS)[number]
+
+/** 归档类审批在途标记（合同归档/归档作废/恢复归档有效共用） */
+export const ARCHIVE_PENDING_ACTION: PendingAction = '归档审批中'
+
+/** 在审标记的不可操作提示：挂着标记时作废、终止、顺延、编辑均不可用 */
+export function pendingActionHint(pendingAction?: string | null): string {
+  return pendingAction ? `合同${pendingAction}，审批完成前不可操作` : ''
+}
+
+/**
+ * 合同有效到期日期：顺延审批通过的顺延到期日期优先，否则原结束日期。
+ * 列表列、导出、筛选、到期线索同一口径（原结束日期字段本身不动）
+ */
+export function contractDueDate(c: {
+  expiryDate?: string | null
+  extendedExpiryDate?: string | null
+}): string {
+  return c.extendedExpiryDate || c.expiryDate || ''
+}
 
 /** 即将失效的在审标记：挂着这两个标记的合同不能再被新挂靠为上级合同（前端候选与 mock 服务端同口径） */
 export const DYING_PENDING_ACTIONS: string[] = ['作废审批中', '终止审批中']
 
+/**
+ * 关联招投标项目下拉「无」的表单内取值（前后端共用，改值须同时影响两端）：
+ * 必填校验要求做出选择，「无」须是非空值才能通过；提交时转回 null（存储上 biddingId=null 即不关联项目）
+ */
+export const NO_BIDDING_VALUE = '__no_bidding__'
+
 /** 已生效（履约中）状态：审批通过后的有效合同 */
 export const EFFECTIVE_STATUSES: string[] = ['审批通过', '扫描件已归档']
+/**
+ * 可归档状态：已生效合同 + 已终止合同（终止的合同已签署履约过，原件/扫描件仍需归档）
+ * 作废态（流程作废、合同作废）视同合同不存在，不归档（用户 2026-12-08 确认）
+ */
+export const ARCHIVABLE_STATUSES: string[] = [...EFFECTIVE_STATUSES, '合同终止']
+/** 归档申请扫描件附件数量上限（页面上传控件与服务端同口径） */
+export const ARCHIVE_SCAN_MAX_COUNT = 20
+/** 扫描件附件超过数量上限时的提示 */
+export const ARCHIVE_SCAN_EXCEED_MESSAGE = `扫描件附件最多上传 ${ARCHIVE_SCAN_MAX_COUNT} 个`
 /** 失效终态：不再参与汇总、到期线索、关联下拉 */
 export const DEAD_STATUSES: string[] = ['流程作废', '合同作废', '合同终止']
 

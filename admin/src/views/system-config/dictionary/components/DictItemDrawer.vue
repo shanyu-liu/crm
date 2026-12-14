@@ -17,7 +17,7 @@
         :field-type="dict.fieldType"
         :file-formats="dict.fileFormats"
         :searchable="dict.searchable"
-        :scope="{ menu: dict.menu, subPage: dict.subPage, subModule: dict.subModule }"
+        :definition-id="dict.id"
         @open-placement="emit('open-placement')"
         @open-mapping="emit('open-mapping')"
       />
@@ -27,10 +27,20 @@
         <div class="item-toolbar">
           <span class="section-title">字典项</span>
           <div v-if="isSelectField" class="toolbar-btns">
-            <ElButton size="small" :icon="Download" :loading="exporting" @click="handleExport"
+            <ElButton
+              v-if="can('export')"
+              size="small"
+              :icon="Download"
+              :loading="exporting"
+              @click="handleExport"
               >导出 Excel</ElButton
             >
-            <ElButton type="primary" size="small" :icon="Plus" @click="handleAddItem"
+            <ElButton
+              v-if="can('item')"
+              type="primary"
+              size="small"
+              :icon="Plus"
+              @click="handleAddItem"
               >新增字典项</ElButton
             >
           </div>
@@ -56,13 +66,37 @@
           empty-text="该字典暂无字典项"
           @columns-loaded="onColumnsLoaded"
         >
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleEditItem(row as DictItem)">编辑</ElButton>
-            <ElButton link type="primary" @click="handleToggleItemStatus(row as DictItem)">
+          <!-- 字典项编辑、启停、删除归 item；无任何行内按钮权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('item')"
+              link
+              type="primary"
+              @click="handleEditItem(row as DictItem)"
+              >编辑</ElButton
+            >
+            <!-- 系统预置项不可停用、删除（服务端同样拦截），按钮直接不显示，免得点了才被拒；
+                 已停用的预置项（历史数据）仍显示「启用」，服务端允许启用，否则无法恢复 -->
+            <ElButton
+              v-if="can('item') && ((row as DictItem).preset !== 1 || row.status !== 1)"
+              link
+              type="primary"
+              @click="handleToggleItemStatus(row as DictItem)"
+            >
               {{ row.status === 1 ? '停用' : '启用' }}
             </ElButton>
-            <ElButton link type="danger" @click="handleDeleteItem(row as DictItem)">删除</ElButton>
-            <AuditLogButton entity-type="dictItem" :entity-id="(row as DictItem).id" />
+            <ElButton
+              v-if="can('item') && (row as DictItem).preset !== 1"
+              link
+              type="danger"
+              @click="handleDeleteItem(row as DictItem)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="dictItem"
+              :entity-id="(row as DictItem).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -101,6 +135,12 @@
   import DictOverviewPanel from './DictOverviewPanel.vue'
   import { useDictItemExport } from '../exportConfig'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { errorText } from '@/utils/errorText'
+  import { useDictPerm } from '../composables/useDictPerm'
+
+  // 按钮权限：导出归 export，字典项增改启停删归 item（按所在页取前缀）
+  const { can } = useDictPerm()
+  const hasAnyRowAction = computed(() => ['item', 'audit-log'].some((a) => can(a)))
 
   // 概览面板引用：位置/映射弹窗（叠在抽屉之上）关闭后由父级触发刷新，避免摘要停留在旧值
   const overviewRef = ref<InstanceType<typeof DictOverviewPanel> | null>(null)
@@ -194,8 +234,8 @@
     try {
       const { data } = await getDictItemList(dictKey.value)
       itemList.value = data?.list || []
-    } catch (error: any) {
-      ElMessage.error(error.message || '获取字典项失败')
+    } catch (error: unknown) {
+      ElMessage.error(errorText(error, '获取字典项失败'))
     } finally {
       itemLoading.value = false
     }
@@ -234,8 +274,8 @@
       await updateDictItemStatus(row.id, next)
       ElMessage.success(next === 1 ? '已启用' : '已停用')
       handleItemChanged()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '操作失败')
+    } catch (error: unknown) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(errorText(error, '操作失败'))
     }
   }
 
@@ -249,8 +289,8 @@
       await deleteDictItem(row.id)
       ElMessage.success('删除成功')
       handleItemChanged()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
+    } catch (error: unknown) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(errorText(error, '删除失败'))
     }
   }
 

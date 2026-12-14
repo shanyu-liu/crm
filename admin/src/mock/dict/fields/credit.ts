@@ -304,6 +304,19 @@ export const creditFields = [
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
+  // 负责人：选填，非空时到期提醒待办同时派给负责人；选项为启用人员，走插槽渲染
+  {
+    id: 83009,
+    dictCode: 'ownerId',
+    dictName: '负责人',
+    ...loc('bidding', 'bidding_credit', 'credit_license'),
+    fieldType: 'select',
+    placeholder: '请选择负责人',
+    status: 1,
+    remark: '证照负责人（选项来自启用人员，走插槽渲染；到期提醒待办同时派给负责人）',
+    createTime: '2026-12-10 09:00:00',
+    updateTime: '2026-12-10 09:00:00'
+  },
   // 分支机构子表录入字段（credit_basic_branch_form）：与分支机构列同 dictCode，但独立位置定义，避免降级匹配取错类型
   {
     id: 364,
@@ -392,7 +405,7 @@ export const creditFields = [
     placeholder: '请输入资产总额',
     validation: { min: 0 },
     status: 1,
-    remark: '资产总额（万元）',
+    remark: '资产总额（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -405,7 +418,7 @@ export const creditFields = [
     placeholder: '请输入流动资产',
     validation: { min: 0 },
     status: 1,
-    remark: '流动资产（万元）',
+    remark: '流动资产（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -418,7 +431,7 @@ export const creditFields = [
     placeholder: '请输入非流动资产',
     validation: { min: 0 },
     status: 1,
-    remark: '非流动资产（万元）',
+    remark: '非流动资产（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -431,7 +444,7 @@ export const creditFields = [
     placeholder: '请输入负债总额',
     validation: { min: 0 },
     status: 1,
-    remark: '负债总额（万元）',
+    remark: '负债总额（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -444,7 +457,7 @@ export const creditFields = [
     placeholder: '请输入流动负债',
     validation: { min: 0 },
     status: 1,
-    remark: '流动负债（万元）',
+    remark: '流动负债（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -457,7 +470,7 @@ export const creditFields = [
     placeholder: '请输入非流动负债',
     validation: { min: 0 },
     status: 1,
-    remark: '非流动负债（万元）',
+    remark: '非流动负债（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -470,7 +483,7 @@ export const creditFields = [
     placeholder: '请输入营业收入',
     validation: { min: 0 },
     status: 1,
-    remark: '营业收入（万元）',
+    remark: '营业收入（元）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -482,7 +495,7 @@ export const creditFields = [
     fieldType: 'number',
     placeholder: '请输入利润总额',
     status: 1,
-    remark: '利润总额（万元，可为负）',
+    remark: '利润总额（元，可为负）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -494,7 +507,7 @@ export const creditFields = [
     fieldType: 'number',
     placeholder: '请输入净利润',
     status: 1,
-    remark: '净利润（万元，可为负）',
+    remark: '净利润（元，可为负）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -506,7 +519,7 @@ export const creditFields = [
     fieldType: 'number',
     placeholder: '请输入经营现金流净额',
     status: 1,
-    remark: '经营现金流净额（万元，可为负）',
+    remark: '经营现金流净额（元，可为负）',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },

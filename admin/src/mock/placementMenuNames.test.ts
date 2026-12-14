@@ -69,7 +69,11 @@ const positionMenus = {
       crawler: 'sys_crawler',
       dictionary: 'sys_dict',
       'assign-rule': 'sys_assign_rule',
-      'contract-subject': 'sys_contract_subject'
+      'contract-subject': 'sys_contract_subject',
+      'bidding-unit-subject': 'sys_bidding_unit_subject',
+      'bidding-assign-receiver': 'sys_bidding_assign_receiver',
+      'clue-view-scope': 'sys_clue_view_scope',
+      'opportunity-view-scope': 'sys_opportunity_view_scope'
     }
   ]
 } satisfies Record<string, [string, Record<string, string>]>
@@ -79,7 +83,6 @@ const menusWithoutOwnPosition = [
   '/bidding/pending-init',
   '/system-config/region-market-manager',
   '/system-config/audit-log',
-  '/system-config/bidding-unit-subject',
   '/system-config/expiry-clue-rule',
   '/system-config/bidding-loss-clue-rule',
   '/system-config/stale-lead-release-rule',

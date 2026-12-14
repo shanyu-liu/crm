@@ -8,7 +8,11 @@
           <ElInput v-model="filterForm.code" placeholder="输入客户编号" clearable />
         </ElFormItem>
         <ElFormItem label="客户名称">
-          <ElInput v-model="filterForm.name" placeholder="输入客户名称" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.name"
+            :fetcher="searchCustomerArchiveNames"
+            placeholder="请选择客户名称"
+          />
         </ElFormItem>
         <ElFormItem label="客户税号">
           <ElInput v-model="filterForm.taxNumber" placeholder="输入客户税号" clearable />
@@ -69,12 +73,7 @@
             placeholder="请选择"
             clearable
           >
-            <ElOption
-              v-for="s in statusOptions"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
+            <ElOption v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="客户等级">
@@ -101,12 +100,7 @@
             placeholder="请选择"
             clearable
           >
-            <ElOption
-              v-for="s in sourceOptions"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
+            <ElOption v-for="s in sourceOptions" :key="s.value" :label="s.label" :value="s.value" />
           </ElSelect>
         </ElFormItem>
         <!-- 客户经理：主客户经理或协同归属（含协同部门下的在职人员）命中即算 -->
@@ -114,12 +108,26 @@
           <ElSelect
             fit-input-width
             filterable
-            v-model="filterForm.ownerId"
+            v-model="filterForm.ownerIds"
+            multiple
+            collapse-tags
+            collapse-tags-tooltip
             placeholder="请选择"
             clearable
           >
             <ElOption v-for="u in managerOptions" :key="u.id" :label="u.name" :value="u.id" />
           </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="客户所在地">
+          <!-- 与线索、商机、区域市场人员映射共用省市字典；可只选到省 -->
+          <ElCascader
+            v-model="filterForm.regionPath"
+            :options="CHINA_REGIONS"
+            :props="{ checkStrictly: true }"
+            placeholder="请选择省份/城市"
+            clearable
+            filterable
+          />
         </ElFormItem>
         <ElFormItem label="创建时间">
           <ElDatePicker
@@ -136,12 +144,19 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ElButton :icon="Upload" @click="handleOpenImport">批量导入</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增客户</ElButton>
+        <!-- 工具栏按钮：按 customer:archive:* 按钮权限显隐 -->
+        <ElButton
+          v-if="can('export')"
+          :icon="Document"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ElButton v-if="can('import')" :icon="Upload" @click="handleOpenImport">批量导入</ElButton>
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd"
+          >新增客户</ElButton
+        >
       </div>
 
       <div class="table-container">
@@ -159,22 +174,44 @@
           empty-text="暂无客户数据"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- name 列：可点开客户详情（非配置可表达，走列插槽逃生舱） -->
+          <!-- name 列：有 customer:archive:detail 时可点开客户详情，否则显示纯文本（非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Customer)">
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Customer)"
+            >
               {{ row.name }}
             </ElButton>
+            <span v-else>{{ row.name }}</span>
           </template>
           <template #col:approvalStatus="{ row }">
             <ApprovalStatusTag :record="row as Customer" />
           </template>
           <!-- source 列：来源枚举值映射为文案 -->
           <template #col:source="{ row }">{{ sourceLabels[row.source] || '-' }}</template>
-          <!-- 尾部操作列：详情/操作日志/删除 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Customer)">详情</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as Customer)">删除</ElButton>
-            <AuditLogButton entity-type="customer" :entity-id="(row as Customer).id" />
+          <!-- 客户所在地（候选列）：记录按 province/city 存储，拼成「省 / 市」，与导出同口径 -->
+          <template #col:region="{ row }">{{
+            formatCustomerRegion(row as Customer) || '-'
+          }}</template>
+          <!-- 尾部操作列：详情/删除/操作日志按按钮权限显示；全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Customer)"
+              >详情</ElButton
+            >
+            <ElButton v-if="can('delete')" link type="danger" @click="handleDelete(row as Customer)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="customer"
+              :entity-id="(row as Customer).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -238,6 +275,7 @@
   } from '@/api/customer'
   import { useDictOptions } from '@/composables/useDictOptions'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { CHINA_REGIONS } from '@/utils/constants/chinaRegion'
   import { useCustomerExport } from './exportConfig'
   import CustomerDetailDrawer from './components/CustomerDetailDrawer.vue'
   import CustomerInfoEdit from './components/CustomerInfoEdit.vue'
@@ -247,6 +285,8 @@
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchCustomerArchiveNames } from '@/components/business/RemoteNameSelect/sources'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import {
@@ -258,8 +298,15 @@
   import type { ImportFieldDef } from '@/utils/importExcel'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import { CUSTOMER_ENUM, toStatusTagMap } from './constants'
+  import { formatCustomerRegion } from './components/customerRegion'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'CustomerArchive' })
+
+  // 按钮权限：工具栏与行内按钮按 customer:archive:* 显隐；行内操作全部无权限时整列隐藏
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`customer:archive:${action}`)
+  const hasAnyRowAction = computed(() => ['detail', 'delete', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -309,7 +356,10 @@
     approvalStatus: '',
     customerGrade: undefined as 'A' | 'B' | 'C' | undefined,
     source: undefined as number | undefined,
-    ownerId: undefined as number | undefined,
+    // 客户经理多选，空数组不限
+    ownerIds: [] as number[],
+    // 客户所在地省市路径（可只选到省，空数组不限）
+    regionPath: [] as string[],
     dateRange: [] as string[]
   })
   // 客户经理筛选候选：全部人员
@@ -358,7 +408,8 @@
         approvalStatus: filterForm.approvalStatus || undefined,
         customerGrade: filterForm.customerGrade,
         source: filterForm.source,
-        ownerId: filterForm.ownerId,
+        ownerIds: filterForm.ownerIds?.length ? filterForm.ownerIds : undefined,
+        regionPath: filterForm.regionPath?.length ? filterForm.regionPath : undefined,
         startTime: filterForm.dateRange?.[0],
         endTime: filterForm.dateRange?.[1],
         page: pagination.page,
@@ -396,7 +447,8 @@
       approvalStatus: '',
       customerGrade: undefined,
       source: undefined,
-      ownerId: undefined,
+      ownerIds: [],
+      regionPath: [],
       dateRange: []
     })
     handleSearch()
@@ -419,7 +471,7 @@
 
   async function handleDelete(row: Customer) {
     try {
-      await ElMessageBox.confirm(`确定删除客户"${row.name}"吗？删除后将无法恢复`, '提示', {
+      await ElMessageBox.confirm(`确定删除客户「${row.name}」吗？删除后将无法恢复`, '提示', {
         type: 'warning'
       })
       await deleteCustomer(row.id)
@@ -430,14 +482,17 @@
     }
   }
 
-  /** 打开客户详情抽屉 */
+  /** 打开客户详情抽屉：无 customer:archive:detail 时入口不生效 */
   function handleViewDetail(row: Customer) {
+    if (!can('detail')) return
     detailCustomerId.value = row.id
     detailVisible.value = true
   }
 
   let refreshOnReturn = false
-  onDeactivated(() => { refreshOnReturn = true })
+  onDeactivated(() => {
+    refreshOnReturn = true
+  })
   onActivated(() => {
     if (refreshOnReturn) {
       refreshOnReturn = false

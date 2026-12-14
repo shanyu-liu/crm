@@ -117,6 +117,39 @@ export function getUserDetail(id: number) {
 }
 
 /**
+ * 获取当前登录人的人员档案（工号、部门等）
+ * GET /admin/sys/user/current-person
+ * 由服务端按当前登录人认定档案：登录账号编号与人员档案编号不同源，不能用账号编号查档案。
+ * 未关联人员档案时 data 为 null
+ */
+export function getCurrentPerson() {
+  return request.get({
+    url: '/admin/sys/user/current-person'
+  })
+}
+
+/** 当前登录人可见人员选项的返回结构 */
+export interface VisibleUserOptionsResult {
+  /** 当前登录人是否超级管理员 */
+  isSuperAdmin: boolean
+  /** 列表中是否有本人以外的人员（即有下属，超管恒为有） */
+  hasSubordinate: boolean
+  /** 可选人员：超管为全部人员，其余为本人及所有层级下属 */
+  list: { id: number; name: string }[]
+}
+
+/**
+ * 获取当前登录人可见的人员选项（负责人、创建人筛选共用）
+ * GET /admin/sys/user/visible-options
+ * 由服务端按当前登录人认定范围：超管返回全部人员；非超管返回本人及所有层级下属
+ */
+export function getVisibleUserOptions() {
+  return request.get<VisibleUserOptionsResult>({
+    url: '/admin/sys/user/visible-options'
+  })
+}
+
+/**
  * 新增用户
  */
 export function addUser(data: {

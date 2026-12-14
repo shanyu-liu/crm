@@ -34,6 +34,7 @@
   import { ElMessage } from 'element-plus'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import { applyTerminateContract } from '@/api/contract'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'ContractTerminateDrawer' })
 
@@ -53,15 +54,17 @@
     if (!(await rt.validate())) return
     try {
       submitting.value = true
-      const model = rt.getModel()
+      // 读单个字段用 getValue：getModel 会剔除字段权限只读的键，只读时会误读为空
       await applyTerminateContract(props.contractId, {
-        terminateReason: String(model.terminateReason || '').trim()
+        terminateReason: String(rt.getValue('terminateReason') || '').trim()
       })
       ElMessage.success('已发起合同终止审批')
       emit('update:open', false)
       emit('success')
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 服务端返回明确原因时才提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }

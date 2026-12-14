@@ -5,6 +5,7 @@
 //   2) 字典项引用计数实时计算：被引用禁删、禁改编码，未引用可删
 //   3) 提醒规则：二级沿用一级、非法规则整表拒绝且不落半截
 //   4) 到期待办：窗口内派给创建人、重复读不重派、续期关闭旧待办、删除证照关闭待办
+//   6) 负责人：同时派给负责人、同一人只派一条、换人关闭旧待办、停用人员被拒
 import { boot } from './entry'
 
 let passed = 0
@@ -241,6 +242,8 @@ function checkRules() {
 const LIC_REQUIRED = {
   licenseNo: 'PROBE-001',
   issuer: '探针发证机关',
+  // 发证日期为服务端必填（3.5.5.4-2）
+  issueDate: '2020-01-01',
   validStart: '2020-01-01',
   licenseFile: '探针.pdf'
 }
@@ -435,6 +438,94 @@ function checkDecisions() {
   eq(self, '', '编辑保留自己的信用代码不算重复')
 }
 
+/** 6) 负责人：到期待办同时派给负责人；与创建人同一人只派一条；换人关闭旧待办；停用人员被拒 */
+function checkOwner() {
+  const zhangId = orgMock.getUserIdByNameMock('张伟')
+  const wangId = orgMock.getUserIdByNameMock('王建国')
+  const zhouId = orgMock.getUserIdByNameMock('周八')
+  ok(zhangId != null && orgMock.isUserActiveMock(zhangId), '人员档案里有启用的张伟')
+  ok(wangId != null && orgMock.isUserActiveMock(wangId), '人员档案里有启用的王建国')
+  ok(zhouId != null && !orgMock.isUserActiveMock(zhouId), '人员档案里有已停用的周八')
+  const pending = (id: number) => licenseReminders(id).filter((r) => r.status === 1)
+  const update = (data: any) => call('PUT', '/admin/crm/credit/license/update', { data })
+  // 登录人为超级管理员 id=1（创建人）；回传的负责人姓名必须被忽略
+  const mk = (name: string, ownerId: unknown) =>
+    call('POST', '/admin/crm/credit/license/add', {
+      data: {
+        ...LIC_REQUIRED,
+        licenseType: 'lic_safety_construction',
+        licenseName: name,
+        subjectId: 1,
+        validEnd: daysFromNow(15),
+        ownerId,
+        ownerName: '伪造负责人'
+      }
+    })
+  const a = mk('探针负责人证照', zhangId)
+  eq(a.ownerId, zhangId, '新增保存负责人')
+  eq(a.ownerName, '张伟', '负责人姓名按档案取，不采信回传')
+  const pa = pending(a.id)
+  eq(pa.length, 2, '创建人、负责人各派一条')
+  ok(
+    pa.some((r) => r.assigneeId === 1) && pa.some((r) => r.assigneeId === zhangId),
+    '待办分别派给创建人与负责人'
+  )
+  const b = mk('探针同一人', 1)
+  eq(pending(b.id).length, 1, '负责人与创建人同一人只派一条')
+  const c = mk('探针无负责人', null)
+  eq(c.ownerId, null, '负责人留空存 null')
+  eq(pending(c.id).length, 1, '无负责人只派创建人')
+  // 换负责人：旧负责人待办关闭，新负责人立即收到
+  update({ id: a.id, ownerId: wangId })
+  const pa2 = pending(a.id)
+  eq(pa2.length, 2, '换负责人后仍为两条待处理')
+  ok(!pa2.some((r) => r.assigneeId === zhangId), '旧负责人待办关闭')
+  ok(
+    pa2.some((r) => r.assigneeId === wangId),
+    '新负责人立即收到待办'
+  )
+  eq(licenses().find((l) => l.id === a.id)?.ownerName, '王建国', '换负责人后姓名按档案更新')
+  // 停用人员不能指派
+  ok(throws(() => mk('探针停用负责人', zhouId)).includes('已停用'), '新增指派停用人员被拒')
+  ok(throws(() => update({ id: a.id, ownerId: zhouId })).includes('已停用'), '编辑换成停用人员被拒')
+  eq(licenses().find((l) => l.id === a.id)?.ownerId, wangId, '被拒后负责人不变')
+  eq(
+    throws(() => update({ id: a.id, ownerId: wangId, issuer: '探针改发证机关' })),
+    '',
+    '负责人未变时保存其他字段正常'
+  )
+  const logs = call('GET', '/admin/sys/audit-log/list', {
+    params: { entityType: 'creditLicense', entityId: a.id }
+  }) as any[]
+  ok(
+    logs.some((l) =>
+      (l.changes || []).some(
+        (ch: any) => ch.label === '负责人' && /^王建国（.+）$/.test(String(ch.after))
+      )
+    ),
+    '换负责人记日志（姓名+工号）'
+  )
+  // 负责人停用即关：他名下未处理的到期待办立即关闭，创建人的不动；重新启用后再保存会补派
+  orgMock.updateUserStatusMock(wangId, 0)
+  const pa3 = pending(a.id)
+  eq(pa3.length, 1, '负责人停用后其到期待办立即关闭')
+  ok(pa3[0]?.assigneeId === 1, '负责人停用不误关创建人待办')
+  orgMock.updateUserStatusMock(wangId, 1)
+  update({ id: a.id, ownerId: wangId, issuer: '探针重新启用后保存' })
+  ok(
+    pending(a.id).some((r) => r.assigneeId === wangId),
+    '负责人重新启用后补派待办'
+  )
+  // 编辑人员表单里改成停用，同样联动
+  orgMock.updateUserMock(wangId, { status: 0 })
+  eq(pending(a.id).length, 1, '编辑人员改为停用同样关闭负责人待办')
+  orgMock.updateUserStatusMock(wangId, 1)
+  // 清空负责人：只剩创建人的待办
+  update({ id: a.id, ownerId: null })
+  eq(pending(a.id).length, 1, '清空负责人后只剩创建人待办')
+  ;[a, b, c].forEach((x) => call('DELETE', `/admin/crm/credit/license/delete/${x.id}`))
+}
+
 async function main() {
   reg = await boot()
   auditMock = await import('@/mock/auditLog')
@@ -443,14 +534,15 @@ async function main() {
   checkDictUsage()
   checkRules()
   checkReminders()
+  checkOwner()
   checkDecisions()
   out(`断言执行数：${asserted}`)
   out(`通过：${passed}`)
   out(`失败：${failures.length}`)
-  // 断言全部无条件执行，总数固定 75；少于此数说明有分支提前崩出
-  if (asserted < 75) out(`[空跑警告] 实际断言数 ${asserted} < 75，本次结果不可采信`)
+  // 断言全部无条件执行，总数固定 99；少于此数说明有分支提前崩出
+  if (asserted < 99) out(`[空跑警告] 实际断言数 ${asserted} < 99，本次结果不可采信`)
   failures.forEach((f, i) => out(`  ${i + 1}. ${f}`))
-  process.exit(failures.length > 0 || asserted < 75 ? 1 : 0)
+  process.exit(failures.length > 0 || asserted < 95 ? 1 : 0)
 }
 
 main().catch((e) => {

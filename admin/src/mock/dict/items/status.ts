@@ -3,7 +3,7 @@
  * 字典项（第二批）：各模块写死在代码里的状态、是否类取值
  * dictCode 填枚举字典编码（见 ../enumDictsStatus），itemCode 一律字符串存业务记录里的原值。
  * 状态机值被代码按值判断，全部预置（不可删除、停用、改编码，名称与排序可改）；
- * 仅「归因类型、开票税率、是否垫资」不参与代码判断，作普通项。
+ * 仅「开票税率、是否垫资」不参与代码判断，作普通项。
  */
 
 const T = '2026-12-01 09:00:00'
@@ -58,6 +58,7 @@ export const statusItems = [
     ['none', '未发起'],
     ['pending', '审批中'],
     ['rejected', '已驳回'],
+    ['withdrawn', '已撤回'],
     ['converted', '已转招投标']
   ]),
   ...group('opportunity_assign_status', ASSIGN),
@@ -87,32 +88,14 @@ export const statusItems = [
     ['discarded', '已废弃']
   ]),
   // —— 招投标（views/bidding/list/constants.ts 等）——
-  ...group('bidding_status', [
-    '待审核',
-    '已立项',
-    '编标中',
-    '标书审核中',
-    '标书定稿',
-    '已投标',
-    '已中标',
-    '未中标',
-    '已流标',
-    '已废标',
-    '项目作废'
-  ]),
   ...group('bidding_result_status', ['已中标', '未中标', '已流标', '已废标']),
-  ...group('bidding_init_approval_status', ['已提交', '审批中', '审批通过', '已驳回']),
+  ...group('bidding_init_approval_status', ['待提交', '已提交', '审批中', '审批通过', '已驳回']),
   ...group('bidding_assign_status', ['待分配', '已分配', '已立项']),
-  ...group(
-    'bidding_attr_type',
-    ['价格因素', '技术因素', '商务因素', '政策因素', '关系因素'],
-    false
-  ),
   ...group('bid_doc_check_status', ['通过', '不通过']),
   ...group('bidding_challenge_reply_status', ['待审核', '已回复', '已关闭']),
   // —— 费用 / 材料（mock/biddingFee.ts、api/biddingMaterial.ts）——
   ...group('fee_status', ['已缴纳', '履约中', '已申请延期', '已回款', '已核销', '已逾期']),
-  ...group('fee_extension_status', ['待审核', '通过', '驳回', '已撤回']),
+  ...group('fee_extension_status', ['待审核', '已通过', '已驳回', '已撤回']),
   ...group('material_borrow_status', ['待审批', '已借出', '已驳回']),
   // —— 合同（config/contractRules.ts CONTRACT_STATUSES 等）——
   ...group('contract_status', [

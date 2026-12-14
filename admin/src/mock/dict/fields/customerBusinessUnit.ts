@@ -7,6 +7,7 @@
  * 必须排在末尾——插在前面会抢走其它位置「仅按 dictCode 降级匹配」的首个命中。
  */
 import { loc } from '../placementCatalog'
+import { CUSTOMER_CONTACT_PHONE_PATTERN } from '../../../config/customerRules'
 
 const FORM_LOC = loc('customer', 'customer_detail', 'business_unit_form')
 const LIST_LOC = loc('customer', 'customer_detail', 'rel_business_unit')
@@ -66,6 +67,9 @@ export const customerBusinessUnitFields = [
     validation: { maxLength: 30 }
   }),
   field(1217, 'managerPhone', '联系电话', 'phone', FORM_LOC, {
+    placeholder: '请输入手机号或座机',
+    // 与关键人联系电话同一条规则（config/customerRules），服务端同步校验
+    validation: { regexPreset: 'custom', regexCustom: CUSTOMER_CONTACT_PHONE_PATTERN },
     remark: '手机号或座机'
   }),
   field(1218, 'businessUnitRegion', '所在地', 'address', FORM_LOC, {
@@ -102,7 +106,7 @@ export const customerBusinessUnitFields = [
   field(1227, 'unitTotalAmount', '签约额(元)', 'amount', LIST_LOC, {
     // 记录属性名沿用旧名 totalAmount，编码带前缀以与全景概览「签约总额」区分
     dataKey: 'totalAmount',
-    remark: '含下级口径，排除未提交/已驳回/流程作废/合同作废的合同'
+    remark: '含下级口径，仅统计已生效合同（审批通过、扫描件已归档）'
   }),
   field(1228, 'deliveryProjectCount', '交付项目数', 'number', LIST_LOC, {
     remark: '含下级口径，按交付项目自身归属单元统计'

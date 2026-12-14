@@ -35,6 +35,26 @@ function throws(fn: () => unknown, label: string, expect?: RegExp) {
 }
 const out = (s: string) => process.stdout.write(s + '\n')
 
+const RealDate = Date
+/**
+ * 把时钟往后拨 ms 毫秒，返回恢复函数。
+ * nowDateTime 只精确到秒，审批通过与指定/改派在同一秒内跑完，不拨时钟则「转化时间不变」恒真
+ */
+function shiftClock(ms: number): () => void {
+  class ShiftedDate extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [RealDate.now() + ms]) as [number]))
+    }
+    static now() {
+      return RealDate.now() + ms
+    }
+  }
+  globalThis.Date = ShiftedDate as DateConstructor
+  return () => {
+    globalThis.Date = RealDate
+  }
+}
+
 type Registry = Awaited<ReturnType<typeof boot>>
 let reg: Registry
 function call(method: string, url: string, ctx: { params?: any; data?: any } = {}) {
@@ -48,7 +68,9 @@ const oppList = () =>
   (call('GET', '/admin/crm/opportunity/list', { params: { page: 1, pageSize: 1000 } }) as any)
     .list as any[]
 const detail = (id: number) => call('GET', `/admin/crm/opportunity/detail/${id}`) as any
-// 立项分配列表已改为分页返回，探针取足量单页
+// 立项分配列表已改为分页返回，探针取足量单页。
+// pageSize=1000 不会被截断：MAX_PAGE_SIZE 只在 http 请求层（clampPageParams）生效，
+// 探针经 matchMock 直调 handler，列表 mock 的 paginate 本身不夹上限
 const assignList = () =>
   (
     call('GET', '/admin/crm/opportunity/bidding-assign/list', {
@@ -147,16 +169,91 @@ function probeBatchReject(a: number) {
   eq(pending(a, '请创建招投标项目')[0]?.assigneeId, 3, '拒绝的批次未改写A的负责人')
 }
 
+const history = (id: number) =>
+  call('GET', `/admin/crm/opportunity/bidding-assign/history/${id}`) as any[]
+const assignRow = (id: number) => assignList().find((o) => o.id === id)
+
+/** 第 5 项：改派 / 批量改派不能选当前投标负责人（此时 A 的负责人为李四 id=3，B 为超管 id=1） */
+function probeSameAssigneeReject(a: number, b: number) {
+  const histA = history(a).length
+  const histB = history(b).length
+  const remindersBefore = reminders().length
+  const reminderA = pending(a, '请创建招投标项目')[0]?.id
+  ok(reminderA != null, '同人改派前A有在途「请创建招投标项目」待办（否则下一条空跑）')
+  throws(
+    () => single({ opportunityId: a, assigneeId: 3, assigneeName: '李四' }),
+    '单条改派给当前投标负责人被拒',
+    /新投标负责人不能与当前投标负责人相同/
+  )
+  eq(history(a).length, histA, '同人改派被拒：A分配历史条数不变')
+  // 批量：B 改派给李四合法，A 命中同一人 → 整批不执行
+  throws(
+    () => batch({ opportunityIds: [b, a], assigneeId: 3, assigneeName: '李四' }),
+    '批量含一条同人改派整批拒绝',
+    /新投标负责人不能与当前投标负责人相同/
+  )
+  eq(history(a).length, histA, '批量被拒：A分配历史条数不变')
+  eq(history(b).length, histB, '批量被拒：B分配历史条数不变')
+  eq(assignRow(b)?.biddingAssigneeId, 1, '批量被拒：B负责人未被改写')
+  eq(reminders().length, remindersBefore, '同人改派被拒不新增待办')
+  eq(pending(a, '请创建招投标项目')[0]?.id, reminderA, '同人改派被拒不重派A的待办')
+}
+
+/** 第 2 项：转化时间在审批通过时写入，之后的指定/改派不改它 */
+function probeConvertTime(a: number, convertTimeA: string) {
+  ok(!!convertTimeA, '转招投标审批通过后写入转化时间')
+  eq(assignRow(a)?.biddingConvertTime, convertTimeA, '指定+改派后A转化时间不变')
+  const missing = assignList().filter((o) => !o.biddingConvertTime)
+  eq(missing.length, 0, `立项分配列表每行都有转化时间（缺：${missing.map((o) => o.id).join(',')}）`)
+}
+
+/** 第 4 项：已立项后中标（已赢单）的商机仍留在立项分配列表 / 待立项列表 */
+function probeWonStillListed() {
+  const won = assignList().filter((o) => o.stage === 5)
+  ok(won.length > 0, '立项分配列表含已赢单样本（否则本组空跑）')
+  ok(
+    won.every((o) => o.biddingAssignStatus === '已立项'),
+    '列表中的已赢单商机均为已立项'
+  )
+  const leaked = oppList().filter(
+    (o) => o.stage === 5 && o.biddingAssignStatus !== '已立项' && assignRow(o.id)
+  )
+  eq(leaked.length, 0, '未立项的已赢单商机不进立项分配列表')
+  const pendingInit = (
+    call('GET', '/admin/crm/opportunity/bidding-pending-init/list', {
+      params: { page: 1, pageSize: 1000 }
+    }) as any
+  ).list as any[]
+  const mineWon = oppList().filter(
+    (o) => o.stage === 5 && o.biddingAssignStatus === '已立项' && Number(o.biddingAssigneeId) === 1
+  )
+  ok(mineWon.length > 0, '种子含本人（超管）名下已赢单已立项样本（否则下一条空跑）')
+  ok(
+    mineWon.every((o) => pendingInit.some((r) => r.id === o.id)),
+    '待立项列表保留本人名下已赢单的已立项商机'
+  )
+}
+
 async function main() {
   reg = await boot()
+  // 等宏任务，确保种子微任务链（立项对齐、转化时间补齐）全部跑完再取数
+  await new Promise((r) => setTimeout(r, 0))
   const [a, b] = prepareSameName()
+  const convertTimeA = assignRow(a)?.biddingConvertTime
+  // 拨快 5 秒：指定/改派若误写转化时间，会与 convertTimeA 不同；只拨秒级，避免触发按天的定时检查
+  const restoreClock = shiftClock(5_000)
   probeSameNameBatch(a, b)
   probeReassignIsolation(a, b)
   probeBatchReject(a)
+  probeSameAssigneeReject(a, b)
+  probeConvertTime(a, convertTimeA)
+  probeWonStillListed()
+  restoreClock()
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))
   // 空跑守卫：断言数低于阈值说明某组提前返回，结论不可采信
-  if (asserted < 18) out(`  ✗ 断言数 ${asserted} 低于阈值 18，探针疑似空跑`)
-  process.exit(failures.length || asserted < 18 ? 1 : 0)
+  const MIN_ASSERTS = 37
+  if (asserted < MIN_ASSERTS) out(`  ✗ 断言数 ${asserted} 低于阈值 ${MIN_ASSERTS}，探针疑似空跑`)
+  process.exit(failures.length || asserted < MIN_ASSERTS ? 1 : 0)
 }
 main()

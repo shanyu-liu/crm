@@ -1,5 +1,12 @@
 // @ts-nocheck
-import { getUserNameByIdMock, isUserActiveMock } from './organization'
+import {
+  getUserNameByIdMock,
+  isUserActiveMock,
+  backfillPersonIdsByUniqueName
+} from './organization'
+// currentUser 只依赖 auditLog/organization，无循环依赖；只在函数体内调用
+import { currentUser } from './currentUser'
+import { seedCreatorName } from './seedCreators'
 import { recordAudit, recordUpdate } from './auditLog'
 import { registerEntityFields } from './auditFieldLabels'
 import { registerAuditBaseline } from './auditBaseline'
@@ -10,9 +17,9 @@ import {
 } from './regionMarketManagerPagination'
 
 registerEntityFields('regionMarketManager', {
-  province: '客户所在地省份',
-  city: '客户所在地市',
-  managerId: '客户经理'
+  province: '省份/直辖市',
+  city: '城市',
+  managerId: '市场人员'
 })
 
 const seedRows = [
@@ -64,14 +71,19 @@ const rows = seedRows.map(([province, city], index) => ({
   city,
   managerId: seedManagers[index % seedManagers.length],
   createTime: `2026-10-${String((index % 28) + 1).padStart(2, '0')} 09:00:00`,
-  creatorName: '系统管理员'
+  // 演示种子创建人轮流取档案内启用的唯一姓名人员（D88）
+  creatorName: seedCreatorName(index)
 }))
+// 创建人档案编号（D82/D85/D88）：种子只记姓名，按唯一姓名回填；重名或不在档案中的姓名保持 null
+backfillPersonIdsByUniqueName(rows, [['creatorId', 'creatorName']])
 let nextId = rows.length + 1
 
 export function getRegionMarketManagersMock(params: RegionMarketManagerListParams = {}) {
   const allRows = rows.map((row) => ({
     ...row,
-    managerName: getUserNameByIdMock(row.managerId) || ''
+    managerName: getUserNameByIdMock(row.managerId) || '',
+    // 映射人员当前是否在职：客户档案带出本应归属人时跳过已停用人员（与 matchRegionMarketManagerMock 同口径）
+    managerActive: isUserActiveMock(row.managerId)
   }))
   return filterAndPaginateRegionMarketManagers(allRows, params)
 }
@@ -82,7 +94,7 @@ export function saveRegionMarketManagerMock(data = {}) {
   const managerId = Number(data.managerId)
   if (!province) throw new Error('请选择省份或直辖市')
   if (!Number.isInteger(managerId) || !isUserActiveMock(managerId))
-    throw new Error('请选择组织架构中的在职客户经理')
+    throw new Error('请选择组织架构中已启用的市场人员')
   if (
     rows.some(
       (row) =>
@@ -99,9 +111,14 @@ export function saveRegionMarketManagerMock(data = {}) {
     province,
     city,
     managerId,
+    // 新增取当前登录人，编辑保持原创建人
     creatorName: data.id
       ? rows.find((item) => item.id === Number(data.id))?.creatorName || '系统管理员'
-      : '超级管理员',
+      : currentUser().name,
+    // 创建人档案编号（D82）：编辑沿用原值，新增取当前登录人
+    creatorId: data.id
+      ? (rows.find((item) => item.id === Number(data.id))?.creatorId ?? null)
+      : currentUser().id,
     createTime: data.id
       ? rows.find((item) => item.id === Number(data.id))?.createTime || nowDateTime()
       : nowDateTime()

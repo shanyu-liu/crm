@@ -236,9 +236,10 @@
 
   /**
    * 循环依赖检测：目标字段不能直接或间接依赖自身
-   * 构建「目标 ← 源」有向图（含本次草稿），从目标出发 DFS 若回到目标即成环
+   * 构建「目标 ← 源」有向图（含本次草稿），只判定经本条规则新增的边构成的环：
+   * 本条让目标依赖各源字段，若某个源字段沿依赖能走回目标即成环；与本条无关的既有环不误拦
    */
-  function hasCircularDependency(rule: FieldLinkageRule): boolean {
+  function hasCircularDependency(rule: FieldLinkageRule, excludeId?: number): boolean {
     // 邻接表：key=目标字段，value=其依赖的源字段集合
     const graph = new Map<number, Set<number>>()
     const collect = (r: FieldLinkageRule) => {
@@ -250,24 +251,24 @@
       })
     }
     // 其他规则 + 本次草稿（排除正在编辑的同一条，用草稿替代）
-    rules.value.filter((r) => r.id !== editing.value?.id).forEach(collect)
+    const skipId = excludeId ?? editing.value?.id
+    rules.value.filter((r) => r.id !== skipId).forEach(collect)
     collect(rule)
-    // 从目标字段 DFS，看能否回到自身
+    // 本条停用时不新增任何边，不会引入新环（与服务端同口径）
+    if (!rule.enabled) return false
     const start = rule.targetPlacementId
+    // 可达性是静态的：已访问且没走到目标的节点，换个源出发也走不到，可共用 visited
     const visited = new Set<number>()
-    const dfs = (node: number): boolean => {
-      const deps = graph.get(node)
-      if (!deps) return false
-      for (const dep of deps) {
-        if (dep === start) return true
-        if (!visited.has(dep)) {
-          visited.add(dep)
-          if (dfs(dep)) return true
-        }
+    const reaches = (node: number): boolean => {
+      if (node === start) return true
+      if (visited.has(node)) return false
+      visited.add(node)
+      for (const dep of graph.get(node) ?? []) {
+        if (reaches(dep)) return true
       }
       return false
     }
-    return dfs(start)
+    return rule.conditions.some((c) => c.sourcePlacementId != null && reaches(c.sourcePlacementId))
   }
 
   /** 保存规则（校验 + 循环检测 + 落库） */
@@ -304,8 +305,16 @@
 
   // ==================== 列表操作 ====================
 
-  /** 启用/停用规则 */
+  /** 启用/停用规则：启用前与保存同口径检测循环依赖（服务端同样拦截） */
   async function toggleEnabled(rule: FieldLinkageRule, enabled: boolean) {
+    if (enabled) {
+      // 显式排除列表里本条的旧形态，不借用 editing，避免清掉编辑器里正在编辑的对象
+      const cyclic = hasCircularDependency({ ...rule, enabled: true }, rule.id)
+      if (cyclic) {
+        ElMessage.error('检测到循环依赖：该规则会导致字段间相互触发，请调整')
+        return
+      }
+    }
     try {
       await updateFieldLinkageRule({ ...rule, enabled })
       rule.enabled = enabled

@@ -1,4 +1,4 @@
-<!-- 数据字典管理：左侧位置/字段双维度导航 + 右侧业务字段聚合表（一行一字段，位置明细在编辑抽屉内） -->
+<!-- 数据字典管理：左侧位置/字段双维度导航 + 右侧业务字段聚合表（一行一字段，位置明细在统一的位置配置弹窗内） -->
 <template>
   <div class="dictionary-page">
     <!-- 左侧导航：按位置或按字段浏览，点选过滤字段表 -->
@@ -17,8 +17,11 @@
       >
         <template #actions>
           <ElButton :icon="Grid" @click="goFieldLayout">页面字段编排</ElButton>
+          <!-- 映射弹窗内增改删另按 mapping 判断，入口本身仅供浏览，不设权限 -->
           <ElButton :icon="Connection" @click="openGlobalMapping">枚举映射配置</ElButton>
-          <ElButton type="primary" :icon="Plus" @click="handleAddCategory">新增字典</ElButton>
+          <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAddCategory"
+            >新增字段定义</ElButton
+          >
         </template>
       </DictSummaryBar>
 
@@ -44,7 +47,7 @@
           <ElFormItem label="是否必填">
             <ElSelect v-model="filterForm.required" placeholder="全部" clearable>
               <ElOption label="含必填位置" :value="1" />
-              <ElOption label="含选填位置" :value="0" />
+              <ElOption label="含非必填位置" :value="0" />
             </ElSelect>
           </ElFormItem>
           <ElFormItem label="状态">
@@ -70,6 +73,7 @@
             :visible="columnVisible"
             @manage-items="openItemDrawer"
             @edit="handleEditCategory"
+            @open-placement="openGroupPlacement"
           />
         </div>
 
@@ -87,16 +91,13 @@
       </ElCard>
     </div>
 
-    <!-- 字典新增/编辑抽屉：编辑态内含该字段的「出现位置」区块，位置级操作回调到本页执行 -->
+    <!-- 字典新增/编辑抽屉：编辑态提供「管理位置」入口，打开统一的位置配置弹窗 -->
     <CategoryFormDialog
       v-model:open="categoryDialogVisible"
       :edit-data="editingCategory"
       :position-group="editingGroup"
       @success="handleCategorySaved"
-      @toggle-status="handleTogglePosition"
-      @delete-position="handleDeletePosition"
-      @go-layout="handleGoLayout"
-      @edit-position="handleEditPosition"
+      @open-placement="editingCategory && openPlacement(editingCategory)"
     />
     <!-- 字典项管理抽屉：承载概览摘要 + 字典项维护 -->
     <DictItemDrawer
@@ -104,7 +105,7 @@
       v-model:open="itemDrawerVisible"
       :dict="currentDict"
       @item-changed="fetchList"
-      @open-placement="placementVisible = true"
+      @open-placement="currentDict && openPlacement(currentDict)"
       @open-mapping="openScopedMapping"
     />
     <!-- 枚举映射配置弹窗（全局或限定当前字典） -->
@@ -114,18 +115,21 @@
       :dict-code="mappingScoped && currentDict ? dictKeyOf(currentDict) : undefined"
       :dict-name="mappingScoped ? currentDict?.dictName : undefined"
     />
-    <!-- 字段位置配置弹窗：收窄到该字段所属模块，避免同名编码串位 -->
+    <!-- 字段位置配置弹窗：三个入口共用，按定义 id 汇总该业务字段的全部位置绑定 -->
     <FieldPlacementDialog
       v-model:open="placementVisible"
-      :dict-code="currentDict?.dictCode || ''"
-      :dict-name="currentDict?.dictName || ''"
-      :scope="{ menu: currentDict?.menu }"
+      :definition-id="placementTarget?.id ?? null"
+      :dict-code="placementTarget?.dictCode || ''"
+      :dict-name="placementTarget?.dictName || ''"
+      allow-edit-definition
+      @changed="handleCategorySaved"
+      @edit-definition="handleEditDefinition"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed, watch, onMounted } from 'vue'
+  import { ref, reactive, computed, onMounted } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import { Plus, Connection, Grid } from '@element-plus/icons-vue'
@@ -152,11 +156,15 @@
   import FieldPlacementDialog from './components/FieldPlacementDialog.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useColumnSettings } from '@/composables/useColumnSettings'
-  import { useDictPositionActions } from './composables/useDictPositionActions'
+  import { errorText } from '@/utils/errorText'
+  import { useDictDialogEntries } from './composables/useDictDialogEntries'
+  import { useDictPerm, FIELD_LAYOUT_ROUTE } from './composables/useDictPerm'
 
   defineOptions({ name: 'SystemConfigDictionary' })
 
   const router = useRouter()
+  // 按钮权限：新增字段定义归 add（行内与弹窗内按钮由各子组件自行判断）
+  const { can } = useDictPerm()
 
   // 列显示配置：该页为原生 ElTable（非 DynamicTable 体系，无 columns-loaded），列固定，走静态定义
   const {
@@ -235,25 +243,26 @@
   // 弹窗/抽屉状态
   const categoryDialogVisible = ref(false)
   const editingCategory = ref<DictDefinition | null>(null)
-  // 编辑抽屉内「出现位置」区块的数据源：即被编辑字段的聚合行（新增态为 null）
+  // 被编辑字段的聚合行：供编辑抽屉显示「管理位置（N 处）」与撞义提示（新增态为 null）
   const editingGroup = ref<DictFieldGroup | null>(null)
   const itemDrawerVisible = ref(false)
-  // 当前操作的字典定义（抽屉/位置/映射弹窗共用上下文，由聚合行的主定义换取）
+  // 当前操作的字典定义（字典项抽屉/映射弹窗共用上下文，由聚合行的主定义换取）
   const currentDict = ref<DictDefinition | null>(null)
-  const mappingVisible = ref(false)
-  // 映射弹窗是否限定当前字典（行内入口=true，顶部全局入口=false）
-  const mappingScoped = ref(false)
-  const placementVisible = ref(false)
   // 字典项抽屉引用：位置/映射弹窗关闭后调其 refreshOverview 同步概览摘要
   const itemDrawerRef = ref<{ refreshOverview: () => void } | null>(null)
-
-  // 位置/映射弹窗关闭时，若字典项抽屉仍打开，刷新其概览摘要（弹窗叠在抽屉之上，绑定数可能已变）
-  watch(
-    [placementVisible, mappingVisible],
-    ([placement, mapping], [prevPlacement, prevMapping]) => {
-      const justClosed = (prevPlacement && !placement) || (prevMapping && !mapping)
-      if (justClosed && itemDrawerVisible.value) itemDrawerRef.value?.refreshOverview()
-    }
+  // 映射/位置弹窗的开关与入口；两者叠在字典项抽屉之上，关闭时刷新抽屉概览
+  const {
+    mappingVisible,
+    mappingScoped,
+    placementVisible,
+    placementTarget,
+    openGlobalMapping,
+    openScopedMapping,
+    openPlacement,
+    openGroupPlacement
+  } = useDictDialogEntries(
+    () => itemDrawerVisible.value,
+    () => itemDrawerRef.value?.refreshOverview()
   )
 
   // ==================== 数据加载 ====================
@@ -288,8 +297,8 @@
       pagination.total = data?.pagination?.total || 0
       if (data?.summary) summary.value = data.summary
       syncEditingGroup()
-    } catch (error: any) {
-      if (seq === listReqSeq) ElMessage.error(error.message || '获取字段列表失败')
+    } catch (error: unknown) {
+      if (seq === listReqSeq) ElMessage.error(errorText(error, '获取字段列表失败'))
     } finally {
       // 仅最新请求负责收起加载态，避免过期请求提前关闭
       if (seq === listReqSeq) loading.value = false
@@ -297,10 +306,9 @@
   }
 
   /**
-   * 列表刷新后回灌抽屉内的聚合行。
-   * 抽屉里改位置状态/删位置会触发 fetchList，若不回灌，抽屉内的位置表会僵在操作前的快照，
-   * 用户看不到自己刚做的改动。删到最后一处位置时该字段整行消失，此时直接关抽屉——
-   * 定义已不存在，留着表单会指向一条已删记录。
+   * 列表刷新后回灌编辑抽屉的聚合行。
+   * 位置弹窗里改绑定/删定义会触发 fetchList，不回灌则抽屉里的「管理位置（N 处）」僵在操作前的快照。
+   * 正在编辑的定义被删（或该字段整行消失）时直接关抽屉——留着表单会指向一条已删记录。
    */
   function syncEditingGroup() {
     const current = editingGroup.value
@@ -377,27 +385,15 @@
    * 字段维度浏览时左侧没有位置节点，只能走这里。
    */
   function goFieldLayout() {
-    router.push({ name: 'DictFieldLayout' })
+    router.push({ name: FIELD_LAYOUT_ROUTE })
   }
 
   /**
    * 从左侧位置树的三级节点进编排页，带三级编码直接预选（编排页 applyQueryLocation 消费）。
-   * query 键名与位置矩阵那条入口（useDictPositionActions.goLayout）保持一致，同一套消费逻辑。
+   * query 键名与位置弹窗的「去编排」保持一致，同一套消费逻辑。
    */
   function goFieldLayoutAt(payload: { menu: string; subPage: string; subModule: string }) {
-    router.push({ name: 'DictFieldLayout', query: { ...payload } })
-  }
-
-  /** 顶部按钮打开全局映射配置 */
-  function openGlobalMapping() {
-    mappingScoped.value = false
-    mappingVisible.value = true
-  }
-
-  /** 行内打开当前字典的映射（限定当前字典） */
-  function openScopedMapping() {
-    mappingScoped.value = true
-    mappingVisible.value = true
+    router.push({ name: FIELD_LAYOUT_ROUTE, query: { ...payload } })
   }
 
   /**
@@ -428,13 +424,14 @@
 
   // ==================== 字段操作 ====================
   /**
-   * 字典新增/编辑成功：列表与左侧导航都要刷。
-   * 导航不能省——新增的定义天然没有编排记录，会改变「未配置位置」的计数，
-   * 而该计数与位置树同源（全局口径），不随列表返回。
+   * 字段定义或位置绑定有增删改（编辑抽屉保存、位置弹窗操作）：列表、左侧导航、可选字典都要刷。
+   * 导航不能省——新增定义天然没有编排记录，删定义、改绑定也会改变「未配置位置」的计数，
+   * 而该计数与位置树同源（全局口径），不随列表返回；增删定义还会改变映射可选字典。
    */
   function handleCategorySaved() {
     fetchList()
     navPanelRef.value?.refresh()
+    loadDictOptions()
   }
 
   function handleAddCategory() {
@@ -443,10 +440,7 @@
     categoryDialogVisible.value = true
   }
 
-  /**
-   * 打开字段时先编辑主定义，
-   * 同时把聚合行交给抽屉，位置级属性在抽屉内的「出现位置」区块逐位置改。
-   */
+  /** 打开字段先编辑主定义，聚合行一并交给抽屉（位置级属性经抽屉「管理位置」逐处改） */
   async function handleEditCategory(row: DictFieldGroup) {
     const def = await resolvePrimaryDefinition(row)
     if (!def) {
@@ -458,28 +452,24 @@
     categoryDialogVisible.value = true
   }
 
-  async function handleEditPosition(definitionId: number) {
-    const group = editingGroup.value
+  /**
+   * 位置弹窗「编辑定义」：先关弹窗，再在编辑抽屉打开该条定义；同字段聚合行在当前页时一并带上。
+   * 抽屉已开着（从「管理位置」进来）时直接换成该定义。
+   */
+  async function handleEditDefinition(definitionId: number) {
     try {
       const { data } = await getDictDefinitionDetail(definitionId)
-      if (data && categoryDialogVisible.value && editingGroup.value === group) {
-        editingCategory.value = data
-      }
-    } catch (error: any) {
-      ElMessage.error(error.message || '获取位置定义失败')
+      if (!data) throw new Error('未找到该字段的定义记录')
+      placementVisible.value = false
+      editingCategory.value = data
+      editingGroup.value =
+        tableData.value.find((g) => g.positions.some((p) => p.definitionId === definitionId)) ??
+        null
+      categoryDialogVisible.value = true
+    } catch (error: unknown) {
+      ElMessage.error(errorText(error, '获取字段定义失败'))
     }
   }
-
-  // 位置级操作（启停/删除/去编排）由编辑抽屉内的位置矩阵触发，本页只提供副作用回调
-  const {
-    togglePosition: handleTogglePosition,
-    deletePosition: handleDeletePosition,
-    goLayout: handleGoLayout
-  } = useDictPositionActions({
-    refreshList: fetchList,
-    refreshDictOptions: loadDictOptions,
-    refreshNav: () => navPanelRef.value?.refresh()
-  })
 
   onMounted(() => {
     loadDictOptions()
@@ -487,28 +477,4 @@
   })
 </script>
 
-<style lang="scss" scoped>
-  .dictionary-page {
-    height: 100%;
-    display: flex;
-    gap: 16px;
-  }
-
-  // 右侧主区沿用列表页骨架（筛选卡 + 表格卡 + 分页），仅根容器改为横向承载左侧位置树
-  .dict-main {
-    @include listPageLayout;
-
-    flex: 1;
-    min-width: 0;
-  }
-
-  // 工具栏为本页差异部分，mixin 不含
-  .table-header {
-    flex-shrink: 0;
-    margin-bottom: 16px;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 12px;
-  }
-</style>
+<style lang="scss" scoped src="./dictionary.scss"></style>

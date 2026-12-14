@@ -1,11 +1,11 @@
-// 计划时间类待办探针（商机/线索跟进、标书制作/审核、证照借阅到期）
+// 计划时间类待办探针（商机/线索跟进、证照借阅到期）
 //
 // mock 全 @ts-nocheck，tsc/eslint 对以下运行时关系零感知，只能实跑：
 //   1) 新 import 链（planReminder → reminder/organization）不撞 TDZ，mock 注册正常
 //   2) 种子里该提醒的记录都派了待办，类型/截止时间/处理人正确，工作台归类不落「其他」
 //   3) 重复读列表不重复派
 //   4) 录跟进：旧提醒关闭；填新的下次跟进时间按新时间重派；不填不重派
-//   5) 商机作废、标书制作完成：旧提醒自动关闭；投标复盘不再派发计划提醒
+//   5) 商机作废：旧提醒自动关闭；投标复盘、标书制作/审核不再派发计划提醒
 
 import { boot } from './entry'
 
@@ -49,8 +49,6 @@ function dayPlus(n: number, time = '10:00:00') {
 const EXPECT: Record<string, [string, string]> = {
   opportunityFollow: ['跟进提醒', '商机跟进'],
   clueFollow: ['跟进提醒', '线索跟进'],
-  bidDocMaking: ['到期预警', '标书制作'],
-  bidDocReview: ['到期预警', '标书审核'],
   licenseBorrow: ['到期预警', '借阅到期']
 }
 /** 种子派发：每类来源都有待办，类型/小类/截止格式/处理人正确 */
@@ -58,6 +56,11 @@ async function probeSeed() {
   const { getTodoCategory } = await import('@/views/workbench/workbench')
   const list = reminders()
   eq(list.filter((r) => r.sourceType === 'biddingReviewPlan').length, 0, '不再派发投标复盘计划提醒')
+  eq(
+    list.filter((r) => r.sourceType === 'bidDocMaking' || r.sourceType === 'bidDocReview').length,
+    0,
+    '不再派发标书制作/审核计划提醒'
+  )
   Object.entries(EXPECT).forEach(([sourceType, [type, category]]) => {
     const items = list.filter((r) => r.sourceType === sourceType)
     out(`  ${category}：${items.length} 条`)

@@ -7,78 +7,8 @@ import { loc } from '../placementCatalog'
  * id 段：字典项 960-966，爬虫平台 970-977。
  */
 export const systemConfigFields = [
-  // ===== 系统配置 / 字典管理 / 字典项信息 =====
-  {
-    id: 960,
-    dictCode: 'dictCode',
-    dictName: '所属字典编码',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 961,
-    dictCode: 'itemCode',
-    dictName: '字典项编码',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 962,
-    dictCode: 'itemName',
-    dictName: '字典项名称',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 963,
-    dictCode: 'orderNum',
-    dictName: '排序',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'number',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 964,
-    dictCode: 'parentItemName',
-    dictName: '上级字典项',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 965,
-    dictCode: 'dictItemStatus',
-    dataKey: 'status',
-    dictName: '状态',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'select',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 966,
-    dictCode: 'referenced',
-    dictName: '是否被引用',
-    ...loc('system_config', 'sys_dict', 'dict_item_basic'),
-    fieldType: 'select',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
+  // 字典项原「导出列」位置（dict_item_basic，id 960-966）已移除：字典项导出跟随列表列（3.5.8.8-9），
+  // 字段定义见 systemConfigPlacementBackfill 的 dict_item_list
   // ===== 系统配置 / 爬虫配置 / 爬虫平台信息 =====
   {
     id: 970,
@@ -169,6 +99,8 @@ export const systemConfigFields = [
     dictName: '合同主体',
     ...loc('system_config', 'sys_contract_subject', 'subject_basic'),
     fieldType: 'text',
+    // 与表单、服务端同口径：导入预校验与模板说明取此约束
+    validation: { minLength: 2, maxLength: 100 },
     status: 1,
     createTime: '2026-07-29 09:00:00',
     updateTime: '2026-07-29 09:00:00'

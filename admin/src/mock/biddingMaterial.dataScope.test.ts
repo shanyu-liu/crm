@@ -75,6 +75,11 @@ test('标书材料库和资信库不按组织范围过滤，审批仍遵循角�
     assert.equal(api.getMaterialCurrentUserMock().canRecycle, true)
     assert.equal(api.getMaterialCurrentUserMock().canBorrowApprove, true)
     assert.doesNotThrow(() => api.getRecycleListMock())
+    // D79 驳回理由不超过 200 字：201 字被拒，材料仍待审核（下一行通过依赖待审核状态）
+    assert.throws(
+      () => api.auditMaterialMock(6, { pass: false, auditRemark: '驳'.repeat(201) }),
+      /驳回理由不能超过 200 字/
+    )
     assert.equal(api.auditMaterialMock(6, { pass: true }).auditStatus, '已通过')
     setAuditOperator('李娜', 207)
     assert.equal(api.approveBorrowMock(7, { pass: true }).status, '已借出')

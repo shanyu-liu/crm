@@ -81,7 +81,7 @@ function seedVoids() {
   const compIds = pick((id) => `/admin/crm/bidding/competitor/list/${id}`)
   // 开标结果按条目作废：targetId 取结果条目 id（一项目可多条）
   const resultIds = biddings
-    .filter((b) => RESULT_STATUSES.includes(b.status))
+    .filter((b) => RESULT_STATUSES.includes(b.bidResult))
     .flatMap((b) =>
       ((call('GET', `/admin/crm/bidding/detail/${b.id}`) as any).openResults || []).map(
         (r: any) => r.id
@@ -263,7 +263,7 @@ async function seedFeeForms() {
     })
   })
   const wonFees = all().filter(
-    (x) => x.applyStatus === '审批通过' && x.biddingStatus === '已中标' && repayable(x) >= 1
+    (x) => x.applyStatus === '审批通过' && x.biddingResult === '已中标' && repayable(x) >= 1
   )
   tryEach(wonFees, 'transfer', (f) => {
     feeMock.markFeePaidOutForProbe(f.id)
@@ -306,7 +306,8 @@ async function seedFeeForms() {
 /** 费用类发起表单：回显数据就是申请时提交的表单（expense 带反查名称、快照金额定格） */
 function probeFeeForms(made: Record<string, boolean>) {
   const forms = allTasks()
-    .filter((t: any) => t.sourceType === 'biddingFee')
+    // 费用延期、超期反馈单列来源类型后仍走同一套费用发起表单
+    .filter((t: any) => ['biddingFee', 'feeExtension', 'feeOverdue'].includes(t.sourceType))
     .map((t: any) => detailOf(t).form)
     .filter(Boolean)
   const pick = (fn: (f: any) => boolean) => forms.find(fn)

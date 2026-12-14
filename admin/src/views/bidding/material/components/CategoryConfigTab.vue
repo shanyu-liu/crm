@@ -30,7 +30,7 @@
               >
               <ElButton link type="primary" @click.stop="handleRename(data)">重命名</ElButton>
               <ElButton link type="danger" @click.stop="handleDelete(data)">删除</ElButton>
-              <span @click.stop>
+              <span v-if="canAuditLog" @click.stop>
                 <AuditLogButton entity-type="biddingMaterialCategory" :entity-id="data.id" />
               </span>
             </span>
@@ -53,8 +53,13 @@
     type MaterialCategory
   } from '@/api/biddingMaterial'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'MaterialCategoryConfigTab' })
+
+  // 页签整体由父组件按 bidding:material:category 控制，这里只额外判定操作日志
+  const { hasAuth } = useAuth()
+  const canAuditLog = computed(() => hasAuth('bidding:material:audit-log'))
 
   const emit = defineEmits<{
     /** 分类变更后通知父组件（供分类树刷新） */
@@ -105,12 +110,20 @@
     await promptAdd(parent.id, `在「${parent.name}」下新增子分类`)
   }
 
+  /** 分类名称校验（与 mock 同口径）：必填，去首尾空格后不超过 50 个字 */
+  function validateCategoryName(v: string): true | string {
+    const trimmed = (v || '').trim()
+    if (!trimmed) return '分类名称不能为空'
+    if (trimmed.length > 50) return '分类名称不能超过 50 个字'
+    return true
+  }
+
   /** 弹窗输入分类名并新增 */
   async function promptAdd(parentId: number | null, title: string) {
     try {
       const { value } = await ElMessageBox.prompt('请输入分类名称', title, {
         inputPlaceholder: '请输入分类名称',
-        inputValidator: (v) => (v && v.trim() ? true : '分类名称不能为空')
+        inputValidator: validateCategoryName
       })
       await addCategory({ name: value.trim(), parentId })
       ElMessage.success('新增成功')
@@ -126,7 +139,7 @@
     try {
       const { value } = await ElMessageBox.prompt('请输入新的分类名称', '重命名分类', {
         inputValue: node.name,
-        inputValidator: (v) => (v && v.trim() ? true : '分类名称不能为空')
+        inputValidator: validateCategoryName
       })
       await updateCategory({ id: node.id, name: value.trim() })
       ElMessage.success('重命名成功')
@@ -140,7 +153,7 @@
   /** 删除分类（存在子分类或材料时后端拦截并提示） */
   async function handleDelete(node: TreeNode) {
     try {
-      await ElMessageBox.confirm(`确定删除分类"${node.name}"吗？`, '提示', { type: 'warning' })
+      await ElMessageBox.confirm(`确定删除分类「${node.name}」吗？`, '提示', { type: 'warning' })
       await deleteCategory(node.id)
       ElMessage.success('删除成功')
       await fetchList()

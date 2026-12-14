@@ -144,8 +144,9 @@
 
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
-  import type { UploadFile, UploadUserFile } from 'element-plus'
+  import { ElMessage, type UploadFile, type UploadUserFile } from 'element-plus'
   import { FILE_FORMAT_MAP, type DictFieldType } from '@/api/dictionary'
+  import { isUploadOversize, uploadOversizeMessage } from '@/utils/uploadFormat'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
 
   /** 级联/树选项节点（value+label+children，兼容地区/部门等树数据源） */
@@ -223,7 +224,13 @@
     { immediate: true }
   )
 
-  function syncFiles(_file: UploadFile, files: UploadFile[]) {
+  function syncFiles(file: UploadFile, files: UploadFile[]) {
+    // 新选入的文件超过单文件上限：从列表剔除并提示，不写回表单值
+    if (file.status === 'ready' && isUploadOversize(file.size)) {
+      ElMessage.error(uploadOversizeMessage(file.name))
+      files = files.filter((f) => f.uid !== file.uid)
+      fileList.value = files
+    }
     emit(
       'update:modelValue',
       files.map((file) => file.name)

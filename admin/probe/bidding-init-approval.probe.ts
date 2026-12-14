@@ -7,6 +7,7 @@
 //   4) 驳回无意见拒绝；驳回后可编辑、可重新提交（新单），旧单留痕
 //   5) 权限：非当前节点审批人拒绝；审批通过前不可调投标状态
 //   6) 审批流程 Tab 派生「投标立项」，静态种子已删
+//   7) 提交人筛选按人员档案编号精确匹配（D83），同名另一人查不到、非法参数按未选/无结果
 
 import { boot } from './entry'
 
@@ -94,7 +95,7 @@ function probeSeed() {
   Object.entries(expect).forEach(([id, s]) =>
     eq(detail(Number(id)).approvalStatus, s, `种子#${id} 项目状态`)
   )
-  ;[38, 43, 48, 44].forEach((id) => eq(detail(id).status, '待审核', `种子#${id} 投标状态待审核`))
+  ;[38, 43, 48, 44].forEach((id) => eq(detail(id).bidResult, '', `种子#${id} 未出投标结果`))
   const all = list()
   ok(
     all.every((b) => !!b.approvalStatus),
@@ -158,7 +159,6 @@ function probeDraftAndFlow() {
   eq(handlers[1], '李四', '末节点由本人处理时处理人为本人')
   const d = detail(draft.id)
   eq(d.approvalStatus, '审批通过', '末节点通过=审批通过')
-  eq(d.status, '已立项', '审批通过推进投标状态为已立项')
   update({ id: draft.id, name: '探针草稿-通过后改名' })
   eq(detail(draft.id).name, '探针草稿-通过后改名', '审批通过后可编辑')
   eq(flows(draft.id)[0]?.status, '审批通过', '审批流派生为审批通过')
@@ -171,13 +171,13 @@ function probeRejectAndResubmit() {
   throws(() => handle(req.id, '驳回', 1, ''), '驳回无意见拒绝')
   eq(req.nodes[0].approverName, '超级管理员', '首节点审批人取审批人配置（默认超管）')
   eq(req.nodes[1].approverName, '李四', '末节点审批人取审批人配置（默认李四）')
-  throws(() => update({ id: b.id, status: '编标中' }), '审批通过前不可调投标状态（在途锁定）')
+  throws(() => update({ id: b.id, name: '在途改名' }), '审批在途锁定不可编辑')
+  throws(() => call('POST', `/admin/crm/bidding/void/${b.id}`), '审批在途不可作废')
   handle(req.id, '驳回', 1, '资料不全')
   eq(detail(b.id).approvalStatus, '已驳回', '驳回=已驳回')
-  eq(detail(b.id).status, '待审核', '驳回不推进投标状态')
-  throws(() => update({ id: b.id, status: '编标中' }), '已驳回仍不可调投标状态')
-  update({ id: b.id, name: '探针驳回项目-整改', status: '待审核' })
-  eq(detail(b.id).name, '探针驳回项目-整改', '已驳回可编辑，原样回传状态静默放行')
+  throws(() => call('POST', `/admin/crm/bidding/void/${b.id}`), '已驳回不可作废')
+  update({ id: b.id, name: '探针驳回项目-整改' })
+  eq(detail(b.id).name, '探针驳回项目-整改', '已驳回可编辑')
   submit(b.id)
   eq(detail(b.id).approvalStatus, '已提交', '驳回后重新提交=已提交')
   const mine = approvals().filter((a) => a.biddingId === b.id)
@@ -211,7 +211,7 @@ function probeSeedAuditHistory() {
     '超级管理员（代 李四）',
     '审批流派生显示代审处理人（不再嵌套两层括号）'
   )
-  update({ id: 44, ...FULL, name: detail(44).name, status: '待审核' })
+  update({ id: 44, ...FULL, name: detail(44).name })
   submit(44)
   const l44 = logs(44)
   ok(
@@ -221,6 +221,51 @@ function probeSeedAuditHistory() {
   eq(l44.filter((s) => s === '提交立项审批').length, 1, '种子#44 派生「提交」只有种子那一条')
 }
 
+/**
+ * 7) 提交人筛选按人员档案编号精确匹配（D83）：编号命中、字符串编号等价、非法编号按未选、
+ *    不存在的编号无结果、旧姓名参数不生效；同名另一人的编号查不到原提交人的单
+ *    （放在最后跑：造出重名后按唯一姓名解析会变成 null）
+ */
+async function probeSubmitterFilter() {
+  asAdmin()
+  const all = approvals()
+  const sample =
+    all.find((a) => a.submitterId != null && a.submitterId !== 1) ||
+    all.find((a) => a.submitterId != null)
+  ok(!!sample, '提交人｜存在带人员档案编号的审批单样本')
+  if (!sample) return
+  const id = Number(sample.submitterId)
+  const hit = approvals({ submitterId: id })
+  ok(hit.length > 0 && hit.every((a) => a.submitterId === id), '提交人｜按编号命中且结果全是该编号')
+  eq(hit.length, all.filter((a) => a.submitterId === id).length, '提交人｜按编号召回数与手算一致')
+  eq(approvals({ submitterId: String(id) }).length, hit.length, '提交人｜字符串编号与数字编号等价')
+  eq(approvals({ submitterId: 'abc' }).length, all.length, '提交人｜非法编号 abc 按未选处理')
+  eq(approvals({ submitterId: 999999 }).length, 0, '提交人｜不存在的编号 999999 无结果')
+  eq(
+    approvals({ submitter: sample.submitter }).length,
+    all.length,
+    '提交人｜旧姓名参数 submitter 不再生效'
+  )
+  const org: any = await import('@/mock/organization')
+  org.addUserMock({
+    name: sample.submitter,
+    username: 'init_approval_dup',
+    departmentId: 41,
+    positionId: 4
+  })
+  const dupId = org
+    .getUserRowsForMockAudit()
+    .find((u: any) => u.name === sample.submitter && u.id !== id)?.id
+  ok(typeof dupId === 'number' && dupId !== id, '提交人｜已造出同名不同编号的人员')
+  const dupHit = approvals({ submitterId: dupId })
+  eq(
+    dupHit.filter((a) => a.submitterId === id).length,
+    0,
+    '提交人｜同名另一人的编号查不到原提交人的单'
+  )
+  eq(approvals({ submitterId: id }).length, hit.length, '提交人｜造出同名后原编号召回不变')
+}
+
 async function main() {
   reg = await boot()
   audit = await import('@/mock/auditLog')
@@ -228,6 +273,7 @@ async function main() {
   probeDraftAndFlow()
   probeRejectAndResubmit()
   probeSeedAuditHistory()
+  await probeSubmitterFilter()
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))
   // 空跑守卫：断言数低于阈值说明某组提前返回，结论不可采信

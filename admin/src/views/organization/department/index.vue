@@ -4,10 +4,14 @@
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="部门名称">
-          <ElInput v-model="filterForm.name" placeholder="输入部门名称" clearable />
+          <DeptNameSelect v-model="filterForm.name" placeholder="请选择部门名称" />
         </ElFormItem>
         <ElFormItem label="负责人">
-          <ElInput v-model="filterForm.leader" placeholder="输入负责人" clearable />
+          <RemoteNameSelect
+            v-model="filterForm.leader"
+            :fetcher="searchUserNames"
+            placeholder="请选择负责人"
+          />
         </ElFormItem>
         <ElFormItem label="部门类型">
           <ElSelect
@@ -33,10 +37,13 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
+        <!-- 工具栏按钮按 org:department:* 按钮权限显隐 -->
         <ElButton @click="toggleExpand">{{ isExpanded ? '折叠' : '展开' }}</ElButton>
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
+        <ElButton v-if="can('export')" :icon="Document" :loading="exporting" @click="handleExport"
+          >导出 Excel</ElButton
+        >
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd()">新增</ElButton>
       </div>
 
       <div class="table-container">
@@ -57,18 +64,31 @@
           empty-text="暂无部门数据"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 操作列：树形每行新增子部门/编辑/操作日志/删除，不参与编排 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleAdd((row as unknown as Department).id)"
+          <!-- 操作列：树形每行新增子部门/编辑/操作日志/删除，不参与编排；无任一行内权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('add')"
+              link
+              type="primary"
+              @click="handleAdd((row as unknown as Department).id)"
               >新增</ElButton
             >
-            <ElButton link type="primary" @click="handleEdit(row as unknown as Department)"
+            <ElButton
+              v-if="can('edit')"
+              link
+              type="primary"
+              @click="handleEdit(row as unknown as Department)"
               >编辑</ElButton
             >
-            <ElButton link type="danger" @click="handleDelete(row as unknown as Department)"
+            <ElButton
+              v-if="can('delete')"
+              link
+              type="danger"
+              @click="handleDelete(row as unknown as Department)"
               >删除</ElButton
             >
             <AuditLogButton
+              v-if="can('audit-log')"
               entity-type="department"
               :entity-id="(row as unknown as Department).id"
             />
@@ -137,12 +157,21 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchUserNames } from '@/components/business/RemoteNameSelect/sources'
+  import DeptNameSelect from '@/components/business/DeptNameSelect/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'OrganizationDepartment' })
+
+  // 按钮权限：org:department:{动作}，超管由 hasAuth 内部放行
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`org:department:${action}`)
+  const hasAnyRowAction = computed(() => ['add', 'edit', 'delete', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {

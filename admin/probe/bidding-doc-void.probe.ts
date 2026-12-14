@@ -99,21 +99,23 @@ const flows = (id: number, category: string) =>
     }) as any[]
   ).filter((f) => f.category === category)
 
-const FROZEN = ['已投标', '已中标', '未中标', '已废标', '已流标']
 /**
  * 项目可写入：未作废，且不在立项审批在途（已提交/审批中）。
  * 立项在途锁定项目内全部写入（含子记录作废申请），挑样本时须一并排除，否则被立项守卫先拦
  */
 const writable = (id: number) => {
   const d = detail(id)
-  return d.status !== '项目作废' && !['已提交', '审批中'].includes(d.approvalStatus)
+  return !d.voided && !['已提交', '审批中'].includes(d.approvalStatus)
 }
+/** 审批通过、尚未登记投标结果的项目（原「已投标、无结果」样本） */
+const noResultList = () =>
+  list().filter((x: any) => x.approvalStatus === '审批通过' && !x.bidResult)
 
 // ==================== 1~3. 招标文件 ====================
 
 function probeDoc() {
-  const target = list().find((b: any) => !FROZEN.includes(b.status) && b.status !== '项目作废')
-  ok(!!target, '应存在未冻结项目样本')
+  const target = list().find((b: any) => !b.bidResult && writable(b.id))
+  ok(!!target, '应存在未出结果的可写项目样本')
   if (!target) return
   const id = target.id
   // 开标时间只在基本信息里完善：上传带了开标时间也不改项目值
@@ -174,30 +176,34 @@ function probeDoc() {
   eq(docs(id).length, all.length + 1, '作废不减少文件条数（留痕）')
 }
 
-// ==================== 4. 冻结 ====================
+// ==================== 4. 不再冻结（裁决：任何状态下截止时间都可修改） ====================
 
 function probeFrozen() {
-  const b = list().find((x: any) => x.status === '已投标')
-  ok(!!b, '应存在已投标样本')
+  // 已有投标结果的项目原先会冻结截止时间，现在照常可改
+  const b = list().find(
+    (x: any) => x.bidResult && x.bidResult !== '已中标' && writable(x.id) && !pendingSubmit(x.id)
+  )
+  ok(!!b, '应存在已出结果的可写样本')
   if (!b) return
   const before = detail(b.id)
   up(b.id, 'F.pdf', '2030-01-01 00:00:00', '2030-01-02 00:00:00', '2029-12-01')
   const after = detail(b.id)
-  eq(after.bidDeadline, before.bidDeadline, '已投标后上传不改截止时间')
-  eq(after.openTime, before.openTime, '已投标后上传不改开标时间')
-  eq(after.announceTime, '2029-12-01', '已投标后公告时间仍可改')
+  eq(after.bidDeadline, '2030-01-01 00:00:00', '出结果后上传可改截止时间')
+  eq(after.openTime, before.openTime, '上传不改开标时间')
+  eq(after.announceTime, '2029-12-01', '出结果后公告时间可改')
   const f = docs(b.id).find((x) => x.fileName === 'F.pdf')
-  eq(f?.bidDeadline, before.bidDeadline || null, '冻结时快照记录实际生效值')
-  // 开标时间不冻结：已投标后仍可在基本信息里改，截止时间照旧冻结
+  eq(f?.bidDeadline, '2030-01-01 00:00:00', '文件快照记录本次截止时间')
   call('PUT', '/admin/crm/bidding/update', {
     data: { id: b.id, openTime: '2031-03-03 09:00:00', bidDeadline: '2031-01-01 00:00:00' }
   })
   const edited = detail(b.id)
-  eq(edited.openTime, '2031-03-03 09:00:00', '已投标后基本信息可改开标时间')
-  eq(edited.bidDeadline, before.bidDeadline, '已投标后基本信息仍不可改截止时间')
+  eq(edited.openTime, '2031-03-03 09:00:00', '出结果后基本信息可改开标时间')
+  eq(edited.bidDeadline, '2031-01-01 00:00:00', '出结果后基本信息可改截止时间')
   // 登记结果不接收开标时间，结果明细也不再带开标时间
   // 挑未签合同的中标项目：已签合同的结果改判会被拦，测不到开标时间
-  const won = list().find((x: any) => x.status === '已中标' && detail(x.id).winContractId == null)
+  const won = list().find(
+    (x: any) => x.bidResult === '已中标' && detail(x.id).winContractId == null
+  )
   ok(!!won, '应存在未签合同的已中标样本')
   if (won) {
     const ot = detail(won.id).openTime ?? null
@@ -221,42 +227,35 @@ function probeResult() {
   ok(!reg.matchMock('DELETE', '/admin/crm/bidding/result/delete/1'), '结果删除端点已下线')
   const signed = all.find(
     (b: any) =>
-      b.status === '已中标' && detail(b.id).winContractId != null && itemsOf(b.id).length === 1
+      b.bidResult === '已中标' && detail(b.id).winContractId != null && itemsOf(b.id).length === 1
   )
   ok(!!signed, '应存在已中标且已签合同样本')
   if (signed) {
     const sid = itemsOf(signed.id)[0].id
     throws(() => applyV('result', sid, '误登记'), '已签合同的唯一中标结果不可申请作废')
-    eq(detail(signed.id).status, '已中标', '拒绝后状态不变')
+    eq(detail(signed.id).bidResult, '已中标', '拒绝后投标结果不变')
   }
   // 排除已有在途「新增结果」提交审批的项目（种子演示数据）：同一项目新增结果同时只允许一张在途
   const lost = all.find(
     (b: any) =>
-      ['未中标', '已废标', '已流标'].includes(b.status) &&
+      ['未中标', '已废标', '已流标'].includes(b.bidResult) &&
       itemsOf(b.id).length === 1 &&
       !pendingSubmit(b.id)
   )
   ok(!!lost, '应存在非中标结果样本')
   if (lost) {
-    const prev = lost.status
+    const prev = lost.bidResult
     const lid = itemsOf(lost.id)[0].id
     applyV('result', lid, '结果登记错误')
     eq(itemsOf(lost.id)[0].voidStatus, '作废审批中', '申请后条目=作废审批中')
     eq(detail(lost.id).resultVoidStatus, '作废审批中', '申请后项目汇总=作废审批中')
-    eq(detail(lost.id).status, prev, '审批中状态不变')
+    eq(detail(lost.id).bidResult, prev, '审批中投标结果不变')
     throws(
       () =>
         call('POST', `/admin/crm/bidding/result/register/${lost.id}`, {
           data: { resultId: lid, result: 1, winAmount: 1 }
         }),
       '审批中禁止改该条结果'
-    )
-    throws(
-      () =>
-        call('POST', `/admin/crm/bidding/result/attribution/${lost.id}`, {
-          data: { types: [], reason: 'x' }
-        }),
-      '审批中禁止改归因'
     )
     eq(flows(lost.id, '开标结果作废').length, 1, '结果作废派生审批流')
     const resultLogs = () =>
@@ -277,10 +276,9 @@ function probeResult() {
       '该条明细带作废状态前后值'
     )
     const d = detail(lost.id)
-    eq(d.status, '已投标', '通过后退回已投标')
+    eq(d.bidResult, '', '通过后投标结果为空')
     eq(d.openResult, null, '开标结果明细清空')
     eq(d.openResults.length, 0, '结果条目清空')
-    eq(d.attribution, null, '归因清空')
     eq(d.failReason, '', '废标原因清空')
     eq(d.resultVoidStatus, '正常', '退回后结果作废状态复位')
     throws(() => applyV('result', lid, 'x'), '已移除的条目申请作废应拒绝')
@@ -300,22 +298,20 @@ function probeMultiResult() {
   // 提交即审批通过：校验类拒绝仍在提交环节抛出，不会生成在途申请
   const reg = (id: number, data: any) =>
     registerApproved(id, { openSummaryAttachments: SUMMARY_SHEET, ...data })
-  // 已投标且无结果、也无在途新增结果审批的项目：从零登记多条
-  const b = list().find(
-    (x: any) => x.status === '已投标' && itemsOf(x.id).length === 0 && !pendingSubmit(x.id)
-  )
-  ok(!!b, '应存在已投标无结果样本')
+  // 审批通过且无结果、也无在途新增结果审批的项目：从零登记多条
+  const b = noResultList().find((x: any) => itemsOf(x.id).length === 0 && !pendingSubmit(x.id))
+  ok(!!b, '应存在审批通过无结果样本')
   if (!b) return
   throws(() => reg(b.id, { result: 2, winSection: 'x'.repeat(101) }), '标段超 100 字拒绝')
   eq(itemsOf(b.id).length, 0, '校验失败不落条目')
   reg(b.id, { result: 2, winSection: ' 标段一 ', remark: '一未中' })
-  eq(detail(b.id).status, '未中标', '仅一条未中标→项目未中标')
+  eq(detail(b.id).bidResult, '未中标', '仅一条未中标→项目未中标')
   eq(itemsOf(b.id)[0].winSection, '标段一', '标段去首尾空格')
   reg(b.id, { result: 1, winSection: '标段二', winAmount: 100, actualWinAmount: 90 })
   reg(b.id, { result: 1, winSection: '标段三', winAmount: 50.5 })
   let d = detail(b.id)
   eq(d.openResults.length, 3, '同一项目可登记三条结果')
-  eq(d.status, '已中标', '任一中标→项目已中标')
+  eq(d.bidResult, '已中标', '任一中标→项目已中标')
   eq(d.winAmount, 150.5, '中标金额=中标条目求和')
   eq(d.actualWinAmount, 90, '实际中标金额=中标条目求和（空值不计）')
   eq(d.openResult?.winSection, '标段三', '主结果=最近中标条目')
@@ -326,7 +322,7 @@ function probeMultiResult() {
   d = detail(b.id)
   eq(d.openResults.length, 3, '编辑不新增条目')
   // 最后一条已改判未中标，但标段二仍中标：区分「任一中标」与「取最近一条」两种口径
-  eq(d.status, '已中标', '最近一条非中标但仍有中标条目→已中标')
+  eq(d.bidResult, '已中标', '最近一条非中标但仍有中标条目→已中标')
   eq(d.winAmount, 100, '改判后金额只剩标段二')
   eq(d.openResults.find((r: any) => r.id === s3.id)?.winAmount, null, '改判非中标清空该条金额')
   throws(() => reg(b.id, { resultId: 999999, result: 2 }), '编辑不存在的条目拒绝')
@@ -334,18 +330,14 @@ function probeMultiResult() {
   const s2 = d.openResults.find((r: any) => r.winSection === '标段二')
   applyV('result', s2.id, '标段二登记错误')
   eq(itemsOf(b.id).find((r: any) => r.id === s2.id)?.voidStatus, '作废审批中', '单条进入审批中')
-  eq(
-    itemsOf(b.id).filter((r: any) => r.voidStatus === '作废审批中').length,
-    1,
-    '其余条目不受影响'
-  )
+  eq(itemsOf(b.id).filter((r: any) => r.voidStatus === '作废审批中').length, 1, '其余条目不受影响')
   // 审批中仍可新增其它标段
   reg(b.id, { result: 3, winSection: '标段四' })
   eq(itemsOf(b.id).length, 4, '某条审批中时仍可新增其它标段')
   approveV('result', s2.id, true)
   d = detail(b.id)
   eq(d.openResults.length, 3, '作废通过移除该条')
-  eq(d.status, '已流标', '无中标→取最近登记一条的状态')
+  eq(d.bidResult, '已流标', '无中标→取最近登记一条的状态')
   eq(d.winAmount, null, '无中标条目时金额为空')
   const logs = call('GET', '/admin/sys/audit-log/list', {
     params: { entityType: 'biddingResult', entityId: b.id }
@@ -368,7 +360,7 @@ function probeMultiResult() {
 
 function probeCompetitor() {
   ok(!reg.matchMock('DELETE', '/admin/crm/bidding/competitor/delete/1'), '竞对删除端点已下线')
-  const b = list().find((x: any) => x.status !== '项目作废' && comps(x.id).length > 0)
+  const b = list().find((x: any) => !x.voided && comps(x.id).length > 0)
   ok(!!b, '应存在有竞对的项目样本')
   if (!b) return
   const before = comps(b.id)
@@ -392,13 +384,13 @@ function probeMaking() {
       params: { page: 1, pageSize: 500 }
     }) as any
   ).list as any[]
-  const projOk = (m: any) => detail(m.biddingId).status !== '项目作废'
+  const projOk = (m: any) => !detail(m.biddingId).voided
   const blocked = all.find((m) => m.voidBlockReason && projOk(m))
   const free = all.find((m) => !m.voidBlockReason && projOk(m))
-  ok(!!blocked, '应存在禁作废(锁定/通过/在途)标书样本')
+  ok(!!blocked, '应存在禁作废(审核在途)标书样本')
   ok(!!free, '应存在可作废标书样本')
   if (blocked) {
-    throws(() => applyV('making', blocked.id, 'x'), '锁定/通过/在途标书不可申请作废')
+    throws(() => applyV('making', blocked.id, 'x'), '审核在途标书不可申请作废')
   }
   if (!free) return
   const one = () =>
@@ -453,7 +445,16 @@ function probeReviewAndFee() {
   const reviews = (
     call('GET', '/admin/crm/bidding/review/list', { params: { page: 1, pageSize: 500 } }) as any
   ).list as any[]
-  const rv = reviews.find((r) => r.biddingId && writable(r.biddingId))
+  // 名下措施有在途作废申请的复盘不可作废（mock 复盘 guard），正常流程须避开这类样本
+  const itemPending = (r: any) =>
+    (r.improvements || []).some((i: any) => i.voidStatus === '作废审批中')
+  const blockedRv = reviews.find((r) => r.biddingId && writable(r.biddingId) && itemPending(r))
+  if (blockedRv) {
+    throws(() => applyV('review', blockedRv.id, '重复登记'), '名下措施作废审批中的复盘不可作废')
+  }
+  const rv = reviews.find(
+    (r) => r.biddingId && writable(r.biddingId) && !itemPending(r) && r.voidStatus === '正常'
+  )
   ok(!!rv, '应存在复盘样本')
   if (rv) {
     eq(rv.voidStatus, '正常', '复盘初始正常')
@@ -512,7 +513,9 @@ function probeReviewAndFee() {
 const DEAD = ['流程作废', '合同作废', '合同终止']
 
 function probeMultiContract() {
-  const won = list().find((b: any) => b.status === '已中标' && detail(b.id).winContractId != null)
+  const won = list().find(
+    (b: any) => b.bidResult === '已中标' && detail(b.id).winContractId != null
+  )
   ok(!!won, '应存在已中标且已关联合同的项目')
   if (!won) return
   const before = detail(won.id).winContracts as any[]
@@ -552,7 +555,7 @@ function probeMultiContract() {
   eq(after.winContractCode.split('、').length, after.winContracts.length, '合同编号逐份拼接')
 
   // 只能关联已中标项目
-  const notWon = list().find((b: any) => b.status !== '已中标' && b.status !== '项目作废')
+  const notWon = list().find((b: any) => b.bidResult !== '已中标' && !b.voided)
   if (notWon) {
     throws(
       () => call('POST', '/admin/crm/contract/add', { data: { ...base, biddingId: notWon.id } }),

@@ -39,8 +39,10 @@
               >
                 {{ statusTagMap[data.customerStatus]?.label || '未知' }}
               </ElTag>
-              <!-- 查看详情：.stop 阻止冒泡到 ElTree 的 node-click，避免选中逻辑走两遍 -->
+              <!-- 查看详情：.stop 阻止冒泡到 ElTree 的 node-click，避免选中逻辑走两遍；
+                   是否显示由父级按客户详情权限传入 -->
               <ElButton
+                v-if="showDetail"
                 class="node-detail-btn"
                 link
                 type="primary"
@@ -79,6 +81,9 @@
   import { statusTagMap } from '../constants'
 
   defineOptions({ name: 'CustomerTreePanel' })
+
+  // showDetail：是否显示节点上的「详情」按钮（父级按 customer:archive:detail 判定）
+  withDefaults(defineProps<{ showDetail?: boolean }>(), { showDetail: true })
 
   const emit = defineEmits<{
     /** 点击节点：请求父级切换当前查看对象 */

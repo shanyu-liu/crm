@@ -89,8 +89,9 @@ test('已赢单、已输单、已终止、已作废商机不参与判重，空�
   )
 })
 
-test('重复商机审批通过前不创建，审批通过后才生成商机', async () => {
-  const vite = await createServer({
+/** 以 vite ssr 方式加载 mock 模块，每次调用得到独立的模块状态 */
+function createMockServer() {
+  return createServer({
     configFile: false,
     define: { __APP_VERSION__: JSON.stringify('test') },
     plugins: [
@@ -109,6 +110,10 @@ test('重复商机审批通过前不创建，审批通过后才生成商机', as
     server: { middlewareMode: true },
     appType: 'custom'
   })
+}
+
+test('重复商机审批通过前不创建，审批通过后才生成商机', async () => {
+  const vite = await createMockServer()
   try {
     const {
       submitOpportunityDuplicateApprovalMock,
@@ -141,6 +146,53 @@ test('重复商机审批通过前不创建，审批通过后才生成商机', as
       listOpportunityDuplicateRequestsMock().find((item: { id: number }) => item.id === request.id)
         ?.status,
       '已驳回'
+    )
+  } finally {
+    await vite.close()
+  }
+})
+
+/** 构造重复商机审批的冻结表单，仅客户与联系人可变 */
+function duplicateFields(customerId: number, contactName: string) {
+  return {
+    name: `在途限制-${customerId}-${contactName.trim()}`,
+    customerId,
+    customerName: `客户${customerId}`,
+    contactName,
+    source: 4,
+    leadLevel: 'A',
+    leadObtainDate: '2026-11-11',
+    budget: 1,
+    businessTypes: [1],
+    industryLine: '联通',
+    deptId: 1,
+    deptName: '市场部'
+  }
+}
+
+test('重复商机审批在途限制按同申请人 + 同所属客户 + 同联系人姓名', async () => {
+  const vite = await createMockServer()
+  try {
+    const { submitOpportunityDuplicateApprovalMock } = await vite.ssrLoadModule(
+      '/src/mock/opportunityDuplicateApproval.ts'
+    )
+    const matches = [
+      { id: 1, code: 'SJ-1', name: '已有商机', ownerName: '李四', deptName: '市场部' }
+    ]
+    submitOpportunityDuplicateApprovalMock(duplicateFields(10, '张三'), matches)
+    // 同客户 + 同联系人（去首尾空格后相同）不允许再提交
+    assert.throws(
+      () => submitOpportunityDuplicateApprovalMock(duplicateFields(10, ' 张三 '), matches),
+      /该客户联系人已有重复商机创建审批在途/
+    )
+    // 同客户不同联系人、不同客户同联系人均可同时在途
+    assert.equal(
+      submitOpportunityDuplicateApprovalMock(duplicateFields(10, '王五'), matches).status,
+      '审批中'
+    )
+    assert.equal(
+      submitOpportunityDuplicateApprovalMock(duplicateFields(11, '张三'), matches).status,
+      '审批中'
     )
   } finally {
     await vite.close()

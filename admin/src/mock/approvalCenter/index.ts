@@ -65,6 +65,7 @@ import {
   withdrawBidDocReviewTask
 } from './adapters/bidding'
 import {
+  FEE_SOURCE_TYPES,
   listFeeTasks,
   listContractTasks,
   handleFeeTask,
@@ -107,11 +108,14 @@ const SOURCE_TYPES = [
   ['bidDocReview', '标书审核'],
   ['blankDraft', '无合同报备'],
   ['biddingFee', '投标费用'],
+  // 费用延期、超期反馈单列类型（3.5.5.6-5）；导航名与列表行类型名一致
+  ['feeExtension', '费用延期'],
+  ['feeOverdue', '超期反馈'],
   ['biddingResultSubmit', '开标结果'],
   ['biddingVoid', '作废审批'],
   ['materialAudit', '材料上传审核'],
-  // 借阅申请：仅资质证照（标书材料不设借阅）
-  ['materialBorrow', '借阅申请']
+  // 证照借阅：仅资质证照（标书材料不设借阅）；导航名与列表行类型名一致
+  ['materialBorrow', '证照借阅']
 ]
 
 /** 列表来源（一个函数可产出多个 sourceType，如客户适配器产出客户/关键人/经营单元） */
@@ -149,6 +153,8 @@ const HANDLERS = {
   biddingCost: handleBiddingCostTask,
   blankDraft: handleBlankDraftTask,
   biddingFee: handleFeeTask,
+  feeExtension: handleFeeTask,
+  feeOverdue: handleFeeTask,
   biddingVoid: handleBiddingVoidTask,
   biddingResultSubmit: handleBiddingResultSubmitTask,
   materialAudit: handleMaterialAuditTask,
@@ -173,6 +179,8 @@ const DETAILS = {
   bidDocReview: [listBidDocReviewTasks, bidDocReviewDetail],
   blankDraft: [listBlankDraftTasks, blankDraftDetail],
   biddingFee: [listFeeTasks, feeDetail],
+  feeExtension: [listFeeTasks, feeDetail],
+  feeOverdue: [listFeeTasks, feeDetail],
   biddingVoid: [listBiddingVoidTasks, biddingVoidDetail],
   biddingResultSubmit: [listBiddingResultSubmitTasks, biddingResultSubmitDetail],
   materialAudit: [listMaterialAuditTasks, materialAuditDetail],
@@ -187,17 +195,38 @@ function strip(task) {
   return rest
 }
 
-/** 将统一撤回记录叠加到来源任务，确保各来源以一致的终态展示与拦截。 */
+/**
+ * 多节点来源：「我已审批」按各节点的真实通过/驳回结论认人，撤回不会抹掉已处理的前序节点。
+ * 其余来源只有一个审批节点，撤回只能发生在该节点处理之前，撤回单上记的处理人是撤回人而非审批人
+ */
+const MULTI_NODE_SOURCES = new Set([
+  'biddingInit',
+  'biddingCost',
+  'bidDocReview',
+  'contract',
+  'contractChange',
+  'contractArchive',
+  'contractArchiveVoid',
+  'contractArchiveRestore'
+])
+
+/**
+ * 将统一撤回记录叠加到来源任务，确保各来源以一致的终态展示与拦截。
+ * 已撤回的单仍留在处理过前序节点的审批人的「我已审批」中，状态显示「已撤回」
+ */
 function applyWithdrawal(task) {
   const record = getApprovalWithdrawalMock(approvalWithdrawalKey(task.sourceType, task.sourceId))
-  if (!record) return task
+  const withdrawn = !!record || task.status === '已撤回'
+  if (!withdrawn) return task
+  const handled = MULTI_NODE_SOURCES.has(task.sourceType) && !!task._handled
+  if (!record) return { ...task, _handled: handled }
   return {
     ...task,
     status: '已撤回',
     currentNode: '',
     handleable: false,
     _pending: false,
-    _handled: false,
+    _handled: handled,
     _initiated: task._initiated
   }
 }
@@ -229,6 +258,8 @@ const WITHDRAWERS = {
   bidDocReview: withdrawBidDocReviewTask,
   blankDraft: withdrawBlankDraftTask,
   biddingFee: withdrawFeeTask,
+  feeExtension: withdrawFeeTask,
+  feeOverdue: withdrawFeeTask,
   biddingVoid: withdrawBiddingVoidTask,
   biddingResultSubmit: withdrawBiddingResultSubmitTask,
   materialAudit: withdrawMaterialAuditTask,
@@ -364,7 +395,12 @@ export function withdrawApprovalCenterMock(data = {}) {
     (item) => item.sourceType === data.sourceType && String(item.sourceId) === String(data.sourceId)
   )
   if (!task) throw new Error('审批单不存在或已删除')
-  if (!isApplicant(task, op)) throw new Error('仅申请人本人可撤回')
+  // 材料上传审核的申请人即上传人，提示与上传审核列表撤回同口径（D28）；其余来源仍按申请人
+  if (!isApplicant(task, op)) {
+    throw new Error(
+      task.sourceType === 'materialAudit' ? '仅上传人本人可撤回' : '仅申请人本人可撤回'
+    )
+  }
   if (withdrawalRecordOf(task)) throw new Error('该审批已撤回')
   if (task.status !== '待审批') throw new Error('仅审批中的申请可撤回')
   const withdrawer = WITHDRAWERS[task.sourceType]
@@ -379,7 +415,7 @@ export function withdrawApprovalCenterMock(data = {}) {
  * 业务侧只会报「已被处理」，此处先给出准确文案
  */
 function assertNotVoided(data, op) {
-  if (data.sourceType !== 'biddingFee' || !op.isAdmin) return
+  if (!FEE_SOURCE_TYPES.includes(data.sourceType) || !op.isAdmin) return
   const task = listFeeTasks(op).find((t) => String(t.sourceId) === String(data.sourceId))
   if (task && task.status === '待审批' && !task.handleable) {
     throw new Error('该单据已作废，无需处理')

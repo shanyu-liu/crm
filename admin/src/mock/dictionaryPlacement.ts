@@ -14,7 +14,11 @@ import { registerEntityFields } from './auditFieldLabels'
 import { PLACEMENT_CATALOG } from './dict/placementCatalog'
 import { mockFieldPlacements } from './dict/fieldPlacements'
 import { mockDictDefinitions } from './dictionary'
+// 删除绑定前查联动引用：dictionaryLinkage 只依赖审计模块，无环
+import { mockLinkageRules } from './dictionaryLinkage'
 import { dataKeyOf, resolvePlacementDefinition } from './dict/resolveDefinition'
+// 按业务字段汇总绑定：fieldGroups 零依赖，数据由本文件注入，无环
+import { buildDictFieldGroups } from './dict/fieldGroups'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { supportsPlacementField } from '../config/placementFieldSupport'
 
@@ -70,9 +74,18 @@ export function getPlacementCatalogMock() {
  * （'name' 承载 11 种含义、'status' 4 种），单键过滤 849 条绑定会串出 88% 的无关数据。
  * 传入 menu/subPage/subModule 可逐级收窄，三者齐全时即四元组精确定位（definitions 侧实测唯一）。
  * 三者均不传时退化为原单键行为，保持既有调用方兼容。
+ *
+ * 传 definitionId 时按该定义所属的业务字段汇总：取该字段全部定义，按「编码+位置」四元组
+ * 精确关联绑定，同时返回未编排的定义（unplaced），供「管理位置」一个入口同时处理绑定与未编排定义。
+ * 用定义 id 而非 groupKey 作入参：概览抽屉、编排页只持有单条定义，无法自行推出字段身份键。
  */
 export function getFieldPlacementListMock(params = {}) {
-  const { dictCode, menu, subPage, subModule } = params || {}
+  const { dictCode, menu, subPage, subModule, definitionId } = params || {}
+  // 传了 definitionId 就走字段汇总口径，非法 id（0、负数、非整数）返回空结构，不退化为单键查询
+  if (definitionId != null && definitionId !== '') {
+    const id = Number(definitionId)
+    return Number.isInteger(id) && id > 0 ? getGroupPlacementList(id) : { list: [], unplaced: [] }
+  }
   if (!dictCode) return { list: [] }
   const list = mockFieldPlacements
     .filter(
@@ -84,6 +97,40 @@ export function getFieldPlacementListMock(params = {}) {
     )
     .sort((a, b) => b.id - a.id)
   return { list }
+}
+
+/**
+ * 按业务字段汇总位置绑定
+ *
+ * 取该字段全部定义，按四元组精确关联绑定（与字段表「使用范围」同口径）：
+ * - list：已编排的绑定，附带所属定义 id、定义状态与位置类型（表单 / 列表列）
+ * - unplaced：没有任何绑定的定义，不在任何页面生效，供「去编排」或删除
+ * 定义不存在时返回空结果，不抛错（定义可能刚被删除）。
+ */
+function getGroupPlacementList(definitionId) {
+  const group = buildDictFieldGroups(mockDictDefinitions, mockFieldPlacements, []).find((g) =>
+    g.positions.some((p) => p.definitionId === definitionId)
+  )
+  if (!group) return { list: [], unplaced: [] }
+  const placementById = new Map(mockFieldPlacements.map((p) => [p.id, p]))
+  const list = []
+  const unplaced = []
+  for (const pos of group.positions) {
+    const placement = pos.placementId === null ? undefined : placementById.get(pos.placementId)
+    if (!placement) {
+      unplaced.push({ ...pos })
+      continue
+    }
+    list.push({
+      ...placement,
+      definitionId: pos.definitionId,
+      definitionStatus: pos.status,
+      nodeKind: pos.nodeKind
+    })
+  }
+  // 与单键查询一致：按创建先后倒序，新绑定排前面
+  list.sort((a, b) => b.id - a.id)
+  return { list, unplaced }
 }
 
 /**
@@ -223,10 +270,21 @@ export function updateFieldPlacementStatusMock(id, status) {
   return true
 }
 
-/** 删除字段位置绑定 */
+/**
+ * 删除字段位置绑定（字典页删除位置绑定、编排画布移除字段共用此接口）
+ * 被联动规则用作目标字段或条件字段时拒绝：删了规则仍指向已不存在的字段
+ */
 export function deleteFieldPlacementMock(id) {
   const index = mockFieldPlacements.findIndex((p) => p.id === id)
   if (index === -1) throw new Error('位置绑定不存在')
+  const linked = mockLinkageRules.filter(
+    (r) =>
+      Number(r.targetPlacementId) === Number(id) ||
+      (r.conditions || []).some((c) => Number(c.sourcePlacementId) === Number(id))
+  )
+  if (linked.length) {
+    throw new Error(`该字段被 ${linked.length} 条联动规则引用，请先修改或删除相关联动规则`)
+  }
   const removed = mockFieldPlacements[index]
   mockFieldPlacements.splice(index, 1)
   // 记录删除操作日志

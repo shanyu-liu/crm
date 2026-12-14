@@ -25,10 +25,10 @@
       :hidden-codes="EDIT_HIDDEN_CODES"
       @loaded="onLoaded"
     >
-      <!-- 市场负责人从组织架构选择，沿用已保存的姓名字段。 -->
+      <!-- 市场负责人从组织架构选择，按人员编号保存；同名人员附工号，历史原文照原样回显 -->
       <template #field:marketOwner="{ value, set }">
         <ElSelect
-          :model-value="(value as string[]) || []"
+          :model-value="(value as MarketOwnerValue[]) || []"
           multiple
           filterable
           fit-input-width
@@ -38,7 +38,12 @@
           @update:model-value="set"
         >
           <ElOption
-            v-for="user in buildBidDocPersonOptions(userOptions, (value as string[]) || [])"
+            v-for="user in buildMarketOwnerOptions(
+              userOptions,
+              personLookup,
+              savedMarketOwnerRefs,
+              (value as MarketOwnerValue[]) || []
+            )"
             :key="user.value"
             :label="user.label"
             :value="user.value"
@@ -52,6 +57,7 @@
           filterable
           fit-input-width
           clearable
+          :disabled="ownerLocked"
           placeholder="请选择投标负责人"
           style="width: 100%"
           @update:model-value="(v: any) => onOwnerChange(v, set)"
@@ -59,11 +65,14 @@
           <ElOption
             v-for="u in withCurrent(value, fixedModel.ownerName)"
             :key="u.id"
-            :label="u.name"
+            :label="personOptionLabel(u)"
             :value="u.id"
             :disabled="u.disabled"
           />
         </ElSelect>
+        <div v-if="ownerLocked" class="owner-hint">
+          商机转化立项的投标负责人为立项分配指定的人，需更换请在立项分配中改派
+        </div>
       </template>
       <!-- 交付负责人：从组织架构多选，保存人员 ID。 -->
       <template #field:deliveryOwnerId="{ value, set }">
@@ -80,7 +89,7 @@
           <ElOption
             v-for="u in withCurrentDeliveryOwners((value as number[]) || [])"
             :key="u.id"
-            :label="u.name"
+            :label="personOptionLabel(u)"
             :value="u.id"
           />
         </ElSelect>
@@ -132,7 +141,6 @@
           filterable
           fit-input-width
           clearable
-          :disabled="frozen"
           placeholder="请选择到期后重新招标的原合同"
           style="width: 100%"
           @update:model-value="(v: any) => onOriginalContractChange(v, set)"
@@ -206,23 +214,33 @@
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { fieldKey } from '@/components/DynamicForm/fieldKey'
   import { addBidding, updateBidding, type Bidding } from '@/api/bidding'
+  import { parseRegionPath } from '@/utils/constants/chinaRegion'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
-  import { getDeliveryOwnerIds, splitBiddingOwnerNames } from '@/utils/biddingOwners'
+  import {
+    buildMarketOwnerOptions,
+    createPersonLookup,
+    fromMarketOwnerValues,
+    getDeliveryOwnerIds,
+    getMarketOwnerRefs,
+    splitBiddingOwnerNames,
+    toMarketOwnerValues,
+    type MarketOwnerValue,
+    type PersonArchiveItem
+  } from '@/utils/biddingOwners'
+  import { personOptionLabel } from '@/utils/importPerson'
   import { getContractList, getContractDetail } from '@/api/contract'
   import { isVoidedStatus } from '@/config/contractRules'
   import { getBiddingUnitSubjectList } from '@/api/biddingUnitSubject'
   import { getCustomerOptions } from '@/api/customer'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import BidDocAttachmentField from './BidDocAttachmentField.vue'
-  import { buildBidDocPersonOptions } from './bidDocPersonOptions'
   import type { BidDocAttachment } from '@/api/bidDocument'
   import {
     PROJECT_TYPE_OPTIONS,
     BID_TYPE_OPTIONS,
     BID_TYPE_NEW,
     BID_TYPE_RENEWAL,
-    SUBMITTED_STATUSES,
     UPLOAD_OWNED_CODES,
     BASIC_DERIVED_CODES,
     BASIC_FORM_HIDDEN_CODES,
@@ -258,6 +276,9 @@
     bidType?: string
     /** 预填原合同 ID：沿来源商机 → 线索 → 到期合同的溯源链带出 */
     originalContractId?: number | null
+    /** 投标负责人：立项分配指定的人，表单内锁定不可改 */
+    ownerId?: number | null
+    ownerName?: string
   }
 
   const props = defineProps<{
@@ -292,14 +313,14 @@
   }
 
   const isEditing = computed(() => !!props.editData)
+  // 商机转化的项目投标负责人随立项分配走，表单内锁定；要换人只能到立项分配改派
+  const ownerLocked = computed(
+    () => (!isEditing.value && !!props.prefill) || props.editData?.createType === '商机转化'
+  )
   const displayResult = computed(() =>
     props.quick ? QUICK_BID_RESULT : props.editData?.bidResult || ''
   )
   const displayResultTagType = computed(() => statusTagMap[displayResult.value]?.tagType || 'info')
-  // 已投标及之后关键字段冻结（标的性质/原合同/投标状态）
-  const frozen = computed(
-    () => !!props.editData && SUBMITTED_STATUSES.includes(props.editData.status as any)
-  )
 
   // 编码枚举选项注入引擎：项目类型为「值=标签」的字符串枚举（行业线随客户带出走只读插槽，不需候选）；
   // 投标单位候选来自投标单位主体配置，异步拉取后经此 computed 注入
@@ -314,12 +335,20 @@
     ownerName: ''
   })
 
-  // 项目负责人候选（系统用户）
-  const userOptions = ref<Array<{ id: number; name: string }>>([])
+  // 项目负责人候选（系统用户，仅启用人员）
+  const userOptions = ref<Array<{ id: number; name: string; code?: string }>>([])
+  // 全部人员档案（含停用人员）：市场负责人同名判定范围，与服务端展示口径一致
+  const allUsers = ref<PersonArchiveItem[]>([])
+  const personLookup = computed(() => createPersonLookup(allUsers.value))
+  // 项目已保存的市场负责人条目：供下拉补回当前仍选中的停用人员与历史原文
+  const savedMarketOwnerRefs = computed(() =>
+    props.editData ? getMarketOwnerRefs(props.editData, personLookup.value) : []
+  )
 
   /** 下拉选项：启用人员；当前值是已停用人员时补一项禁用选项，避免回显成裸编号 */
   function withCurrent(id: unknown, name: string) {
-    const list: Array<{ id: number; name: string; disabled?: boolean }> = userOptions.value
+    const list: Array<{ id: number; name: string; code?: string; disabled?: boolean }> =
+      userOptions.value
     if (id == null || id === '' || list.some((u) => u.id === Number(id))) return list
     return [{ id: Number(id), name: `${name || id}（已停用）`, disabled: true }, ...list]
   }
@@ -351,8 +380,11 @@
   const originalContractOptions = ref<
     Array<{ id: number; name: string; code: string; expiryDate: string; stale?: boolean }>
   >([])
-  // 续标认定窗口（月），来自续标认定规则单例；拉取失败时用 12 兜底与服务端缺省一致
-  const renewalWindowMonths = ref(12)
+  // 续标认定窗口（月），来自续标认定规则单例；未配置时沿用 12 个月缺省（与服务端一致），
+  // 读取失败时置 null：不按任何窗口判断，改为提示读取失败原因
+  const renewalWindowMonths = ref<number | null>(12)
+  /** 续标认定规则读取失败时的提示文案（断档提示位展示） */
+  const RENEWAL_RULE_LOAD_FAILED = '续标认定规则读取失败，未判断原合同是否超出续标认定窗口'
   // 原合同编号在编排里是为详情态准备的（详情按名称/编号两行展示），它是读取时反查派生的
   // 只读值、不落存储，编辑表单里出现只会让人以为能填，故在此屏掉。
   // 中标合同名称/编号同理：权威在合同侧（签收入合同时选定本项目），招投标侧只读反查
@@ -376,14 +408,15 @@
   // 与立项审批回显共用（见 constants BASIC_FORM_HIDDEN_CODES）
   const EDIT_HIDDEN_CODES = BASIC_FORM_HIDDEN_CODES
 
-  /** 拉取组织架构中已启用的人员，供项目负责人选择。 */
+  /** 拉取组织架构中已启用的人员供负责人选择，另拉全部人员档案供市场负责人同名判定。 */
   async function loadUsers() {
-    try {
-      const list = await fetchAllPages((p) => getUserList({ status: 1, ...p }))
-      userOptions.value = list.map((u: any) => ({ id: u.id, name: u.name }))
-    } catch {
-      userOptions.value = []
-    }
+    const toItem = (u: any) => ({ id: u.id, name: u.name, code: u.code || '' })
+    const [active, all] = await Promise.allSettled([
+      fetchAllPages((p) => getUserList({ status: 1, ...p })),
+      fetchAllPages((p) => getUserList({ ...p }))
+    ])
+    userOptions.value = active.status === 'fulfilled' ? active.value.map(toItem) : []
+    allUsers.value = all.status === 'fulfilled' ? all.value.map(toItem) : []
   }
 
   /** 拉取客户档案供所属客户选择，就绪后补齐当前客户的回显与行业线 */
@@ -414,7 +447,7 @@
   function syncCustomerDerived() {
     const rt = runtimeRef.value
     if (!rt) return
-    const id = rt.getModel().customerId as number | undefined
+    const id = rt.getValue('customerId') as number | undefined
     if (id == null) return
     let picked = customerOptions.value.find((c) => c.id === id)
     if (!picked && props.editData?.customerId === id) {
@@ -456,7 +489,7 @@
       bidderUnitOptions.value = []
     }
     // 编辑态若已选主体已被停用/改名而不在候选内，补一条占位保证下拉正确回显
-    ensureBidderUnitOption(runtimeRef.value?.getModel().bidderUnit as string | undefined)
+    ensureBidderUnitOption(runtimeRef.value?.getValue('bidderUnit') as string | undefined)
   }
 
   /** 已选投标单位不在候选列表内时补一条，避免下拉回显为空 */
@@ -470,7 +503,7 @@
    * 拉取原合同候选（续标凭据）
    *
    * 只排作废态：到期/在履行的都可能重新招标（提前一年招标是常态，不能只收已到期的），
-   * 排序按到期日倒序，让最近到期的排在最前——续标场景九成挂的是刚到期或即将到期那份
+   * 排序按到期日倒序，让最近到期的排在最前——续标场景绝大多数关联的是刚到期或即将到期那份
    */
   async function loadOriginalContracts() {
     try {
@@ -488,14 +521,14 @@
       originalContractOptions.value = []
     }
     await ensureOriginalContractOption(
-      runtimeRef.value?.getModel().originalContractId as number | undefined
+      runtimeRef.value?.getValue('originalContractId') as number | undefined
     )
     // 候选就绪后补齐预填原合同的名称/到期日（新建态预填先于候选到达时的兜底）
     syncOriginalContractSnapshot()
   }
 
   /**
-   * 编辑态若已挂原合同不在候选内，补一条占位保证下拉正确回显
+   * 编辑态若已关联的原合同不在候选内，补一条占位保证下拉正确回显
    *
    * 不在候选里有两种成因，后果相反，所以必须回查详情区分：
    * - 合同已作废 → 确实不能再当续标凭据，标 stale 让提交拦下
@@ -533,7 +566,8 @@
       const { data } = await getRenewalWindowRule()
       if (data?.windowMonths) renewalWindowMonths.value = data.windowMonths
     } catch {
-      // 配置拉不到时保留 12 个月缺省，软提示照常工作
+      // 读取失败不设缺省窗口：断档提示位改为提示读取失败原因
+      renewalWindowMonths.value = null
     }
   }
 
@@ -555,23 +589,30 @@
   }
 
   /**
-   * 断档软提示：原合同到期日距今超过认定窗口时给出文案，不阻断提交
+   * 断档软提示：原合同到期日距立项日超过认定窗口时给出文案，不阻断提交（3.5.8.7-6）
    *
-   * 取「距今」而非「距立项日」——新建态还没有立项日，编辑态的 createTime 也不可改，
-   * 两者在正常经办节奏下差异不大，不值得为此把口径复杂化
+   * 立项日取立项审批通过时间（initApprovedTime）；新建态与审批通过前没有立项日，不提示。
+   * 复制出的项目按自己的申请单取，不沿用源项目
    */
   const gapHint = computed(() => {
-    const expiry = runtimeRef.value?.getModel().originalContractExpiryDate as string | undefined
+    const approved = props.editData?.initApprovedTime
+    if (!approved) return ''
+    const expiry = runtimeRef.value?.getValue('originalContractExpiryDate') as string | undefined
     if (!expiry) return ''
     const expiryTime = new Date(expiry.replace(/-/g, '/')).getTime()
     if (Number.isNaN(expiryTime)) return ''
-    const months = (Date.now() - expiryTime) / (1000 * 60 * 60 * 24 * 30.44)
-    if (months <= renewalWindowMonths.value) return ''
+    // 立项日解析失败（如后端改回 ISO 格式）时不提示，不能悄悄改用今天，否则基准错了也看不出
+    const baseTime = new Date(approved.replace(/-/g, '/')).getTime()
+    if (Number.isNaN(baseTime)) return ''
+    const windowMonths = renewalWindowMonths.value
+    if (windowMonths === null) return RENEWAL_RULE_LOAD_FAILED
+    const months = (baseTime - expiryTime) / (1000 * 60 * 60 * 24 * 30.44)
+    if (months <= windowMonths) return ''
     // 向上取整而非向下：窗口是整数且已判定 months > 窗口，ceil 恒 ≥ 窗口+1，
     // 保证文案里的月数严格大于窗口值。用 floor 会让 12.9 个月配 12 个月窗口
     // 显示成「已到期约 12 个月，超出窗口（12 个月）」——两个 12 自相矛盾，
     // 而 (窗口, 窗口+1) 这个区间正是刚超窗、最需要提示的那批
-    return `原合同已到期约 ${Math.ceil(months)} 个月，超出续标认定窗口（${renewalWindowMonths.value} 个月），请确认是否确为同一标的的延续`
+    return `原合同已到期约 ${Math.ceil(months)} 个月，超出续标认定窗口（${windowMonths} 个月），请确认是否确为同一标的的延续`
   })
 
   /** 拉取合同列表供关联合同选择 */
@@ -587,7 +628,7 @@
       contractOptions.value = []
     }
     // 拉取完成后，确保编辑态已选合同能正确回显
-    ensureContractOption(runtimeRef.value?.getModel().contractId as number | undefined)
+    ensureContractOption(runtimeRef.value?.getValue('contractId') as number | undefined)
   }
 
   /** 选择投标负责人时：写回引擎模型并同步负责人姓名 */
@@ -623,8 +664,9 @@
         budget: d.budget ?? undefined,
         targetAmount: d.targetAmount ?? undefined,
         projectType: d.projectType ?? '',
-        region: d.region || '',
-        marketOwner: splitBiddingOwnerNames(d.marketOwner),
+        // 所属地区为省市数组；审批快照等旧数据可能仍是文本，按省市数据解析，对不上的清空
+        region: parseRegionPath(d.region),
+        marketOwner: toMarketOwnerValues(getMarketOwnerRefs(d, personLookup.value)),
         ownerId: d.ownerId ?? undefined,
         deliveryOwnerId: getDeliveryOwnerIds(d),
         industryLine: d.industryLine || '',
@@ -656,9 +698,10 @@
         budget: props.prefill?.budget ?? undefined,
         targetAmount: undefined,
         projectType: '',
-        region: '',
+        region: [],
         marketOwner: [],
-        ownerId: undefined,
+        // 商机转化：投标负责人取立项分配指定的人（锁定）；独立新建留空，提交时服务端取当前登录人
+        ownerId: props.prefill?.ownerId ?? undefined,
         deliveryOwnerId: [],
         industryLine: '',
         // 标的性质与原合同：来源商机由「合同到期」线索转来时自动预填为续标，
@@ -671,7 +714,8 @@
         announcementInfo: '',
         attachments: []
       })
-      fixedModel.ownerName = ''
+      // 被分配人已停用时下拉靠此姓名回显
+      fixedModel.ownerName = props.prefill?.ownerName || ''
       // 预填的原合同需补齐名称与到期日快照：候选可能还没拉回来，
       // 故这里只在候选已就绪时同步，未就绪的由 loadOriginalContracts 完成后补
       syncOriginalContractSnapshot()
@@ -684,7 +728,7 @@
   function syncOriginalContractSnapshot() {
     const rt = runtimeRef.value
     if (!rt) return
-    const id = rt.getModel().originalContractId as number | undefined
+    const id = rt.getValue('originalContractId') as number | undefined
     if (id == null) return
     const picked = originalContractOptions.value.find((c) => c.id === id)
     if (!picked) return
@@ -711,7 +755,12 @@
     const rt = runtimeRef.value
     if (!rt) return false
     const loose = isLooseMode(mode)
-    const preModel = rt.getModel() as Partial<Bidding>
+    // 前置校验是「读值」：用 getValue 取，避免字段权限只读键被 getModel 剔除后误判为空
+    const preModel = {
+      name: rt.getValue('name'),
+      bidType: rt.getValue('bidType'),
+      originalContractId: rt.getValue('originalContractId')
+    } as Partial<Bidding>
     if (loose) {
       if (!String(preModel.name ?? '').trim()) {
         ElMessage.warning('保存草稿至少需填写项目名称')
@@ -724,14 +773,14 @@
     // 续标业务校验：引擎联动只负责把原合同标成必填，「凭据必须是有效合同」这条得显式写
     if (preModel.bidType === BID_TYPE_RENEWAL) {
       if (preModel.originalContractId == null) {
-        ElMessage.warning('续标必须挂上到期后重新招标的原合同，挂不上的请按新标立项')
+        ElMessage.warning('续标必须关联到期后重新招标的原合同；无可关联的原合同时请按新标立项')
         return false
       }
       const picked = originalContractOptions.value.find((c) => c.id === preModel.originalContractId)
       // 候选已排除作废态，找不到（或只找到编辑态补的占位）即意味着这份合同不再可用。
       // 占位必须一并拦下：它是为了回显补进候选的，不代表合同真的还在有效候选里
       if (!picked || picked.stale) {
-        ElMessage.warning('所选原合同已不可用（可能已作废），请重新选择')
+        ElMessage.warning('所选原合同已不可用，请重新选择')
         return false
       }
     }
@@ -739,14 +788,16 @@
       submitting.value = true
       const model = rt.getModel()
       const deliveryOwnerIds = (model.deliveryOwnerId as number[]) || []
-      const marketOwnerNames = (model.marketOwner as string[]) || []
       const payload: Record<string, unknown> = {
         ...model,
-        marketOwner: marketOwnerNames.join('、'),
+        // 市场负责人按人员编号提交，姓名由服务端按编号取档案；展示串是派生值，不提交
+        marketOwners: fromMarketOwnerValues((model.marketOwner as MarketOwnerValue[]) || []),
         deliveryOwnerIds,
         deliveryOwnerId: deliveryOwnerIds[0] ?? null,
         ownerName: fixedModel.ownerName
       }
+      // 表单里的市场负责人是下拉值数组，已换成 marketOwners 提交
+      delete payload.marketOwner
       if (mode === 'quick') payload.bidResult = QUICK_BID_RESULT
       // 上传招标文件维护的字段：引擎会按编排给隐藏字段初始化空值，必须剔除，
       // 否则编辑保存会把上传时填好的时间覆盖成空
@@ -755,8 +806,7 @@
       let saved: Bidding
       if (props.editData && props.editData.id) {
         const editPayload: Record<string, unknown> = { ...payload, id: props.editData.id }
-        // 基本信息编辑不写入流程状态或结果，避免覆盖结果登记与审批推进。
-        delete editPayload.status
+        // 基本信息编辑不写入投标结果，避免覆盖结果登记。
         delete editPayload.bidResult
         const { data } = await updateBidding(editPayload as any)
         saved =
@@ -826,6 +876,14 @@
       font-size: 12px;
       line-height: 1.5;
       color: var(--el-color-warning);
+    }
+
+    // 负责人锁定说明：与来源商机锁定提示同为次要说明文字
+    .owner-hint {
+      margin-top: 4px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--el-text-color-secondary);
     }
   }
 </style>

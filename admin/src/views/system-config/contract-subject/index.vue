@@ -40,7 +40,7 @@
           <ElInput v-model="filter.financeCode" placeholder="按财务编码搜索" clearable />
         </ElFormItem>
         <ElFormItem label="创建人">
-          <ElInput v-model="filter.creatorName" placeholder="按创建人搜索" clearable />
+          <RemotePersonSelect v-model="filter.creatorId" placeholder="请选择创建人" />
         </ElFormItem>
         <ElFormItem label="创建时间">
           <ElDatePicker
@@ -59,12 +59,16 @@
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
         <div class="header-actions">
-          <ElButton :icon="Document" :loading="exporting" @click="handleExport"
+          <ElButton v-if="can('export')" :icon="Document" :loading="exporting" @click="handleExport"
             >导出 Excel</ElButton
           >
-          <ElButton :icon="Upload" @click="handleOpenImport">批量导入</ElButton>
-          <ColumnSettings v-model="checkList" @reset="resetColumns" />
-          <ElButton type="primary" :icon="Plus" @click="handleAdd">新增合同主体</ElButton>
+          <ElButton v-if="can('import')" :icon="Upload" @click="handleOpenImport">
+            批量导入
+          </ElButton>
+          <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+          <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd">
+            新增合同主体
+          </ElButton>
         </div>
       </div>
       <div class="table-container">
@@ -82,17 +86,31 @@
           empty-text="暂无合同主体"
           @columns-loaded="onColumnsLoaded"
         >
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleEdit(row as ContractSubject)"
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('edit')"
+              link
+              type="primary"
+              @click="handleEdit(row as ContractSubject)"
               >编辑</ElButton
             >
-            <ElButton link type="primary" @click="handleToggleStatus(row as ContractSubject)">
+            <ElButton
+              v-if="can('enable')"
+              link
+              type="primary"
+              @click="handleToggleStatus(row as ContractSubject)"
+            >
               {{ row.status === 1 ? '停用' : '启用' }}
             </ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as ContractSubject)"
+            <ElButton
+              v-if="can('delete')"
+              link
+              type="danger"
+              @click="handleDelete(row as ContractSubject)"
               >删除</ElButton
             >
             <AuditLogButton
+              v-if="can('audit-log')"
               entity-type="contractSubject"
               :entity-id="(row as ContractSubject).id"
             />
@@ -142,6 +160,7 @@
     type ContractSubject
   } from '@/api/contractSubject'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemotePersonSelect from '@/components/business/RemotePersonSelect/index.vue'
   import { useContractSubjectExport } from './exportConfig'
   import { loadSubjectImportFields, enrichSubjectRow, submitSubjectRow } from './importConfig'
   import SubjectFormDialog from './components/SubjectFormDialog.vue'
@@ -154,8 +173,16 @@
   import { useDictOptions } from '@/composables/useDictOptions'
   import type { ImportFieldDef } from '@/utils/importExcel'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'ContractSubject' })
+
+  // 按钮权限：编辑、启停、删除、操作日志全部无权限时隐藏操作列
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:contract-subject:${action}`)
+  const hasAnyRowAction = computed(() =>
+    ['edit', 'enable', 'delete', 'audit-log'].some((a) => can(a))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {
@@ -197,7 +224,8 @@
     registerPlace: string
     dataCode: string
     financeCode: string
-    creatorName: string
+    /** 创建人人员档案编号（D82） */
+    creatorId: number | null
     dateRange: [string, string] | undefined
   }>({
     code: '',
@@ -206,7 +234,7 @@
     registerPlace: '',
     dataCode: '',
     financeCode: '',
-    creatorName: '',
+    creatorId: null,
     dateRange: undefined
   })
   const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
@@ -229,7 +257,7 @@
       registerPlace: filter.registerPlace || undefined,
       dataCode: filter.dataCode || undefined,
       financeCode: filter.financeCode || undefined,
-      creatorName: filter.creatorName || undefined,
+      creatorId: filter.creatorId ?? undefined,
       startTime: filter.dateRange?.[0],
       endTime: filter.dateRange?.[1]
     }
@@ -274,7 +302,7 @@
     filter.registerPlace = ''
     filter.dataCode = ''
     filter.financeCode = ''
-    filter.creatorName = ''
+    filter.creatorId = null
     filter.dateRange = undefined
     pagination.page = 1
     fetchList()
@@ -321,7 +349,7 @@
   async function handleDelete(row: ContractSubject) {
     try {
       await ElMessageBox.confirm(
-        `确定删除合同主体"${row.subjectName}"吗？删除后将无法恢复。`,
+        `确定删除合同主体「${row.subjectName}」吗？删除后将无法恢复。`,
         '提示',
         { type: 'warning' }
       )

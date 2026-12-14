@@ -37,9 +37,12 @@
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
+        <!-- 工具栏按钮按 perm:role:* 按钮权限显隐 -->
+        <ElButton v-if="can('export')" :icon="Document" :loading="exporting" @click="handleExport"
+          >导出 Excel</ElButton
+        >
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
       </div>
 
       <div class="table-container">
@@ -55,13 +58,26 @@
           empty-text="暂无角色数据"
           @columns-loaded="onColumnsLoaded"
         >
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleEdit(row as RoleItem)">编辑</ElButton>
-            <ElButton link type="primary" @click="handleAssignPermissions(row as RoleItem)"
+          <!-- 操作列按 perm:role:* 按钮权限显隐；无任一行内权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton v-if="can('edit')" link type="primary" @click="handleEdit(row as RoleItem)"
+              >编辑</ElButton
+            >
+            <ElButton
+              v-if="can('assign')"
+              link
+              type="primary"
+              @click="handleAssignPermissions(row as RoleItem)"
               >分配权限</ElButton
             >
-            <ElButton link type="danger" @click="handleDelete(row as RoleItem)">删除</ElButton>
-            <AuditLogButton entity-type="role" :entity-id="(row as RoleItem).id" />
+            <ElButton v-if="can('delete')" link type="danger" @click="handleDelete(row as RoleItem)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="role"
+              :entity-id="(row as RoleItem).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -112,53 +128,34 @@
       size="1600px"
       @closed="resetPermissionForm"
     >
-      <div class="permission-tree-container">
-        <div class="tree-header">
-          <ElCheckbox
-            v-model="checkAll"
-            :indeterminate="isIndeterminate"
-            @change="handleCheckAllChange"
-          >
-            全选/不全选
-          </ElCheckbox>
-          <ElButton link @click="handleExpandAll">
-            {{ isTreeExpanded ? '折叠' : '展开' }}
-          </ElButton>
-        </div>
-        <ElTree
-          ref="treeRef"
-          :data="menuTreeData"
-          :props="{ label: 'name', children: 'children' }"
-          node-key="id"
-          show-checkbox
-          :default-expand-all="isTreeExpanded"
-          :default-checked-keys="checkedMenuIds"
-          @check="handleTreeCheck"
-        />
-      </div>
+      <!-- 菜单权限与字段权限分页签，确定时两者一并保存 -->
+      <ElTabs v-model="permissionTab">
+        <ElTabPane label="菜单权限" name="menu">
+          <MenuPermTab ref="menuTabRef" :role-id="currentRole?.id ?? null" />
+        </ElTabPane>
+        <ElTabPane label="字段权限" name="field">
+          <FieldPermTab ref="fieldTabRef" :role-id="currentRole?.id ?? null" />
+        </ElTabPane>
+      </ElTabs>
       <template #footer>
         <ElButton @click="permissionDialogVisible = false">取消</ElButton>
-        <ElButton type="primary" @click="handleSubmitPermissions">确定</ElButton>
+        <ElButton type="primary" :loading="permissionSaving" @click="handleSubmitPermissions">
+          确定
+        </ElButton>
       </template>
     </ElDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, onMounted, computed, nextTick } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Plus, Document } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useRoleExport } from './exportConfig'
-  import {
-    getRoleList,
-    addRole,
-    updateRole,
-    deleteRole,
-    getRoleMenus,
-    setRoleMenus,
-    getMenuTree
-  } from '@/api/permission'
+  import { getRoleList, addRole, updateRole, deleteRole } from '@/api/permission'
+  import MenuPermTab from './components/MenuPermTab.vue'
+  import FieldPermTab from './components/FieldPermTab.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
@@ -166,12 +163,21 @@
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { useAuth } from '@/composables/useAuth'
+
+  // 按钮权限：perm:role:{动作}，超管由 hasAuth 内部放行；编辑（含表单里改状态）只看 edit
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`perm:role:${action}`)
+  const hasAnyRowAction = computed(() =>
+    ['edit', 'assign', 'delete', 'audit-log'].some((a) => can(a))
+  )
 
   // 状态选项（筛选与表单共用）取数据字典「角色状态」
   // 表单用 optionsWithCurrent：补回当前值对应的已停用项，编辑存量记录时照常回显
   const { options: statusOptions, optionsWithCurrent: statusFormOptions } =
     useDictOptions('role_status')
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'PermissionRole' })
 
@@ -206,12 +212,6 @@
     updateTime: string
   }
 
-  interface MenuItem {
-    id: number
-    name: string
-    children?: MenuItem[]
-  }
-
   const filterForm = reactive({
     code: '',
     keyword: '',
@@ -241,12 +241,10 @@
   // 权限分配
   const permissionDialogVisible = ref(false)
   const currentRole = ref<RoleItem | null>(null)
-  const menuTreeData = ref<MenuItem[]>([])
-  const treeRef = ref()
-  const checkedMenuIds = ref<number[]>([])
-  const checkAll = ref(false)
-  const isIndeterminate = ref(false)
-  const isTreeExpanded = ref(true)
+  const permissionTab = ref<'menu' | 'field'>('menu')
+  const permissionSaving = ref(false)
+  const menuTabRef = ref<InstanceType<typeof MenuPermTab>>()
+  const fieldTabRef = ref<InstanceType<typeof FieldPermTab>>()
 
   /** 构造查询参数：列表与导出共用，避免筛选项两处维护漂移 */
   const buildQuery = () => ({
@@ -366,123 +364,64 @@
     Object.assign(form, { id: undefined, label: '', roleName: '', remark: '', status: 1 })
   }
 
-  const handleAssignPermissions = async (row: RoleItem) => {
+  // 分配权限：两个页签按 roleId 自动加载回显，关闭弹窗时置空 currentRole 触发页签清空
+  const handleAssignPermissions = (row: RoleItem) => {
+    permissionTab.value = 'menu'
     currentRole.value = row
     permissionDialogVisible.value = true
-    try {
-      const [menuRes, permsRes] = await Promise.all([getMenuTree(), getRoleMenus(row.id)])
-      menuTreeData.value = menuRes.data || []
-      // 只回显叶子：保存时连半选父节点一起存，非 check-strictly 树回显父节点会深度勾选全部子菜单，
-      // 用户原样点确定就把没授权的子菜单写进权限。父节点的全选/半选由叶子状态自动推出
-      const leafIds = new Set(getLeafMenuIds(menuTreeData.value))
-      const granted: number[] = permsRes.data || []
-      checkedMenuIds.value = granted.filter((id) => leafIds.has(id))
-      // 「授了父节点但子菜单一个没授」（如父菜单下后加了子菜单）在树上显示不出来，原样保存会丢掉
-      // 父节点权限；非 check-strictly 树又无法只勾父不勾子，故提示用户确认后再保存
-      const orphanParents = findGrantedParentsWithoutChild(menuTreeData.value, new Set(granted))
-      if (orphanParents.length) {
-        ElMessage.warning(
-          `「${orphanParents.join('、')}」已授权但其下级菜单均未授权，树上无法显示，请勾选所需下级后再保存`
-        )
-      }
-      // 弹窗不销毁时树实例复用，default-checked-keys 只在初次渲染生效，须显式设置
-      await nextTick()
-      treeRef.value?.setCheckedKeys(checkedMenuIds.value)
-      updateCheckAllStatus()
-    } catch {
-      ElMessage.error('获取权限数据失败')
-    }
   }
 
-  const handleExpandAll = () => {
-    isTreeExpanded.value = !isTreeExpanded.value
-    const nodes = treeRef.value?.store?.nodesMap
-    if (nodes) {
-      Object.values(nodes).forEach((node: any) => {
-        node.expanded = isTreeExpanded.value
-      })
-    }
-  }
-
-  const handleCheckAllChange = (val: any) => {
-    if (val) {
-      treeRef.value?.setCheckedKeys(getAllMenuIds(menuTreeData.value))
-    } else {
-      treeRef.value?.setCheckedKeys([])
-    }
-    isIndeterminate.value = false
-  }
-
-  const getAllMenuIds = (menus: MenuItem[]): number[] => {
-    const ids: number[] = []
-    const traverse = (items: MenuItem[]) => {
-      items.forEach((item) => {
-        ids.push(item.id)
-        if (item.children?.length) traverse(item.children)
-      })
-    }
-    traverse(menus)
-    return ids
-  }
-
-  /** 已授权、有子节点、但子孙一个都没授权的菜单名称（授权树回显不出这种形态） */
-  const findGrantedParentsWithoutChild = (menus: MenuItem[], granted: Set<number>): string[] => {
-    const out: string[] = []
-    // 返回该子树内是否有任一节点被授权
-    const walk = (item: MenuItem): boolean => {
-      const kids = item.children || []
-      const anyKid = kids.map(walk).some(Boolean)
-      if (kids.length && granted.has(item.id) && !anyKid) out.push(item.name)
-      return granted.has(item.id) || anyKid
-    }
-    menus.forEach(walk)
-    return out
-  }
-
-  /** 叶子菜单 id（无子节点的节点），供授权树回显 */
-  const getLeafMenuIds = (menus: MenuItem[]): number[] => {
-    const ids: number[] = []
-    const traverse = (items: MenuItem[]) => {
-      items.forEach((item) => {
-        if (item.children?.length) traverse(item.children)
-        else ids.push(item.id)
-      })
-    }
-    traverse(menus)
-    return ids
-  }
-
-  const handleTreeCheck = () => {
-    updateCheckAllStatus()
-  }
-
-  const updateCheckAllStatus = () => {
-    const checkedCount = treeRef.value?.getCheckedKeys()?.length || 0
-    const allCount = getAllMenuIds(menuTreeData.value).length
-    checkAll.value = checkedCount === allCount
-    isIndeterminate.value = checkedCount > 0 && checkedCount < allCount
-  }
-
+  /**
+   * 确定：菜单权限与字段权限一并保存。两个页签都加载成功才提交，避免只存一半；
+   * 先存菜单再存字段，不做回滚：任一步失败即按步骤提示并保留抽屉，重试时两者都是整体覆盖、可重复提交。
+   * 两个保存接口已关闭请求层自动弹窗，错误提示只在此处统一给出，避免重复弹窗
+   */
   const handleSubmitPermissions = async () => {
-    if (!currentRole.value) return
+    const role = currentRole.value
+    const menuTab = menuTabRef.value
+    const fieldTab = fieldTabRef.value
+    if (!role || !menuTab || !fieldTab) return
+    if (!menuTab.ready || !fieldTab.ready) {
+      ElMessage.warning('权限数据未加载完成，请稍后再试')
+      return
+    }
+    permissionSaving.value = true
     try {
-      const checkedKeys = treeRef.value?.getCheckedKeys() || []
-      const halfCheckedKeys = treeRef.value?.getHalfCheckedKeys() || []
-      const menuIds = [...checkedKeys, ...halfCheckedKeys]
-      await setRoleMenus(currentRole.value.id, menuIds)
+      // 菜单失败：字段不再提交
+      try {
+        await menuTab.save(role.id)
+      } catch (error) {
+        // 取接口返回的原因，取不到则省掉冒号和原因
+        const reason = errorText(error, '')
+        ElMessage.error(
+          reason
+            ? `菜单权限保存失败：${reason}，字段权限未保存`
+            : '菜单权限保存失败，字段权限未保存'
+        )
+        return
+      }
+      // 菜单已落库、字段失败：抽屉保留，用户可直接再点确定
+      try {
+        await fieldTab.save(role.id)
+      } catch (error) {
+        const reason = errorText(error, '')
+        ElMessage.error(
+          reason
+            ? `菜单权限已保存，字段权限保存失败：${reason}，请重试`
+            : '菜单权限已保存，字段权限保存失败，请重试'
+        )
+        return
+      }
       ElMessage.success('分配权限成功')
       permissionDialogVisible.value = false
-    } catch {
-      ElMessage.error('分配权限失败')
+    } finally {
+      permissionSaving.value = false
     }
   }
 
+  // 抽屉关闭后置空当前角色，两个页签随 roleId 变为 null 自行清空
   const resetPermissionForm = () => {
     currentRole.value = null
-    menuTreeData.value = []
-    checkedMenuIds.value = []
-    checkAll.value = false
-    isIndeterminate.value = false
   }
 
   onMounted(() => {
@@ -543,20 +482,6 @@
         justify-content: flex-end;
         margin-top: 16px;
         flex-shrink: 0;
-      }
-    }
-
-    .permission-tree-container {
-      max-height: 500px;
-      overflow: auto;
-
-      .tree-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 16px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid #ebeef5;
       }
     }
   }

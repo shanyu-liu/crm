@@ -68,6 +68,11 @@ export const mockApproverConfigs = [
     nodes: [{ nodeName: '审批', ...ADMIN }]
   },
   {
+    flowKey: 'feeExtension',
+    flowName: '费用延期审批',
+    nodes: [{ nodeName: '延期审批', ...ADMIN }]
+  },
+  {
     flowKey: 'feeOverdue',
     flowName: '保证金超期反馈审批',
     // 超期反馈给财务看：默认财务专员孙丽丽，超管可代审

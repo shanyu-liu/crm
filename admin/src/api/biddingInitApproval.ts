@@ -47,6 +47,8 @@ export interface BiddingInitApproval {
   currentApproverId: number | null
   currentApprover: string
   submitter: string
+  /** 提交人的人员档案编号（历史单据可能缺失为 null） */
+  submitterId: number | null
   submitTime: string
   finishTime: string | null
   nodes: InitApprovalNode[]
@@ -57,7 +59,8 @@ export interface InitApprovalListParams {
   biddingName?: string
   biddingCode?: string
   status?: string
-  submitter?: string
+  /** 提交人：所选人员的人员档案编号（精确匹配，缺编号的单据不命中；D83） */
+  submitterId?: number
   /** 提交时间起（YYYY-MM-DD） */
   startTime?: string
   /** 提交时间止（YYYY-MM-DD） */

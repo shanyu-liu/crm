@@ -9,6 +9,7 @@
  */
 
 import { recordAudit, recordUpdate } from './auditLog'
+import { registerAuditReadGuard, getDeletedAuditRecord, canReadAuditRecord } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { nowDateTime } from '@/utils/dataprocess/format'
@@ -26,7 +27,11 @@ const KEY_PERSON_FORM_LOC = {
   subModule: 'key_person'
 }
 // 补全演示关键人时取客户档案列表；customer.ts 不反向 import 本模块，无循环依赖
-import { getCustomerListMock, getCustomerDetailMock } from './customer'
+import {
+  getCustomerListMock,
+  getCustomerDetailMock,
+  registerCustomerDeleteCascade
+} from './customer'
 import {
   registerApprovalTarget,
   takeApprover,
@@ -413,6 +418,34 @@ export function deleteKeyPersonMock(id) {
   return true
 }
 
+// 客户被删时级联物理删除其全部关键人（与经营单元同口径），逐条留删除日志。
+// 删除前的关联保护（在途审批/下级客户/关联业务）由 deleteCustomerMock 先行把关
+// 返回撤销函数：后续级联步骤失败时 deleteCustomerMock 调它恢复原关键人列表（整体回滚）
+registerCustomerDeleteCascade((customerId) => {
+  const cid = Number(customerId)
+  const before = [...mockKeyPersons]
+  const undo = () => mockKeyPersons.splice(0, mockKeyPersons.length, ...before)
+  try {
+    for (let i = mockKeyPersons.length - 1; i >= 0; i -= 1) {
+      if (mockKeyPersons[i].customerId !== cid) continue
+      const [removed] = mockKeyPersons.splice(i, 1)
+      recordAudit({
+        entityType: 'customerKeyPerson',
+        entityId: removed.id,
+        entityName: removed.name,
+        action: 'delete',
+        summary: `删除客户时级联删除关键人「${removed.name}」`,
+        data: removed
+      })
+    }
+  } catch (e) {
+    // 删到一半失败：本步先自行复原，再交由客户删除整体回滚
+    undo()
+    throw e
+  }
+  return undo
+})
+
 // 关键人审批适配器：变更通过后写入复用 updateKeyPersonMock（保护归属客户/录入人不被改）
 registerApprovalTarget('customerKeyPerson', {
   all: () => mockKeyPersons,
@@ -508,4 +541,12 @@ registerAuditBaseline('customerKeyPerson', {
   operator: (p) => p.creatorName,
   time: (p) => p.createTime,
   summary: (p, name) => `新增关键人「${name}」`
+})
+
+// 操作日志读取守卫（3.5.1 通用规则）：关键人按所属客户判定，看得到客户才看得到其关键人日志
+registerAuditReadGuard('customerKeyPerson', (id) => {
+  const p =
+    mockKeyPersons.find((x) => x.id === Number(id)) ||
+    getDeletedAuditRecord('customerKeyPerson', id)
+  return !!p && canReadAuditRecord('customer', p.customerId)
 })

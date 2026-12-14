@@ -31,14 +31,15 @@
               <ElButton link type="primary" @click="basicInfoExpanded = !basicInfoExpanded">{{
                 basicInfoExpanded ? '收起' : '展开'
               }}</ElButton>
-              <template v-if="!editMode">
+              <!-- D81：凭质疑审核人 / 措施负责人身份查看时只读，收掉编辑、提交审批、作废、操作日志 -->
+              <template v-if="!editMode && !handlerOnly">
                 <!-- 作废项目为归档只读视图：收掉编辑入口，恢复后才能继续维护 -->
                 <!-- 立项审批在途（已提交/审批中）锁定项目信息，审批完成前收掉编辑入口 -->
                 <span v-if="!isVoided && initLocked" class="init-lock-hint"
                   >立项审批中，项目信息不可编辑</span
                 >
                 <ElButton
-                  v-if="!props.workbenchReadonly && !isVoided && !initLocked"
+                  v-if="!props.workbenchReadonly && !isVoided && !initLocked && canEdit"
                   link
                   type="primary"
                   @click="editMode = true"
@@ -46,7 +47,7 @@
                 >
                 <!-- 提交审批：草稿或已驳回可（重新）发起立项审批 -->
                 <ElButton
-                  v-if="!props.workbenchReadonly && canSubmitInit"
+                  v-if="!props.workbenchReadonly && canSubmitInit && canSubmit"
                   link
                   type="primary"
                   :loading="submittingInit"
@@ -58,7 +59,8 @@
                     !props.workbenchReadonly &&
                     !isVoided &&
                     !initLocked &&
-                    detail?.approvalStatus !== '已驳回'
+                    detail?.approvalStatus !== '已驳回' &&
+                    canVoidProject
                   "
                   link
                   type="danger"
@@ -66,9 +68,9 @@
                   @click="handleVoidProject"
                   >项目作废</ElButton
                 >
-                <AuditLogButton entity-type="bidding" :entity-id="biddingId" />
+                <AuditLogButton v-if="canLog" entity-type="bidding" :entity-id="biddingId" />
               </template>
-              <template v-else-if="!props.workbenchReadonly">
+              <template v-else-if="editMode && !props.workbenchReadonly">
                 <ElButton link @click="editMode = false">取消</ElButton>
                 <ElButton link type="primary" :loading="editRef?.submitting" @click="handleSave"
                   >保存</ElButton
@@ -100,6 +102,8 @@
                 {{ entity.deliveryOwnerName || '-' }}
               </template>
               <template #detail:customerId="{ entity }">{{ entity.customerName || '-' }}</template>
+              <!-- 所属地区：省市数组显示为「省/市」 -->
+              <template #detail:region="{ entity }">{{ formatRegionText(entity.region) }}</template>
               <template #detail:contractId="{ entity }">{{
                 entity.contractId ? contractName || `合同#${entity.contractId}` : '-'
               }}</template>
@@ -107,13 +111,17 @@
               <!-- 原合同名称：可点击打开该合同的详情（编号单独一项，见下） -->
               <template #detail:originalContractId="{ entity }">
                 <ElButton
-                  v-if="entity.originalContractId"
+                  v-if="entity.originalContractId && canViewContract"
                   link
                   type="primary"
                   @click="handleViewOriginalContract"
                 >
                   {{ entity.originalContractName || `合同#${entity.originalContractId}` }}
                 </ElButton>
+                <!-- 无合同详情权限时降级为纯文本 -->
+                <span v-else-if="entity.originalContractId">{{
+                  entity.originalContractName || `合同#${entity.originalContractId}`
+                }}</span>
                 <span v-else>-</span>
               </template>
               <!-- 中标合同：签订收入合同时关联本项目后反写回来的名称/编号（仅已中标项目有值）。
@@ -121,15 +129,18 @@
               <template #detail:winContractId="{ entity }">
                 <!-- 一个项目可关联多份收入合同：逐份列出，点击打开对应合同 -->
                 <div v-if="entity.winContracts?.length" class="win-contracts">
-                  <ElButton
-                    v-for="c in entity.winContracts as WinContract[]"
-                    :key="c.id"
-                    link
-                    type="primary"
-                    @click="handleViewWinContract(c.id)"
-                  >
-                    {{ c.name || `合同#${c.id}` }}
-                  </ElButton>
+                  <template v-for="c in entity.winContracts as WinContract[]" :key="c.id">
+                    <ElButton
+                      v-if="canViewContract"
+                      link
+                      type="primary"
+                      @click="handleViewWinContract(c.id)"
+                    >
+                      {{ c.name || `合同#${c.id}` }}
+                    </ElButton>
+                    <!-- 无合同详情权限时降级为纯文本 -->
+                    <span v-else>{{ c.name || `合同#${c.id}` }}</span>
+                  </template>
                 </div>
                 <span v-else>-</span>
               </template>
@@ -173,61 +184,71 @@
 
         <!-- 关联模块选项卡：固定常驻在信息区下方 -->
         <ElTabs v-if="!basicInfoExpanded" v-model="activeTab" class="detail-split__tabs">
-          <ElTabPane :label="`成本测算 (${costCount})`" name="cost">
+          <!-- D81：凭质疑审核人 / 措施负责人身份查看时只渲染开标复盘页签，其余页签不渲染、不请求 -->
+          <ElTabPane v-if="!handlerOnly" :label="`成本测算 (${costCount})`" name="cost">
             <CostEstimationTab
               ref="costTabRef"
               :key="biddingId ?? 'empty'"
               :bidding-id="biddingId"
-              :readonly="subReadonly"
+              :readonly="costReadonly"
+              :hide-log="!canLog"
               @count-change="costCount = $event"
               @updated="handleUpdated"
               @view-approval="viewCostApproval"
             />
           </ElTabPane>
           <!-- 招标文件 -->
-          <ElTabPane :label="`招标文件 (${documentCount})`" name="document">
+          <ElTabPane v-if="!handlerOnly" :label="`招标文件 (${documentCount})`" name="document">
             <DocumentTab
               ref="documentTabRef"
               :bidding-id="biddingId"
-              :readonly="subReadonly"
-              :bidding="detail"
+              :readonly="documentReadonly"
               @count-change="documentCount = $event"
               @bidding-updated="handleUpdated"
             >
               <!-- 操作日志按钮注入子组件区块头右侧，与上传按钮同行 -->
               <template #header-extra>
-                <AuditLogButton entity-type="biddingDocument" :entity-id="biddingId" />
+                <AuditLogButton
+                  v-if="canLog"
+                  entity-type="biddingDocument"
+                  :entity-id="biddingId"
+                />
               </template>
             </DocumentTab>
           </ElTabPane>
 
           <!-- 标书管理：标书上传与制作信息（原「投标文件」已合并至此） -->
-          <ElTabPane :label="`标书管理 (${bidDocumentCount})`" name="bidDocument">
+          <ElTabPane
+            v-if="!handlerOnly"
+            :label="`标书管理 (${bidDocumentCount})`"
+            name="bidDocument"
+          >
             <BidDocumentTab
               ref="bidDocumentTabRef"
               :bidding-id="biddingId"
               :preset-bidding="presetBidding"
-              :readonly="subReadonly"
+              :readonly="bidDocReadonly"
+              :hide-log="!canLog"
               @count-change="bidDocumentCount = $event"
               @void-changed="handleUpdated"
             />
           </ElTabPane>
 
           <!-- 开标结果 -->
-          <ElTabPane :label="`开标结果 (${resultDisplayCount})`" name="result">
+          <ElTabPane v-if="!handlerOnly" :label="`开标结果 (${resultDisplayCount})`" name="result">
             <!-- 结果录入区：一项目可登记多条结果（按中标标段区分），已有结果后仍可继续登记 -->
             <div class="block-header">
               <span class="block-title">结果登记</span>
               <div class="block-ops">
                 <ElButton
-                  v-if="canRegister && !isVoided"
+                  v-if="canRegister && !isVoided && canResult"
                   link
                   type="primary"
                   @click="openResultForm(null)"
                 >
                   登记结果
                 </ElButton>
-                <AuditLogButton entity-type="biddingResult" :entity-id="biddingId" />
+                <AuditLogButton v-if="canLog" entity-type="biddingResult" :entity-id="biddingId" />
               </div>
             </div>
             <template v-if="openResults.length && detail">
@@ -239,15 +260,15 @@
                 :index="index + 1"
               >
                 <template #ops>
-                  <!-- 本条作废审批中：收起编辑与再次作废，只留审批入口（服务端同样拦截改该条） -->
-                  <ElButton
-                    v-if="!isVoided && item.voidStatus === '作废审批中'"
-                    link
-                    type="primary"
-                    @click="openResultVoid(item, 'approve')"
-                    >审批作废</ElButton
+                  <!-- 本条作废审批中或已作废：收起编辑与作废，审批在工作台审批中心处理（服务端同样拦截改该条） -->
+                  <template
+                    v-if="
+                      canResult &&
+                      !isVoided &&
+                      (item.voidStatus || '正常') === '正常' &&
+                      item.resultSubmitStatus !== '审批中'
+                    "
                   >
-                  <template v-else-if="!isVoided && item.resultSubmitStatus !== '审批中'">
                     <ElButton link type="primary" @click="openResultForm(item)">编辑结果</ElButton>
                     <!-- 项目唯一的中标结果且已签有效收入合同时禁止作废（合同以本项目为中标凭据），服务端同样拦截 -->
                     <ElButton
@@ -255,7 +276,7 @@
                       type="danger"
                       :disabled="isVoidLocked(item)"
                       :title="isVoidLocked(item) ? '已签订收入合同，不可作废' : ''"
-                      @click="openResultVoid(item, 'apply')"
+                      @click="openResultVoid(item)"
                       >作废结果</ElButton
                     >
                   </template>
@@ -272,7 +293,11 @@
               >
                 <template #ops>
                   <ElButton
-                    v-if="!isVoided && ['已驳回', '已撤回'].includes(item.resultSubmitStatus || '')"
+                    v-if="
+                      canResult &&
+                      !isVoided &&
+                      ['已驳回', '已撤回'].includes(item.resultSubmitStatus || '')
+                    "
                     link
                     type="primary"
                     @click="openResultForm(item)"
@@ -289,14 +314,26 @@
             />
           </ElTabPane>
           <!-- 竞对信息：独立一级标签，全程可收集，通过"竞对管理"弹窗增删 -->
-          <ElTabPane :label="`竞对信息 (${competitors.length})`" name="competitor">
+          <ElTabPane
+            v-if="!handlerOnly"
+            :label="`竞对信息 (${competitors.length})`"
+            name="competitor"
+          >
             <div class="block-header">
               <span class="block-title">竞对信息</span>
               <div>
-                <ElButton v-if="!subReadonly" link type="primary" @click="competitorVisible = true"
+                <ElButton
+                  v-if="!competitorReadonly"
+                  link
+                  type="primary"
+                  @click="competitorVisible = true"
                   >竞对管理</ElButton
                 >
-                <AuditLogButton entity-type="biddingCompetitor" :entity-id="biddingId" />
+                <AuditLogButton
+                  v-if="canLog"
+                  entity-type="biddingCompetitor"
+                  :entity-id="biddingId"
+                />
               </div>
             </div>
             <!-- 配置驱动：列由「招投标详情/竞对信息列」编排；quote/score/rank/remark空值走引擎'-'，是否中标派生标签走插槽 -->
@@ -313,20 +350,13 @@
               <template #col:voidStatus="{ row }">
                 <VoidStatusTag :status="row.voidStatus as string" />
               </template>
-              <!-- 行内作废（需审批，不提供删除）；作废项目只读不出操作列 -->
-              <template v-if="!subReadonly" #actions="{ row }">
+              <!-- 行内作废（需审批，在工作台审批中心处理，不提供删除）；作废项目只读不出操作列 -->
+              <template v-if="!competitorReadonly" #actions="{ row }">
                 <ElButton
-                  v-if="row.voidStatus === '作废审批中'"
-                  link
-                  type="primary"
-                  @click="openVoid('competitor', 'approve', row)"
-                  >审批</ElButton
-                >
-                <ElButton
-                  v-else-if="row.voidStatus !== '已作废'"
+                  v-if="row.voidStatus !== '作废审批中' && row.voidStatus !== '已作废'"
                   link
                   type="danger"
-                  @click="openVoid('competitor', 'apply', row)"
+                  @click="openVoid('competitor', row)"
                   >作废</ElButton
                 >
               </template>
@@ -345,24 +375,28 @@
               ref="reviewTabRef"
               :bidding-id="biddingId"
               :preset-bidding="presetBidding"
-              :readonly="subReadonly"
-              :allow-handle="!!props.workbenchReadonly && !isVoided"
+              :readonly="reviewReadonly || handlerOnly"
+              :allow-handle="(!!props.workbenchReadonly || handlerOnly) && !isVoided"
               @count-change="reviewCount = $event"
               @void-changed="handleUpdated"
               @handled="handleUpdated"
             >
               <!-- 操作日志按钮注入子组件区块头右侧，与登记质疑按钮同行 -->
               <template #header-extra>
-                <AuditLogButton entity-type="biddingReview" :entity-id="biddingId" />
+                <AuditLogButton
+                  v-if="canLog && !handlerOnly"
+                  entity-type="biddingReview"
+                  :entity-id="biddingId"
+                />
               </template>
             </ReviewTab>
           </ElTabPane>
 
           <!-- 投标费用 -->
-          <ElTabPane :label="`投标费用 (${fees.length})`" name="fee">
+          <ElTabPane v-if="!handlerOnly" :label="`投标费用 (${fees.length})`" name="fee">
             <div class="block-header">
               <span class="block-title">费用记录</span>
-              <ElButton v-if="!subReadonly" link type="primary" @click="openFeeApply"
+              <ElButton v-if="!feeReadonly" link type="primary" @click="openFeeApply"
                 >申请费用</ElButton
               >
             </div>
@@ -431,33 +465,36 @@
               <template #col:voidStatus="{ row }">
                 <VoidStatusTag :status="row.voidStatus as string" />
               </template>
-              <!-- 操作列：费用不提供删除，统一作废审批；作废审批中只留审批，已作废只读留痕 -->
+              <!-- 操作列：费用不提供删除，作废只发起申请（审批在工作台审批中心处理）；作废审批中 / 已作废时写入类操作置灰 -->
               <template #actions="{ row }">
                 <!-- 详情恒可看（作废项目/已作废费用也能查审批记录） -->
                 <ElButton link type="primary" @click="openFeeDetail((row as BiddingFee).id)"
                   >详情</ElButton
                 >
-                <!-- 操作项与费用列表共用（提交后表单锁定，作废审批中只留审批）；作废项目下整列收掉——
+                <!-- 操作项与费用列表共用（提交后表单锁定，作废审批中 / 已作废写入类操作置灰）；作废项目下整列收掉——
                      服务端 assertBiddingEditable 只在提交时拦，留着入口等于让用户白填一遍表单 -->
                 <FeeRowActions
-                  v-if="!subReadonly"
+                  v-if="!feeReadonly"
                   :row="row as BiddingFee"
                   @edit="editFee"
-                  @void-apply="(r: BiddingFee) => openVoid('fee', 'apply', { ...r })"
-                  @void-approve="(r: BiddingFee) => openVoid('fee', 'approve', { ...r })"
+                  @void-apply="(r: BiddingFee) => openVoid('fee', { ...r })"
                   @extend="openFeeExtension"
                   @overdue="openOverdue"
                   @repay="openRepay"
                   @transfer-cost="openTransfer"
                   @changed="loadFees"
                 />
-                <AuditLogButton entity-type="biddingFee" :entity-id="(row as BiddingFee).id" />
+                <AuditLogButton
+                  v-if="canLog"
+                  entity-type="biddingFee"
+                  :entity-id="(row as BiddingFee).id"
+                />
               </template>
             </DynamicTable>
           </ElTabPane>
 
           <!-- 审批流程：独立展示本项目的审批流，为后续接入审批流系统预留 -->
-          <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <ElTabPane v-if="!handlerOnly" :label="`审批流程 (${approvalCount})`" name="approval">
             <ApprovalFlow
               ref="approvalFlowRef"
               entity-type="bidding"
@@ -475,6 +512,7 @@
       v-model:open="resultVisible"
       :bidding-id="biddingId"
       :edit-result="editingResult"
+      :quick-created="detail?.createMode === CREATE_MODE_QUICK"
       @success="handleUpdated"
     />
     <!-- 竞对信息管理弹窗：增删多条竞对 -->
@@ -483,14 +521,12 @@
       :bidding-id="biddingId"
       @success="handleUpdated"
     />
-    <!-- 作废申请/审批弹窗（开标结果、竞对） -->
+    <!-- 作废申请弹窗（开标结果、竞对、费用；审批在工作台审批中心处理） -->
     <VoidApprovalDialog
       v-model="voidDialog.visible"
-      :mode="voidDialog.mode"
       :target-type="voidDialog.targetType"
       :target-id="voidDialog.targetId"
       :target-label="voidDialog.targetLabel"
-      :reason="voidDialog.reason"
       :hint="voidDialog.hint"
       @success="onVoidSuccess"
     />
@@ -504,7 +540,12 @@
     <RepayDialog v-model:open="repayVisible" :fee="repayFee" @success="loadFees" />
     <OverdueFeedbackDrawer v-model:open="overdueVisible" :fee="overdueFee" @success="loadFees" />
     <TransferCostDialog v-model:open="transferVisible" :fee="transferFee" @success="loadFees" />
-    <FeeDetailDrawer v-model:open="feeDetailVisible" :fee-id="feeDetailId" @changed="loadFees" />
+    <FeeDetailDrawer
+      v-model:open="feeDetailVisible"
+      :fee-id="feeDetailId"
+      :hide-log="!canLog"
+      @changed="loadFees"
+    />
     <!-- 延期申请对话框 -->
     <ExtensionDialog v-model:open="feeExtensionVisible" :fee="currentFee" @success="onFeeSuccess" />
     <!-- 来源商机详情抽屉：复用商机列表详情组件，展示转化来源商机完整信息 -->
@@ -524,7 +565,7 @@
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {
     getBiddingDetail,
-    updateBidding,
+    voidBidding,
     getCompetitorList,
     type Bidding,
     type Competitor,
@@ -535,11 +576,13 @@
   import { fetchAllPages } from '@/utils/http/pagination'
   import { getContractDetail } from '@/api/contract'
   import { DEAD_STATUSES } from '@/config/contractRules'
+  import { formatRegionText } from '@/utils/constants/chinaRegion'
   import {
     statusTagMap,
     INIT_LOCKED_STATUSES,
     INIT_SUBMITTABLE_STATUSES,
-    isInitApproved
+    isInitApproved,
+    CREATE_MODE_QUICK
   } from '../constants'
   import ResultForm from './ResultForm.vue'
   import ResultItemDetail from './ResultItemDetail.vue'
@@ -573,6 +616,8 @@
   import ContractDetail from '@/views/contract/list/components/ContractDetail.vue'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
+  import { useBiddingDetailPermission } from '../useBiddingDetailPermission'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'BiddingDetail' })
 
@@ -586,6 +631,10 @@
     { initialTab: 'document' }
   )
   const emit = defineEmits<{ 'update:open': [value: boolean]; refresh: [] }>()
+
+  // 跨模块打开合同详情（原合同/中标合同）按合同列表的 detail 权限判定
+  const { hasAuth } = useAuth()
+  const canViewContract = computed(() => hasAuth('contract:list:detail'))
 
   /** 详情信息区置尾字段：公告信息/附件整行排在立项方式、时间等系统字段之后，附件恒在最后 */
   const DETAIL_TAIL_CODES = ['announcementInfo', 'attachments']
@@ -632,7 +681,8 @@
   /** 查看原合同（续标凭据）：复用关联合同的叠开抽屉，关闭后回到当前项目 */
   function handleViewOriginalContract() {
     const id = detail.value?.originalContractId
-    if (!id) return
+    // 无合同详情权限时兜底不打开
+    if (!id || !canViewContract.value) return
     winContractId.value = id
     winContractVisible.value = true
   }
@@ -641,7 +691,8 @@
   type WinContract = NonNullable<Bidding['winContracts']>[number]
 
   function handleViewWinContract(id: number) {
-    if (!id) return
+    // 无合同详情权限时兜底不打开
+    if (!id || !canViewContract.value) return
     winContractId.value = id
     winContractVisible.value = true
   }
@@ -678,7 +729,9 @@
   )
   // 项目作废：归档只读，抽屉内所有写入入口（编辑/登记/上传/新建/申请）一律收掉，
   // 唯一出路是回列表「已作废」Tab 走恢复。服务端 assertBiddingEditable 兜底旁路请求
-  const isVoided = computed(() => detail.value?.status === '项目作废')
+  const isVoided = computed(() => detail.value?.voided === true)
+  // D81：不在数据范围内、凭质疑审核人 / 措施负责人身份查看，只读最小可见
+  const handlerOnly = computed(() => detail.value?.handlerOnlyAccess === true)
   const isVoidBidStatus = computed(() =>
     ['已流标', '已废标'].includes(detail.value?.bidResult ?? '')
   )
@@ -689,7 +742,11 @@
   // 不可作废：项目唯一的中标结果且已签有效收入合同（与服务端 isLastWinItem + hasLiveWinContract 同口径）
   function isVoidLocked(item: OpenResult) {
     if (item.resultStatus !== '已中标' || !hasLiveWinContract.value) return false
-    return openResults.value.filter((r) => r.resultStatus === '已中标').length === 1
+    // 已作废条目不再计入中标凭据
+    return (
+      openResults.value.filter((r) => r.resultStatus === '已中标' && r.voidStatus !== '已作废')
+        .length === 1
+    )
   }
 
   // 结果登记/编辑抽屉：传条目为编辑该条，传 null 为新增一条
@@ -719,6 +776,20 @@
   )
   // 子区块只读：与基本信息编辑同口径，作废或立项审批在途时收掉各子区块写入入口
   const subReadonly = computed(() => props.workbenchReadonly || isVoided.value || initLocked.value)
+  // 按钮权限：各入口打开的详情统一按 bidding:list:* 判定，子页签在 subReadonly 上叠加页签授权
+  const {
+    canEdit,
+    canSubmit,
+    canVoidProject,
+    canLog,
+    canResult,
+    costReadonly,
+    documentReadonly,
+    bidDocReadonly,
+    competitorReadonly,
+    reviewReadonly,
+    feeReadonly
+  } = useBiddingDetailPermission(subReadonly)
   const costCount = ref(0)
   const costTabRef = ref<InstanceType<typeof CostEstimationTab>>()
   // 草稿/已驳回可（重新）提交立项审批
@@ -730,7 +801,7 @@
 
   /** 作废项目并刷新详情与列表，原投标结果由服务端保留。 */
   async function handleVoidProject() {
-    if (!detail.value || subReadonly.value || voidingProject.value) return
+    if (!detail.value || subReadonly.value || !canVoidProject.value || voidingProject.value) return
     const project = detail.value
     try {
       await ElMessageBox.confirm(
@@ -747,7 +818,7 @@
     }
     try {
       voidingProject.value = true
-      await updateBidding({ id: project.id, status: '项目作废' })
+      await voidBidding(project.id)
       ElMessage.success('项目已作废')
       await loadDetail()
       emit('refresh')
@@ -760,7 +831,7 @@
 
   /** 提交立项审批：服务端按提交口径校验必填，缺项时报错提示补全 */
   async function handleSubmitInit() {
-    if (!detail.value) return
+    if (!detail.value || !canSubmit.value) return
     try {
       await ElMessageBox.confirm(
         `确认提交项目「${detail.value.name}」的立项审批？审批完成前项目信息不可编辑。`,
@@ -797,6 +868,9 @@
         activeTab.value = props.initialTab || 'document'
         editMode.value = false
         basicInfoExpanded.value = false
+        // 抽屉复用时先清空旧详情：ElTabs 在 v-if="detail" 内，子页签等新详情（含 handlerOnly）回来再挂载，
+        // 避免范围外项目的子页签按旧标记先发请求
+        detail.value = null
         loadDetail()
       }
     }
@@ -812,7 +886,19 @@
     loading.value = true
     try {
       const detailRes = await getBiddingDetail(props.biddingId)
+      // 旧请求晚返回时丢弃，避免覆盖已切换项目的新详情（两侧统一转 number 比对）
+      if (Number(detailRes.data?.id) !== Number(props.biddingId)) return
       detail.value = detailRes.data
+      // D81：只读最小可见时只留开标复盘页签，其余关联数据不请求
+      if (handlerOnly.value) {
+        activeTab.value = 'review'
+        contractName.value = ''
+        competitors.value = []
+        fees.value = []
+        if (props.biddingId === lastLoadedId) reviewTabRef.value?.reload()
+        lastLoadedId = props.biddingId
+        return
+      }
       loadContractName()
       loadCompetitors()
       // DocumentTab/ReviewTab/BidDocumentTab 内部已监听 biddingId 自动加载，仅重开同一项目时主动刷新
@@ -886,6 +972,7 @@
 
   /** 点击保存：触发基本信息子表单提交 */
   async function handleSave() {
+    if (!canEdit.value) return
     await editRef.value?.submit()
   }
 
@@ -917,11 +1004,9 @@
   type DetailVoidType = 'result' | 'competitor' | 'fee'
   const voidDialog = reactive({
     visible: false,
-    mode: 'apply' as 'apply' | 'approve',
     targetType: 'result' as DetailVoidType,
     targetId: null as number | null,
     targetLabel: '',
-    reason: '',
     hint: ''
   })
 
@@ -931,40 +1016,32 @@
     return `竞对「${row?.company}」`
   }
 
-  /** 打开竞对/费用作废申请/审批弹窗 */
-  function openVoid(
-    type: Exclude<DetailVoidType, 'result'>,
-    mode: 'apply' | 'approve',
-    row?: Record<string, unknown>
-  ) {
+  /** 打开竞对/费用作废申请弹窗 */
+  function openVoid(type: Exclude<DetailVoidType, 'result'>, row?: Record<string, unknown>) {
     if (!detail.value) return
     Object.assign(voidDialog, {
       visible: true,
-      mode,
       targetType: type,
       targetId: row?.id as number,
       targetLabel: voidLabelOf(type, row),
-      reason: (row?.voidReason as string) || '',
       hint: ''
     })
   }
 
-  /** 打开单条开标结果的作废申请/审批弹窗（按结果条目 id 定位，与服务端 openResultLabel 同文案） */
-  function openResultVoid(item: OpenResult, mode: 'apply' | 'approve') {
+  /** 打开单条开标结果的作废申请弹窗（按结果条目 id 定位，与服务端 openResultLabel 同文案） */
+  function openResultVoid(item: OpenResult) {
     Object.assign(voidDialog, {
       visible: true,
-      mode,
       targetType: 'result',
       targetId: item.id,
       targetLabel: item.winSection
         ? `开标结果「${item.winSection}·${item.resultStatus}」`
         : `开标结果「${item.resultStatus}」`,
-      reason: item.voidReason || '',
-      hint: '作废通过后移除该条结果，项目状态按其余结果重新计算；全部作废后退回「已投标」，可重新登记'
+      hint: '作废通过后该条结果保留并显示已作废，不再计入投标结果，投标结果按其余结果重新计算；全部作废后投标结果为空，可重新登记'
     })
   }
 
-  /** 作废申请/审批完成：结果作废会改项目状态，故整体重拉详情（含竞对、费用与审批流程） */
+  /** 作废申请提交后：条目转为作废审批中并新增审批流程，故整体重拉详情（含竞对、费用与审批流程） */
   function onVoidSuccess() {
     handleUpdated()
   }

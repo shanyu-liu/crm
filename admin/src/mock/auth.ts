@@ -4,8 +4,10 @@ import {
   clearAuditOperator,
   recordAudit,
   recordLoginAudit,
-  getAuditOperator
+  getAuditOperator,
+  isAuditOperatorSet
 } from './auditLog'
+import { isAccountActive } from './accountStatus'
 
 /**
  * Mock 登录数据
@@ -52,24 +54,8 @@ export const MOCK_USERS = [
         managerName: '超级管理员',
         phone: '13800138000',
         email: '1144837984@qq.com'
-      },
-      roles: [
-        {
-          id: 1,
-          createTime: '2024-01-01 10:00:00',
-          updateTime: '2024-01-01 10:00:00',
-          createBy: null,
-          updateBy: null,
-          name: '超级管理员',
-          code: 'R_SUPER',
-          description: '拥有系统全部权限',
-          permissions: null,
-          status: 1,
-          sort: 1,
-          isSystem: 1
-        }
-      ],
-      buttons: ['user:add', 'user:edit', 'user:delete', 'role:add', 'role:edit', 'role:delete']
+      }
+      // 角色与权限不写死在账号上：/admin/open/person 按绑定档案的角色授权实时计算（permission/session.ts）
     }
   },
   {
@@ -110,24 +96,7 @@ export const MOCK_USERS = [
         managerName: '普通用户',
         phone: '13800138001',
         email: 'user@example.com'
-      },
-      roles: [
-        {
-          id: 3,
-          createTime: '2024-01-01 10:00:00',
-          updateTime: '2024-01-01 10:00:00',
-          createBy: 1,
-          updateBy: null,
-          name: '普通用户',
-          code: 'R_USER',
-          description: '拥有系统普通权限',
-          permissions: null,
-          status: 1,
-          sort: 3,
-          isSystem: 0
-        }
-      ],
-      buttons: ['user:view']
+      }
     }
   }
 ]
@@ -201,21 +170,13 @@ mutableMockUsers.push(
         departmentCode: `DEMO_${profile.username.toUpperCase()}`,
         managerId: index + 3,
         managerName: profile.nickname
-      },
-      roles: [
-        {
-          ...MOCK_USERS[1].userInfo.roles[0],
-          id: index + 4,
-          name: profile.roleName,
-          code: `R_${profile.username.toUpperCase()}`,
-          description: `${profile.roleName}业务权限`,
-          sort: index + 4
-        }
-      ],
-      buttons: ['user:view']
+      }
     }
   }))
 )
+
+// 人员档案启用状态由 organization.ts 注入到 ./accountStatus，登录时经 isAccountActive 读取。
+// 不能在此 import organization：它顶层 import 本模块，反向引用会改变 mock 求值顺序
 
 /**
  * Mock 登录函数
@@ -229,6 +190,13 @@ export function mockLogin(username: string, password: string) {
   if (!user) {
     recordLoginAudit(username, false, '用户名或密码错误')
     throw new Error('用户名或密码错误')
+  }
+
+  // 密码校验通过后再判断停用，避免用错误密码探测账号状态（3.5.8.6-3）
+  const personActive = user.personId == null || isAccountActive(user.personId)
+  if (Number(user.userInfo?.status) === 0 || !personActive) {
+    recordLoginAudit(username, false, '账号已停用')
+    throw new Error('账号已停用，请联系管理员')
   }
 
   const token = `mock_token_${username}_${Date.now()}`
@@ -265,184 +233,19 @@ export function mockGetUserInfo(token: string) {
   return user ? user.userInfo : null
 }
 
-/**
- * Mock 菜单树数据（用于动态路由）
- */
-export const MOCK_MENU_TREE = [
-  {
-    id: 1,
-    name: 'Dashboard',
-    path: '/dashboard',
-    component: 'index',
-    meta: {
-      title: '仪表盘',
-      icon: 'dashboard',
-      isHideTab: false
-    },
-    children: [
-      {
-        id: 11,
-        name: 'DashboardConsole',
-        path: '/dashboard/console',
-        component: 'dashboard/console/index',
-        meta: {
-          title: '控制台',
-          icon: 'console',
-          isHideTab: false
-        }
-      },
-      {
-        id: 12,
-        name: 'DashboardAnalysis',
-        path: '/dashboard/analysis',
-        component: 'dashboard/analysis/index',
-        meta: {
-          title: '分析页',
-          icon: 'analysis',
-          isHideTab: false
-        }
-      }
-    ]
-  },
-  {
-    id: 2,
-    name: 'Prototype',
-    path: '/prototype',
-    component: 'index',
-    meta: {
-      title: '原型中心',
-      icon: 'prototype',
-      isHideTab: false
-    },
-    children: [
-      {
-        id: 21,
-        name: 'PrototypeList',
-        path: '/prototype/list',
-        component: 'prototype/list/index',
-        meta: {
-          title: '原型列表',
-          icon: 'list',
-          isHideTab: false
-        }
-      },
-      {
-        id: 22,
-        name: 'PrototypeCategory',
-        path: '/prototype/category',
-        component: 'prototype/category/index',
-        meta: {
-          title: '原型分类',
-          icon: 'category',
-          isHideTab: false
-        }
-      }
-    ]
-  },
-  {
-    id: 3,
-    name: 'ChartWorkshop',
-    path: '/chart-workshop',
-    component: 'index',
-    meta: {
-      title: '图表工作坊',
-      icon: 'chart',
-      isHideTab: false
-    },
-    children: [
-      {
-        id: 31,
-        name: 'UserCharts',
-        path: '/chart-workshop/user-charts',
-        component: 'chart-workshop/user-charts/index',
-        meta: {
-          title: '我的图表',
-          icon: 'user-chart',
-          isHideTab: false
-        }
-      },
-      {
-        id: 32,
-        name: 'ChartGallery',
-        path: '/chart-workshop/gallery',
-        component: 'chart-workshop/gallery/index',
-        meta: {
-          title: '图表画廊',
-          icon: 'gallery',
-          isHideTab: false
-        }
-      }
-    ]
-  },
-  {
-    id: 4,
-    name: 'Template',
-    path: '/template',
-    component: 'index',
-    meta: {
-      title: '模板展示',
-      icon: 'template',
-      isHideTab: false
-    },
-    children: [
-      {
-        id: 41,
-        name: 'TemplateCards',
-        path: '/template/cards',
-        component: 'template/cards/index',
-        meta: {
-          title: '卡片',
-          icon: 'card',
-          isHideTab: false
-        }
-      },
-      {
-        id: 42,
-        name: 'TemplateCharts',
-        path: '/template/charts',
-        component: 'template/charts/index',
-        meta: {
-          title: '图表',
-          icon: 'chart',
-          isHideTab: false
-        }
-      }
-    ]
-  }
-]
-
-/**
- * Mock 获取用户菜单树
- * @returns 菜单树数据
- */
-export function mockGetUserMenuTree() {
-  return MOCK_MENU_TREE
-}
-
-/**
- * Mock 获取验证码
- * @returns 验证码数据
- */
-export function mockGetCaptcha() {
-  // 生成一个简单的 Mock 验证码 ID
-  const captchaId = `mock_captcha_${Date.now()}`
-
-  // 返回一个简单的 Base64 图片（1x1 透明像素）
-  // 在 Mock 模式下，验证码不做实际验证
-  const captchaImage =
-    'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIwIiBoZWlnaHQ9IjQwIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iNDAiIGZpbGw9IiNmNWY1ZjUiLz48dGV4dCB4PSI1MCUiIHk9IjUwJSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE0IiBmaWxsPSIjOTk5IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIj5Nb2NrIOmqjOivgTwvdGV4dD48L3N2Zz4='
-
-  return {
-    captchaId,
-    captchaImage
-  }
-}
+// 图形验证码的签发与校验见 ./captcha.ts
 
 /**
  * Mock 退出登录
  * @returns 退出结果（拦截层会包装为 { code: 200, data, message }）
  */
 export function mockLogout() {
+  // 未登录时（如未登录访问受保护地址被守卫登出）操作人是回落的默认超管，不记登出日志，避免假记录
+  if (!isAuditOperatorSet()) {
+    // 幂等清理：即便以后有路径改了操作人却没置位，也能兜住
+    clearAuditOperator()
+    return { success: true }
+  }
   // 先记日志再清操作人，否则登出日志会记成默认的超级管理员
   const name = getAuditOperator()
   recordAudit({
@@ -457,35 +260,24 @@ export function mockLogout() {
 }
 
 /**
- * Mock 获取权限标识列表
- * @returns 当前用户的按钮权限标识数组
- */
-export function mockGetPerms() {
-  // 演示环境固定返回超级管理员的权限标识
-  return MOCK_USERS[0].userInfo.buttons || []
-}
-
-/**
  * Mock 刷新 token
  * @param refreshToken 刷新令牌
  * @returns 新的 token 与有效期
  */
 export function mockRefreshToken(refreshToken?: string) {
   const username = refreshToken?.match(/^mock_refresh_token_(\w+)_/)?.[1]
-  if (!username || !MOCK_USERS.some((user) => user.username === username)) {
+  const user = username ? MOCK_USERS.find((u) => u.username === username) : undefined
+  if (!user) {
     throw new Error('刷新令牌无效，请重新登录')
+  }
+  // 与登录同一口径：账号或绑定档案已停用时不再续期，避免已登录会话绕过停用（3.5.8.6-3）
+  const personActive = user.personId == null || isAccountActive(user.personId)
+  if (Number(user.userInfo?.status) === 0 || !personActive) {
+    throw new Error('账号已停用，请联系管理员')
   }
 
   return {
     token: `mock_token_${username}_${Date.now()}`,
     expire: 7200
   }
-}
-
-/**
- * Mock 校验验证码
- * @returns 校验结果（演示环境恒为通过）
- */
-export function mockVerifyCaptcha() {
-  return { valid: true }
 }

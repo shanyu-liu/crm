@@ -5,6 +5,15 @@
  */
 
 import { recordAudit } from './auditLog'
+// 归档记录自身的操作日志：该模块不反向 import 本文件，取数函数经 bindContractArchiveAudit 注入
+import {
+  applicantOf,
+  bindContractArchiveAudit,
+  recordArchiveAudit,
+  recordArchiveCreate,
+  recordArchiveApprovalEnd,
+  recordArchiveWithdraw
+} from './contractArchiveAudit'
 import {
   mockContracts,
   getContractCustomerIdByIdMock,
@@ -20,8 +29,16 @@ import {
   VOID_REASON_NAMES
 } from './contract'
 import { assertContractComplete } from './contractCompleteness'
+import { closeContractExpiryCluesMock } from './clue'
 import { getAuditOperator, getAuditOperatorId } from './auditLog'
-import { EFFECTIVE_STATUSES, canApplyChange } from '@/config/contractRules'
+import {
+  ARCHIVABLE_STATUSES,
+  ARCHIVE_PENDING_ACTION,
+  ARCHIVE_SCAN_MAX_COUNT,
+  ARCHIVE_SCAN_EXCEED_MESSAGE,
+  EFFECTIVE_STATUSES,
+  canApplyChange
+} from '@/config/contractRules'
 import {
   getCustomerCodeByIdMock,
   getCustomerNameByIdMock,
@@ -31,13 +48,14 @@ import { nextBizCode, matchBizCode } from './bizCode'
 // 零依赖模块：日期归一（纯函数）与当前时间格式化，不改求值顺序
 import { toDateKey } from './contractFilter'
 import { filterArchiveRecords } from './contractArchiveFilter'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 import { nowDateTime } from '@/utils/dataprocess/format'
 // 审批人配置 / 当前登录人 / 人员校验 / 待办：只在函数体内调用，模块顶层不求值，不会撞 TDZ
 import { getNodeApprover } from './approverConfig'
 import { assertApprover, assertActiveUser, currentUser } from './currentUser'
 import {
   backfillPersonIdsByUniqueName,
-  getUserIdByNameMock,
+  uniqueUserIdByName,
   getUserNameByIdMock
 } from './organization'
 import {
@@ -72,6 +90,9 @@ export const FLOW_NODES = {
   // 顺延：节点暂同作废/终止，后续接入公司 BPM 后由其配置
   合同顺延: ['部门经理', '总经理']
 }
+// 归档类审批流程：原件/扫描件归档、归档作废、恢复归档有效（在途时合同挂「归档审批中」）。
+// 须声明在文件顶部：下方种子在模块求值期就调用 createTask，放在函数旁边会撞 TDZ
+const ARCHIVE_FLOWS = ['合同归档', '归档作废', '恢复归档有效']
 /**
  * 流程类型 → 审批人配置流程键（approverConfig）：
  * 合同审批/变更走 contract（部门经理/法务/总经理），作废/终止/顺延走 contractChange（部门经理/总经理）
@@ -88,7 +109,7 @@ const FLOW_APPROVER_KEY = {
 }
 
 /** 取某流程某节点当前配置的审批人 { id, name }（读取时实时取，配置换人后在途单随之换人） */
-function nodeApproverOf(flowType, nodeName) {
+export function nodeApproverOf(flowType, nodeName) {
   return getNodeApprover(FLOW_APPROVER_KEY[flowType] || 'contract', nodeName)
 }
 
@@ -237,7 +258,7 @@ const mockArchives = [
     contractId: 1,
     contractName: '中石化华东智慧管网数字化服务框架合同',
     customerName: '中石化华东分公司',
-    archivist: '档案管理员',
+    archivist: '孙七',
     applyNote: '框架合同正本归档',
     paperCount: 2,
     receivedCount: 2,
@@ -253,7 +274,7 @@ const mockArchives = [
     contractId: 3,
     contractName: '南方电网广东配网自动化建设框架合同',
     customerName: '南方电网广东电网公司',
-    archivist: '档案管理员',
+    archivist: '吴九',
     applyNote: '框架合同及附件正本归档',
     paperCount: 3,
     receivedCount: 3,
@@ -269,7 +290,7 @@ const mockArchives = [
     contractId: 4,
     contractName: '大唐国际发电厂智能巡检机器人采购订单合同',
     customerName: '大唐国际发电股份有限公司',
-    archivist: '张丽',
+    archivist: '吴九',
     applyNote: '采购合同正本归档',
     paperCount: 2,
     receivedCount: 2,
@@ -285,7 +306,7 @@ const mockArchives = [
     contractId: 9,
     contractName: '国投电力甘肃新能源数据平台运维订单合同',
     customerName: '国投电力控股股份有限公司',
-    archivist: '档案管理员',
+    archivist: '冯十三',
     applyNote: '到期合同归档',
     paperCount: 2,
     receivedCount: 2,
@@ -301,7 +322,7 @@ const mockArchives = [
     contractId: 6,
     contractName: '中石化华东智慧管网二期子项建设合同',
     customerName: '中石化华东分公司',
-    archivist: '李强',
+    archivist: '冯十三',
     applyNote: '子合同正本待归档',
     paperCount: 2,
     receivedCount: null,
@@ -352,7 +373,7 @@ const mockArchives = [
     contractId: 12,
     contractName: '三峡新能源海上风电人力支撑框架合同',
     customerName: '三峡新能源发电有限公司',
-    archivist: '李强',
+    archivist: '冯十三',
     applyNote: '续签框架合同正本归档',
     paperCount: 2,
     receivedCount: 2,
@@ -368,7 +389,7 @@ const mockArchives = [
     contractId: 19,
     contractName: '中广核广西核电站信息化服务外包框架合同',
     customerName: '中广核广西防城港核电有限公司',
-    archivist: '张丽',
+    archivist: '吴九',
     applyNote: '涉密合同专柜归档',
     paperCount: 2,
     receivedCount: 2,
@@ -384,7 +405,7 @@ const mockArchives = [
     contractId: 24,
     contractName: '大唐甘肃风电场自营运营服务框架合同',
     customerName: '大唐甘肃发电有限公司',
-    archivist: '档案管理员',
+    archivist: '孙七',
     applyNote: '运营托管合同归档',
     paperCount: 2,
     receivedCount: 2,
@@ -587,7 +608,8 @@ function alignArchivesWithContracts() {
         contractName: c.name,
         customerName: c.customerName,
         archiveType: type,
-        archivist: '档案管理员',
+        // 档案管理员取人员档案中姓名唯一的启用人员（D88），按合同轮流分给三人
+        archivist: ['孙七', '吴九', '冯十三'][c.id % 3],
         applyNote: `${type}归档`,
         paperCount: type === '原件' ? 2 : 1,
         receivedCount: type === '原件' ? 2 : 1,
@@ -878,10 +900,15 @@ function seedArchiveActionApprovals() {
   })
 }
 seedArchiveActionApprovals()
+// 归档种子到此全部补完（含作废/恢复演示状态），注入取数函数并快照种子状态供基线反推
+bindContractArchiveAudit(() => mockArchives)
 
 // 顺延/变更等种子把发起人编号置空、只留姓名：全部补种之后按唯一姓名回填发起人编号，
 // 撤回只按编号认人；重名或档案里没有此人的保持 null
 backfillPersonIdsByUniqueName(mockApprovals, [['initiatorId', 'initiator']])
+// 档案管理员筛选按编号精确匹配（D1/D85）：归档种子只记了姓名的按唯一姓名回填，
+// 「档案管理员」等非人名或档案里没有此人的保持 null，查询时不按姓名兜底
+backfillPersonIdsByUniqueName(mockArchives, [['archivistId', 'archivist']])
 // 已处理节点的处理人编号由种子按节点配置的审批人直接写入（seedHandlerOf），无需按姓名回填
 
 function paginate(list, page = 1, pageSize = 20) {
@@ -893,6 +920,24 @@ function paginate(list, page = 1, pageSize = 20) {
 }
 
 // ==================== 审批单创建与节点处理 ====================
+
+/**
+ * 任一审批结束（通过/驳回/撤回）后按剩余在途单同步「归档审批中」标记，其他标记不动：
+ * - 仍有归档类在途单且合同无标记 → 挂上（另一流程结束清了标记，但归档单仍在途）
+ * - 已无归档类在途单而合同挂着「归档审批中」→ 清掉
+ * 须在审批单状态改为已结束之后调用
+ */
+function syncArchivePending(contract) {
+  if (!contract) return
+  const archiveInFlight = mockApprovals.some(
+    (a) =>
+      a.contractId === contract.id && a.status === '审批中' && ARCHIVE_FLOWS.includes(a.flowType)
+  )
+  if (archiveInFlight && !contract.pendingAction) contract.pendingAction = ARCHIVE_PENDING_ACTION
+  else if (!archiveInFlight && contract.pendingAction === ARCHIVE_PENDING_ACTION) {
+    contract.pendingAction = null
+  }
+}
 
 /** 新建一张在途审批单并推入首节点待审批历史 */
 function createTask(contract, flowType) {
@@ -919,6 +964,11 @@ function createTask(contract, flowType) {
       terminateReason: contract.terminateReason || ''
     },
     initiateTime: nowDateTime()
+  }
+  // 归档类审批在途：合同挂「归档审批中」标记（须在快照之后写），作废/终止/顺延/编辑据此锁定。
+  // 已挂其他在审标记的不覆盖（只会出现在演示种子里；真实入口已按「已有在途审批」拦截）
+  if (ARCHIVE_FLOWS.includes(flowType) && !contract.pendingAction) {
+    contract.pendingAction = ARCHIVE_PENDING_ACTION
   }
   mockApprovals.unshift(task)
   mockHistories.push({
@@ -964,7 +1014,11 @@ export function listContractApprovalTasksMock() {
       // 当前节点审批人（配置实时取）与已处理节点的处理人编号，供工作台判定「待我审批 / 我已审批」
       currentApprover: contractNodeApprover(a),
       handlerIds: mockHistories
-        .filter((h) => h.taskId === a.id && h.result !== '待审批' && h.handlerId != null)
+        // 撤回记录的处理人是申请人本人，不算审批过：否则撤回后会出现在申请人的「我已审批」里
+        .filter(
+          (h) =>
+            h.taskId === a.id && h.result !== '待审批' && h.result !== '撤回' && h.handlerId != null
+        )
         .map((h) => h.handlerId)
     }))
 }
@@ -1110,7 +1164,8 @@ function handleApprovalNode(taskId, data = {}) {
     const record = mockRenewals.find((r) => r.id === task.renewalId)
     if (record) record.status = result === '通过' ? '审批通过' : '已驳回'
     const newExpiryDate = task.reasonSnapshot?.newExpiryDate || record?.newExpiryDate || ''
-    // 通过时 clueGenerated 复位：到期日已变，按新日期重新进入到期线索扫描（旧线索不撤）
+    // 通过时关闭该合同未转化的旧到期线索，并复位 clueGenerated，按新到期日重新进入扫描
+    if (result === '通过') closeContractExpiryCluesMock(contract.id, '合同已顺延')
     const patch =
       result === '通过'
         ? { pendingAction: null, extendedExpiryDate: newExpiryDate, clueGenerated: false }
@@ -1133,7 +1188,8 @@ function handleApprovalNode(taskId, data = {}) {
       archive.status = result === '通过' ? '已通过' : '已驳回'
       if (result === '通过') {
         archive.archiveTime = now
-        archive.archiveNo = archive.archiveNo || nextBizCode('archive', archive.id, archive.applyTime)
+        archive.archiveNo =
+          archive.archiveNo || nextBizCode('archive', archive.id, archive.applyTime)
         archive.receivedCount = archive.paperCount || 1
         if (archive.archiveType === '原件') {
           transitionContractMock(
@@ -1169,11 +1225,16 @@ function handleApprovalNode(taskId, data = {}) {
             item.voidStatus !== '已作废'
         )
         if (!sameTypeEffective) {
-          const patch = archive.archiveType === '原件' ? { archiveOriginal: '否' } : { archiveScan: '否' }
+          const patch =
+            archive.archiveType === '原件' ? { archiveOriginal: '否' } : { archiveScan: '否' }
           if (archive.archiveType === '扫描件' && contract.status === '扫描件已归档') {
             patch.status = '审批通过'
           }
-          transitionContractMock(contract.id, patch, `${archive.archiveType}归档作废审批通过${nodeNote}`)
+          transitionContractMock(
+            contract.id,
+            patch,
+            `${archive.archiveType}归档作废审批通过${nodeNote}`
+          )
         }
       }
     } else {
@@ -1181,17 +1242,22 @@ function handleApprovalNode(taskId, data = {}) {
       if (result === '通过') {
         archive.voidStatus = '正常'
         archive.voidedAt = null
-        const patch = archive.archiveType === '原件' ? { archiveOriginal: '是' } : { archiveScan: '是' }
-        if (archive.archiveType === '扫描件' && contract.status === '审批通过') {
-          patch.status = '扫描件已归档'
+        // 恢复有效不限制合同状态（疑点 6.3-3），但合同已作废时只恢复归档记录本身、不回写合同归档标记，
+        // 否则会写出「合同作废 + 已归档」的矛盾状态（与 assertCanArchive 的不变量一致）
+        if (contract.status !== '合同作废') {
+          const patch =
+            archive.archiveType === '原件' ? { archiveOriginal: '是' } : { archiveScan: '是' }
+          if (archive.archiveType === '扫描件' && contract.status === '审批通过') {
+            patch.status = '扫描件已归档'
+          }
+          transitionContractMock(
+            contract.id,
+            patch,
+            `归档记录恢复有效审批通过${nodeNote}`,
+            undefined,
+            patch.status ? 'status' : 'action'
+          )
         }
-        transitionContractMock(
-          contract.id,
-          patch,
-          `归档记录恢复有效审批通过${nodeNote}`,
-          undefined,
-          patch.status ? 'status' : 'action'
-        )
       }
     }
     recordAudit({
@@ -1201,6 +1267,7 @@ function handleApprovalNode(taskId, data = {}) {
       action: 'action',
       summary: `${flow}${result === '通过' ? '通过' : '驳回'}${nodeNote}`
     })
+    recordArchiveApprovalEnd(archive, flow, result === '通过', nodeNote)
   } else if (result === '通过') {
     if (flow === '合同作废') {
       const reason = VOID_REASON_NAMES[contract.voidReason] || ''
@@ -1230,6 +1297,8 @@ function handleApprovalNode(taskId, data = {}) {
       'action'
     )
   }
+  // 按剩余在途单同步归档锁：归档类结束即解锁；其他流程结束清了标记而归档单仍在途则改挂「归档审批中」
+  syncArchivePending(contract)
   return task
 }
 
@@ -1259,12 +1328,17 @@ export function withdrawContractApprovalMock(taskId, _operatorId) {
   task.status = '已撤回'
   task.currentNode = ''
   const snapshot = task.previousContractSnapshot || {}
-  if (task.flowType === '合同归档' || task.flowType === '归档作废' || task.flowType === '恢复归档有效') {
+  if (
+    task.flowType === '合同归档' ||
+    task.flowType === '归档作废' ||
+    task.flowType === '恢复归档有效'
+  ) {
     const archive = mockArchives.find((item) => item.id === task.archiveId)
     if (archive) {
       if (task.flowType === '合同归档') archive.status = '已撤回'
       else if (task.flowType === '归档作废') archive.voidApprovalStatus = '已撤回'
       else archive.restoreStatus = '已撤回'
+      recordArchiveWithdraw(archive, task.flowType)
     }
   } else if (task.flowType === '合同审批') {
     transitionContractMock(
@@ -1294,6 +1368,8 @@ export function withdrawContractApprovalMock(taskId, _operatorId) {
       if (renewal) renewal.status = '已撤回'
     }
   }
+  // 按剩余在途单同步归档锁：撤回归档单即解锁；撤回其他流程而归档单仍在途则改挂「归档审批中」
+  syncArchivePending(contract)
   return true
 }
 
@@ -1433,7 +1509,12 @@ function taskToFlow(task) {
       id: flowId * 100 + h.seq,
       seq: h.seq,
       nodeName: h.node,
-      approver: h.approver || (h.result === '待审批' && pendingApprover?.name) || h.node,
+      // 已处理取处理人；未处理取该节点配置的审批人
+      approver:
+        h.approver ||
+        (h.result === '待审批' && pendingApprover?.name) ||
+        nodeApproverOf(task.flowType, h.node)?.name ||
+        '-',
       result: HISTORY_TO_RESULT[h.result] || '待审批',
       comment: h.comment,
       time: h.approveTime
@@ -1494,7 +1575,7 @@ export function getArchiveListMock(params = {}) {
     contractCode,
     contractName,
     customerName,
-    archivist,
+    archivistId,
     archiveType,
     status,
     voidStatus = '正常',
@@ -1510,7 +1591,11 @@ export function getArchiveListMock(params = {}) {
   if (contractCode) list = list.filter((a) => matchBizCode(a.contractCode, contractCode))
   if (contractName) list = list.filter((a) => a.contractName.includes(contractName))
   if (customerName) list = list.filter((a) => a.customerName.includes(customerName))
-  if (archivist) list = list.filter((a) => a.archivist.includes(archivist))
+  // 档案管理员按人员档案编号精确匹配（D1），缺编号的历史记录不命中，非法编号视为未筛选
+  const wantedArchivist = parsePersonIdParam(archivistId)
+  if (wantedArchivist != null) {
+    list = list.filter((a) => samePersonId(a.archivistId, wantedArchivist))
+  }
   list = filterArchiveRecords(list, archiveType, voidStatus)
   if (status) list = list.filter((a) => a.status === status)
   // 申请时间范围过滤：含起止当日；存量值可能是斜杠格式，先归一为 YYYY-MM-DD 再比
@@ -1518,13 +1603,28 @@ export function getArchiveListMock(params = {}) {
   if (endTime) list = list.filter((a) => toDateKey(a.applyTime) <= toDateKey(endTime))
   // 客户编号只对当页记录派生：归档记录不存 customerId，须经 contractId 到合同表二次关联
   const paged = paginate(list, page, pageSize)
-  paged.list = paged.list.map((a) => ({
+  paged.list = paged.list.map(archiveRowOf)
+  return paged
+}
+
+/** 归档记录对外形态（列表与详情共用）：客户编号经合同二次关联派生，作废/恢复状态兜底 */
+function archiveRowOf(a) {
+  return {
     ...a,
     customerCode: getCustomerCodeByIdMock(getContractCustomerIdByIdMock(a.contractId)),
+    // 申请人：与操作日志同口径，种子缺申请人时回落合同经办人
+    applicant: applicantOf(a),
     voidStatus: a.voidStatus || '正常',
     restoreStatus: a.restoreStatus || '无'
-  }))
-  return paged
+  }
+}
+
+/** 归档记录详情：与列表同口径，按所属合同经办人的数据范围校验 */
+export function getArchiveDetailMock(id) {
+  const archive = mockArchives.find((item) => Number(item.id) === Number(id))
+  if (!archive) throw new Error('归档记录不存在')
+  assertContractDataAccess(archive.contractId)
+  return archiveRowOf(archive)
 }
 
 /** 发起归档申请：仅已生效合同可归档；原件/扫描件各自独立申请，同类已归档或在途时拦截 */
@@ -1535,10 +1635,14 @@ export function applyArchiveMock(data) {
   const hasArchivistId = data.archivistId != null && data.archivistId !== ''
   const archivistId = hasArchivistId
     ? data.archivistId
-    : getUserIdByNameMock(String(data.archivist || '').trim())
+    : uniqueUserIdByName(String(data.archivist || '').trim())
   const archivist = assertActiveUser(archivistId, '档案管理员')
   const paperCount = Number(data.paperCount ?? 1)
   if (!Number.isInteger(paperCount) || paperCount < 1) throw new Error('纸质份数须为正整数')
+  // 扫描件附件数量上限与页面上传控件同口径，绕过页面直接提交也拦截
+  if (archiveType === '扫描件' && (data.attachments || []).length > ARCHIVE_SCAN_MAX_COUNT) {
+    throw new Error(ARCHIVE_SCAN_EXCEED_MESSAGE)
+  }
   const newRecord = createArchiveRecord(contract, archiveType, {
     archivist,
     archivistId: Number(archivistId),
@@ -1554,12 +1658,13 @@ function assertCanArchive(contractId, archiveType) {
   const contract = findContractMock(contractId)
   if (!contract) throw new Error('合同不存在')
   assertCurrentUserCanAccessData(contract.ownerId, '合同')
-  if (!EFFECTIVE_STATUSES.includes(contract.status)) {
-    throw new Error(`合同当前为「${contract.status}」，仅审批通过的合同可发起归档`)
+  if (!ARCHIVABLE_STATUSES.includes(contract.status)) {
+    throw new Error(`合同当前为「${contract.status}」，仅审批通过或已终止的合同可发起归档`)
   }
   const flag = archiveType === '原件' ? contract.archiveOriginal : contract.archiveScan
   if (flag === '是') throw new Error(`该合同${archiveType}已归档`)
-  if (getCurrentApprovalMock(contract.id)) throw new Error('该合同已有在途审批，审批结束后再发起归档')
+  if (getCurrentApprovalMock(contract.id))
+    throw new Error('该合同已有在途审批，审批结束后再发起归档')
   // 作废/终止审批在途时禁止归档，否则通过后会出现「已归档 + 合同作废/终止」的矛盾状态
   if (contract.pendingAction === '作废审批中' || contract.pendingAction === '终止审批中') {
     throw new Error(`合同${contract.pendingAction}，不能发起归档`)
@@ -1632,7 +1737,7 @@ function createArchiveRecord(contract, archiveType, info) {
     changes: [
       { field: 'archiveType', label: '归档类型', before: '', after: archiveType },
       { field: 'archiveStatus', label: '审批状态', before: '', after: '审批中' },
-      { field: 'archivist', label: '归档人', before: '', after: newRecord.archivist || '空' },
+      { field: 'archivist', label: '档案管理员', before: '', after: newRecord.archivist || '空' },
       ...(archiveType === '原件'
         ? [
             {
@@ -1644,10 +1749,11 @@ function createArchiveRecord(contract, archiveType, info) {
           ]
         : []),
       ...(newRecord.applyNote
-        ? [{ field: 'applyNote', label: '申请说明', before: '', after: newRecord.applyNote }]
+        ? [{ field: 'applyNote', label: '归档说明', before: '', after: newRecord.applyNote }]
         : [])
     ]
   })
+  recordArchiveCreate(newRecord, info.createMethod)
   return newRecord
 }
 
@@ -1660,11 +1766,13 @@ export function voidArchiveMock(id) {
   if (archive.voidStatus === '已作废') throw new Error('该归档记录已作废')
   if (archive.voidApprovalStatus === '审批中') throw new Error('该记录已有作废审批')
   const pendingRestore = mockApprovals.some(
-    (task) => task.archiveId === archive.id && task.flowType === '恢复归档有效' && task.status === '审批中'
+    (task) =>
+      task.archiveId === archive.id && task.flowType === '恢复归档有效' && task.status === '审批中'
   )
   if (pendingRestore) throw new Error('恢复有效审批中，暂不能作废')
   const contract = findContractMock(archive.contractId)
-  if (getCurrentApprovalMock(contract.id)) throw new Error('该合同已有在途审批，审批结束后再发起归档作废')
+  if (getCurrentApprovalMock(contract.id))
+    throw new Error('该合同已有在途审批，审批结束后再发起归档作废')
   const task = createTask(contract, '归档作废')
   task.archiveId = archive.id
   task.archiveSnapshot = { ...archive }
@@ -1676,6 +1784,7 @@ export function voidArchiveMock(id) {
     action: 'action',
     summary: `发起归档作废审批：${archive.archiveType}`
   })
+  recordArchiveAudit(archive, { action: 'action', summary: '发起归档作废审批' })
   return task.id
 }
 
@@ -1686,8 +1795,9 @@ export function restoreArchiveMock(id) {
   const contract = assertContractDataAccess(archive.contractId)
   if (archive.voidStatus !== '已作废') throw new Error('仅已作废的归档记录可恢复有效')
   if (archive.restoreStatus === '审批中') throw new Error('该记录已有恢复有效审批')
-  if (getCurrentApprovalMock(contract.id)) throw new Error('该合同已有在途审批，审批结束后再发起恢复有效')
-  if (!EFFECTIVE_STATUSES.includes(contract.status)) throw new Error('合同当前状态不支持恢复归档有效')
+  if (getCurrentApprovalMock(contract.id))
+    throw new Error('该合同已有在途审批，审批结束后再发起恢复有效')
+  // 与归档作废同口径：恢复有效不限制合同状态（疑点 6.3-3）
   const task = createTask(contract, '恢复归档有效')
   task.archiveId = archive.id
   task.archiveSnapshot = { ...archive }
@@ -1699,6 +1809,7 @@ export function restoreArchiveMock(id) {
     action: 'action',
     summary: `发起恢复归档有效审批：${archive.archiveType}`
   })
+  recordArchiveAudit(archive, { action: 'action', summary: '发起恢复归档有效审批' })
   return task.id
 }
 
@@ -1767,9 +1878,12 @@ export function batchArchiveMock(data) {
     const record = createArchiveRecord(contract, archiveType, {
       archivist,
       archivistId: Number(data.archivistId),
-      applyNote: items[idx].applyNote || (items[idx].fileName ? `批量归档：${items[idx].fileName}` : '批量归档'),
+      applyNote:
+        items[idx].applyNote ||
+        (items[idx].fileName ? `批量归档：${items[idx].fileName}` : '批量归档'),
       paperCount: Number(items[idx].paperCount) || 1,
-      attachments: archiveType === '扫描件' && items[idx].fileName ? [items[idx].fileName] : []
+      attachments: archiveType === '扫描件' && items[idx].fileName ? [items[idx].fileName] : [],
+      createMethod: '批量归档'
     })
     return record.id
   })

@@ -81,7 +81,6 @@
         </ElRow>
       </section>
 
-
       <ResultAttachments
         v-model:summary-files="summaryFiles"
         v-model:result-files="resultFiles"
@@ -167,6 +166,8 @@
     biddingId: number | null
     /** 编辑的结果条目；为空时新增一条结果 */
     editResult?: OpenResult | null
+    /** 快捷创建的项目：不校验开标一览表 */
+    quickCreated?: boolean
   }>()
   const emit = defineEmits<{ 'update:open': [value: boolean]; success: [] }>()
 
@@ -305,8 +306,10 @@
     )
   }
 
-  // 开标一览表仅中标(1)、未中标(2)必填
-  const isSummaryRequired = computed(() => form.result === 1 || form.result === 2)
+  // 开标一览表仅中标(1)、未中标(2)必填；快捷创建的项目不校验
+  const isSummaryRequired = computed(
+    () => !props.quickCreated && (form.result === 1 || form.result === 2)
+  )
 
   const formRules: FormRules = {
     result: [{ required: true, message: '请选择开标结果', trigger: 'change' }],

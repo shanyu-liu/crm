@@ -257,7 +257,7 @@ export const contractFlowFields = [
     dictName: '详细说明',
     ...loc('contract', 'contract_blank_draft_approval', 'apply_form'),
     fieldType: 'textarea',
-    placeholder: '请填写详细说明',
+    placeholder: '选填详细说明',
     validation: { maxLength: 500 },
     status: 1,
     createTime: '2024-01-05 09:00:00',

@@ -6,6 +6,7 @@
 //   3) 以该账号新建并提交一张合同审批：发起人编号 = 本人档案编号
 //   4) 审批中心「我发起的」：含本人这张单，且只含本人的单（看不到别人发起的）
 //   5) 别的账号撤回不了这张单；本人撤回成功，合同回到「未提交」
+//   6) 账号绑定的档案被删除后，用正确密码登录按「账号已停用」拦下（3.5.8.6-3）
 //
 // mock 全 @ts-nocheck，以上全是运行时数据关系，静态检查查不出
 
@@ -182,6 +183,17 @@ async function main() {
 
   auth.mockLogout()
   audit.setAuditOperator('超级管理员', 1)
+
+  // 6) 删除 user 绑定的档案后，正确密码登录应提示账号已停用；放在最后，不影响前面的用例
+  const userAccount = accounts.find((a) => a.username === 'user')
+  attempt(() => org.deleteUserMock(userAccount.personId), '删除 user 绑定的档案')
+  let deletedMsg = ''
+  try {
+    login('user')
+  } catch (e: any) {
+    deletedMsg = String(e?.message || e)
+  }
+  ok(deletedMsg.includes('账号已停用'), `绑定档案已删除时登录提示账号已停用（${deletedMsg}）`)
 
   out(`断言 ${passed}/${asserted}`)
   if (asserted < 100) failures.push(`断言数 ${asserted} 过少，探针不可采信`)

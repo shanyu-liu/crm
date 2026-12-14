@@ -26,9 +26,9 @@ async function main() {
   const customer: any = await import('@/mock/customer')
   const all = clue.mockClues
 
-  // 组成：原种子+扩充 #1-#57、续标链路 #60、扩充客户配套 #500-#519、
-  // 合同到期/投标未中标/爬虫三审核态各补足 10 条的覆盖块 #520 起（共 23 条）
-  ok(all.length === 101, `线索总数应为 101，实为 ${all.length}`)
+  // 组成：原种子+扩充 #1-#57、超管「我的线索」各状态样本 #58 #59 #61-#65（共 7 条）、续标链路 #60、
+  // 扩充客户配套 #500-#519、合同到期/投标未中标/爬虫三审核态各补足 10 条的覆盖块 #520 起（共 23 条）
+  ok(all.length === 108, `线索总数应为 108，实为 ${all.length}`)
   ok(new Set(all.map((c) => c.id)).size === all.length, 'id 不唯一')
   ok(new Set(all.map((c) => c.code)).size === all.length, '业务编号不唯一')
 
@@ -60,25 +60,34 @@ async function main() {
       }
     return (best?.row.userIds || []).map(Number).filter((u) => org.isUserActiveMock(u))
   }
-  all.forEach((c) => {
-    if (c.manualAssigned && !c.ownerId) failures.push(`#${c.id} 无负责人却打了人工指派标记`)
-    if (!c.ownerId || c.manualAssigned) return
-    const owners = ruleOwners(clueCfg, c.regionPath || [])
-    ok(owners.includes(c.ownerId), `#${c.id} 负责人 ${c.ownerId} 不在规则命中人员 [${owners}] 中`)
-  })
-  // 派生日志与标记一致：人工指派的写「手动分配」，不得出现「按地域规则分配」
+  // manualAssigned 标记已删除：负责人推不出规则的即视为人工指派，派生日志按同一口径区分
+  const ruleHit = (c: any) => ruleOwners(clueCfg, c.regionPath || []).includes(c.ownerId)
   const auditLog: any = await import('@/mock/auditLog')
   const logsOf = (id: number) =>
     auditLog.getAuditLogsMock({ entityType: 'clue', entityId: id }) as any[]
-  const sample = all.filter((c) => c.manualAssigned)
-  ok(sample.length >= 20, `人工指派样本不足：${sample.length}`)
-  sample.forEach((c) => {
-    const text = logsOf(c.id)
+  const textOf = (id: number) =>
+    logsOf(id)
       .map((l) => l.summary)
       .join('|')
+  const sample = all.filter((c) => c.ownerId && !ruleHit(c))
+  ok(sample.length >= 20, `人工指派样本不足：${sample.length}`)
+  sample.forEach((c) => {
+    const text = textOf(c.id)
     ok(text.includes(`手动分配线索给${c.ownerName}`), `#${c.id} 派生日志缺「手动分配」：${text}`)
-    ok(!text.includes('按地域规则分配'), `#${c.id} 人工指派却写按地域规则分配`)
+    ok(!text.includes(`自动分配给${c.ownerName}`), `#${c.id} 人工指派却写自动分配`)
   })
+  // 规则推出的爬虫有效线索：审核日志与运行时 restoreOwnerSummary 同文案
+  all
+    .filter((c) => c.ownerId && ruleHit(c) && c.sourceType === 1 && c.auditStatus === 2)
+    .forEach((c) => {
+      const text = textOf(c.id)
+      ok(
+        text.includes(`审核标记为有效，自动分配给${c.ownerName}`),
+        `#${c.id} 审核日志文案不符：${text}`
+      )
+      ok(!text.includes('手动分配'), `#${c.id} 规则分配却写手动分配`)
+    })
+  ok(!all.some((c) => 'manualAssigned' in c), '线索仍带 manualAssigned 字段')
 
   const big = { page: 1, pageSize: 999 }
   const main = clue.getClueListMock(big).pagination.total

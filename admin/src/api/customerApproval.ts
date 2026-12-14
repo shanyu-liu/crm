@@ -20,9 +20,10 @@ export function customerApprovalLabel(record: ApprovalMeta) {
   return record.pendingChange ? '变更审批中' : record.approvalStatus || '审批通过'
 }
 
-/** 编辑提交结果：pending=true 表示已转审批、尚未生效 */
+/** 编辑提交结果：pending=true 表示已转审批、尚未生效；applied=true 表示仅切换状态已直接生效 */
 export interface ApprovalSubmitResult {
   pending: boolean
+  applied?: boolean
 }
 
 /**

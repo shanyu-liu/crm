@@ -6,7 +6,7 @@
  * - 待提交：保存草稿，尚未发起审批，可反复编辑
  * - 已提交：已发起，首节点（部门负责人）尚未处理
  * - 审批中：首节点已通过，末节点（分管领导）尚未处理
- * - 审批通过：两节点均通过，投标状态由「待审核」推进到「已立项」
+ * - 审批通过：两节点均通过，可登记投标结果
  * - 已驳回：任一节点驳回，可修改后重新提交（新开一张申请单，旧单留痕）
  * 已提交 / 审批中两态锁定项目基本信息，前端隐藏编辑入口，服务端兜底拦截。
  *
@@ -26,6 +26,8 @@ import {
 } from './currentDataScope'
 // organization 已经 currentUser 间接引入，只在函数体内调用，不新增求值依赖
 import { getUserNameByIdMock } from './organization'
+// 按人筛选：人员档案编号参数解析与精确匹配（D83）
+import { parsePersonIdParam, samePersonId } from './personFilter'
 
 /** 项目状态枚举（与前端 INIT_APPROVAL_STATUS_OPTIONS 同源口径） */
 export const INIT_APPROVAL_STATUSES = ['待提交', '已提交', '审批中', '审批通过', '已驳回']
@@ -55,7 +57,7 @@ const requests = []
 let nextRequestId = 1
 
 /**
- * 项目适配器：find(id) 取项目本体引用；onApproved(record) 审批通过后推进投标状态；
+ * 项目适配器：find(id) 取项目本体引用；onApproved(record) 审批通过后的项目侧回调；
  * customerNameOf(record) 取所属客户现名（名称不落存储，由 bidding.ts 按客户档案反查）
  */
 let adapter = null
@@ -173,7 +175,7 @@ export function submitInitApproval(record) {
 /**
  * 在申请单当前节点落一次结论并推进状态（处理与种子共用，不做权限校验、不写日志）
  * @param seeding 铺演示种子时为 true：不触发「审批通过」回调——回调会把项目最近更新时间改成当前时间，
- *   种子每次加载都重铺，项目的更新时间会随加载漂移；种子项目的投标状态已在种子里按通过后的口径写好
+ *   种子每次加载都重铺，项目的更新时间会随加载漂移
  * @returns 申请单处理后的状态
  */
 function applyResult(req, record, { result, comment, handler, handlerId, time }, seeding = false) {
@@ -238,7 +240,7 @@ function handleInitApproval(data) {
   if (!record) throw new Error('招投标项目已不存在，无法审批')
   assertCurrentUserCanAccessData(record.ownerId, '招投标项目')
   const nodeName = node.nodeName
-  // 改写前拷贝：applyResult 就地改项目状态，通过时 onApproved 还会把投标状态推进到已立项
+  // 改写前拷贝：applyResult 就地改项目状态，通过时 onApproved 还会刷新更新时间
   const before = { ...record }
   const status = applyResult(req, record, {
     result,
@@ -339,10 +341,10 @@ function toListItem(req) {
 
 /**
  * 立项审批列表
- * @param params biddingName/biddingCode/status/submitter/startTime/endTime/pendingMine/operatorId/page/pageSize
+ * @param params biddingName/biddingCode/status/submitterId/startTime/endTime/pendingMine/operatorId/page/pageSize
  */
 export function getInitApprovalListMock(params = {}) {
-  const { biddingName, biddingCode, status, submitter, startTime, endTime, pendingMine } =
+  const { biddingName, biddingCode, status, submitterId, startTime, endTime, pendingMine } =
     params || {}
   const page = Number(params?.page) || 1
   const pageSize = Number(params?.pageSize) || 20
@@ -370,7 +372,11 @@ export function getInitApprovalListMock(params = {}) {
       r.biddingCode.toLowerCase().includes(String(biddingCode).toLowerCase())
     )
   if (status) list = list.filter((r) => r.status === status)
-  if (submitter) list = list.filter((r) => r.submitter.includes(submitter))
+  // 提交人按人员档案编号精确匹配（D83），缺编号的单据不命中，非法编号按未选处理
+  const wantedSubmitter = parsePersonIdParam(submitterId)
+  if (wantedSubmitter != null) {
+    list = list.filter((r) => samePersonId(r.submitterId, wantedSubmitter))
+  }
   if (startTime) list = list.filter((r) => toDateKey(r.submitTime) >= startTime)
   if (endTime) list = list.filter((r) => toDateKey(r.submitTime) <= endTime)
   const start = (page - 1) * pageSize
@@ -495,4 +501,18 @@ const seedHistory = new Map()
 /** 取种子项目的立项审批历史动作快照（非种子项目返回空数组） */
 export function seedInitHistoryOf(biddingId) {
   return seedHistory.get(Number(biddingId)) || []
+}
+
+/**
+ * 某项目最近一次立项审批通过的时间，即「立项日」（3.5.8.7-6）；没有通过的申请单返回空串
+ * 只按本项目自己的申请单取，复制出的新项目不会沿用源项目的立项日。
+ * 只读申请单、不做数据范围过滤：调用方是项目详情派生，项目本身已过数据范围校验
+ * @param biddingId 招投标项目 id
+ */
+export function getInitApprovedTimeMock(biddingId) {
+  return requests
+    .filter(
+      (r) => String(r.biddingId) === String(biddingId) && r.status === '审批通过' && r.finishTime
+    )
+    .reduce((latest, r) => (r.finishTime > latest ? r.finishTime : latest), '')
 }

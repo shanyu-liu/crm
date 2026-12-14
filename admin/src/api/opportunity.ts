@@ -75,12 +75,12 @@ export interface Opportunity {
   relatedTenderUrl: string
   // 商机来源：1客户转介绍 3线下展会 4其他（5线索转化为系统生成，仅展示映射）
   stage: number
-  /** 转招投标审批派生状态：审批中 / 已驳回；审批通过后 stage=4 */
-  convertApprovalStatus?: '审批中' | '已驳回' | null
-  /** 列表展示用转化状态：未发起 / 审批中 / 已驳回 / 已转招投标 */
-  convertStatus?: 'none' | 'pending' | 'rejected' | 'converted'
+  /** 转招投标审批派生状态：审批中 / 已驳回 / 已撤回；审批通过后 stage=4 */
+  convertApprovalStatus?: '审批中' | '已驳回' | '已撤回' | null
+  /** 列表展示用转化状态：未发起 / 审批中 / 已驳回 / 已撤回 / 已转招投标 */
+  convertStatus?: 'none' | 'pending' | 'rejected' | 'withdrawn' | 'converted'
   source: number
-  // 线索等级：A/B/C 三级，手动标记
+  // 商机等级：A/B/C 三级，手动标记
   leadLevel: string
   // 线索获取日期（记录商机初始获取时间）
   leadObtainDate: string
@@ -105,15 +105,24 @@ export interface Opportunity {
   creatorCode?: string
   // 分配状态：1待分配（等待负责人二次分配） 2已分配
   assignStatus: number
-  // 是否被人工手动指派过：仅作人工分配留痕
-  manualAssigned?: boolean
+  /** 作废那一刻的负责人 ID，恢复时据此决定归还还是按规则分配（D58）；未作废或已恢复为 null */
+  voidOwnerId?: number | null
+  /**
+   * 计时重置时间：认领、手动/批量分配、调整负责人、恢复归还、按规则分到人时写入（D51、D54、D57），
+   * 超时释放取它与最近跟进时间中较晚的为起点；退回公海时清空
+   */
+  claimTime?: string | null
   // 招投标立项分配：被指定去创建招投标项目的下属 ID/姓名
   biddingAssigneeId?: number | null
   biddingAssigneeName?: string
   /** 投标负责人工号（GH-），读取时按 biddingAssigneeId 实时反查，与 biddingAssigneeName 成对 */
   biddingAssigneeCode?: string
-  // 招投标立项分配状态：待分配（转招投标后待商机负责人指定）/ 已分配（已指定下属）/ 已立项（下属已创建招投标项目）
+  /** 详情接口派生：当前登录人仅凭投标负责人身份可查看（不在商机负责人数据范围内），只读 */
+  readOnlyAccess?: boolean
+  // 招投标立项分配状态：待分配（转招投标后待招投标中心人员指定投标负责人）/ 已分配（已指定投标负责人）/ 已立项（投标负责人已创建招投标项目）
   biddingAssignStatus?: string
+  /** 转化时间：转招投标审批通过的时刻，指定/改派/立项不改它；未转招投标为 null */
+  biddingConvertTime?: string | null
   // 转化出的招投标项目 ID：立项（创建招投标项目）后回写，供商机↔招投标项目关联跳转，未立项为 null
   biddingId?: number | null
   // 转化出的招投标项目名称：与 biddingId 成对回写，供立项分配/待立项列表展示「立项名称」文本，未立项为 null
@@ -191,6 +200,7 @@ export const convertStatusMap: Record<string, string> = {
   none: '未发起',
   pending: '审批中',
   rejected: '已驳回',
+  withdrawn: '已撤回',
   converted: '已转招投标'
 }
 
@@ -200,14 +210,14 @@ export const convertStatusMap: Record<string, string> = {
  */
 export const SOURCE_FILTER_OPTIONS = [...SOURCE_OPTIONS, { label: '线索转化', value: 5 }]
 
-/** 线索等级下拉选项：A级高价值 / B级中价值 / C级低价值，手动标记 */
+/** 商机等级下拉选项：A级高价值 / B级中价值 / C级低价值，手动标记 */
 export const LEAD_LEVEL_OPTIONS = [
   { label: 'A 级（高价值）', value: 'A' },
   { label: 'B 级（中价值）', value: 'B' },
   { label: 'C 级（低价值）', value: 'C' }
 ]
 
-/** 线索等级标签映射（value → 色值），供列表/详情展示 */
+/** 商机等级标签映射（value → 色值），供列表/详情展示 */
 export const leadLevelTagMap: Record<string, { label: string; tagType: TagType }> = {
   A: { label: 'A 级', tagType: 'danger' },
   B: { label: 'B 级', tagType: 'warning' },
@@ -241,7 +251,7 @@ export const STAGE_OPTIONS = [
 
 /**
  * 手动调整状态可选项（排除转招投标 4 系统态）
- * 允许人工在跟进类、结果类状态间切换，并可置为作废(8)替代删除；置作废需填作废原因
+ * 允许人工在跟进类、结果类状态间切换；作废(8)只供单独的「作废」入口使用（调整状态里不提供），置作废需填作废原因
  */
 export const STAGE_ADJUST_OPTIONS = [
   { label: '待跟进', value: 1 },
@@ -402,14 +412,18 @@ export interface OpportunityListParams {
   code?: string
   name?: string
   customerName?: string
+  /** 所在区域省市路径（按业务区域 businessRegion 匹配，与省市字典 CHINA_REGIONS 同源；只选省时命中该省全部商机，选到市时精确到市） */
+  regionPath?: string[]
   stage?: number
   source?: number
   leadLevel?: string
   ownerId?: number
+  /** 负责人多选筛选：命中任一人即匹配；与 ownerId 同时传时取交集 */
+  ownerIds?: number[]
   creatorId?: number
   auditStatus?: number
   assignStatus?: number
-  /** 转化状态：none/pending/rejected/converted */
+  /** 转化状态：none/pending/rejected/withdrawn/converted */
   convertStatus?: string
   keywords?: string
   startTime?: string
@@ -652,16 +666,20 @@ export interface PendingAssignListParams {
   code?: string
   name?: string
   customerName?: string
+  /** 所在区域省市路径（按业务区域 businessRegion 匹配，与省市字典 CHINA_REGIONS 同源；只选省时命中该省全部商机，选到市时精确到市） */
+  regionPath?: string[]
   /** 商机状态筛选（stage 枚举） */
   stage?: number
   /** 商机来源筛选（source 枚举） */
   source?: number
-  /** 线索等级筛选（A/B/C） */
+  /** 商机等级筛选（A/B/C） */
   leadLevel?: string
   /** 项目类型筛选（单值，命中 businessTypes 数组即匹配） */
   businessType?: number
   /** 负责人筛选 */
   ownerId?: number
+  /** 负责人多选筛选：命中任一人即匹配；与 ownerId 同时传时取交集 */
+  ownerIds?: number[]
   creatorId?: number
   /** 分配状态筛选：1待分配 2已分配（不传则全量） */
   assignStatus?: number
@@ -696,17 +714,29 @@ export function manualAssign(id: number, ownerId: number, ownerName: string) {
   })
 }
 
+/** 批量分配结果：逐条执行，前面成功的不回滚，失败的逐条列出原因 */
+export interface OpportunityBatchAssignResult {
+  /** 成功条数 */
+  count: number
+  /** 失败条数 */
+  failCount: number
+  /** 失败明细 */
+  failures: { id: number; name: string; reason: string }[]
+  /** 负责人已是所选人员而跳过的条数，不算失败 */
+  skipped?: number
+}
+
 /**
- * 批量分配待分配商机负责人
- * 将多条待分配商机一次性指派给同一负责人
+ * 批量分配商机负责人（与线索批量分配同口径）
+ * 将多条商机一次性指派给同一负责人；负责人已是所选人员的跳过，不可分配的逐条报出原因
  * POST /admin/crm/opportunity-assign/batch
- * @param ids 待分配商机 ID 数组
+ * @param ids 商机 ID 数组
  * @param ownerId 负责人 ID
  * @param ownerName 负责人姓名（服务端按编号取档案姓名，此参数仅兼容保留）
- * @returns 实际分配成功的条数（不存在的商机跳过不计）
+ * @returns 成功条数、失败明细与跳过条数
  */
 export function batchAssign(ids: number[], ownerId: number, ownerName: string) {
-  return request.post<number>({
+  return request.post<OpportunityBatchAssignResult>({
     url: '/admin/crm/opportunity-assign/batch',
     data: { ids, ownerId, ownerName }
   })

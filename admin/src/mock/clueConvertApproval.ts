@@ -13,6 +13,7 @@
  */
 import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
+import { isClueConvertLocked } from '@/utils/convertApproval'
 // 审批人取配置、处理人校验走统一底座；两者只在函数体内调用 organization，不在顶层求值
 import { getNodeApprover } from './approverConfig'
 import { assertApprover, currentUser, isSuperAdmin } from './currentUser'
@@ -23,7 +24,7 @@ import {
   runAsApproverOf
 } from './currentDataScope'
 // organization 已经 currentUser 间接引入，只在函数体内调用，不新增求值依赖
-import { getUserNameByIdMock } from './organization'
+import { getUserNameByIdMock, uniqueUserIdByName } from './organization'
 
 /** 审批流程标识与唯一节点 */
 const FLOW_KEY = 'clueConvert'
@@ -47,10 +48,8 @@ export function registerClueConvertTarget(a) {
   adapter = a
 }
 
-/** 线索是否处于转商机审批在途（锁定编辑/作废/分配/重复提交） */
-export function isClueConvertLocked(clue) {
-  return clue?.convertApprovalStatus === '审批中'
-}
+/** 线索转商机审批在途判定：定义在 utils/convertApproval（前端与 mock 共用），此处转出供 mock 各模块沿用 */
+export { isClueConvertLocked }
 
 /**
  * 线索可提交转商机的前置校验（与原直接转化同口径）：未转化、未作废、爬虫线索已审核有效、有负责人、无在途审批
@@ -58,7 +57,7 @@ export function isClueConvertLocked(clue) {
 export function assertClueConvertable(clue) {
   if (clue.converted) throw new Error('该线索已转化为商机，不可重复转化')
   if (isClueConvertLocked(clue)) throw new Error('该线索转商机审批中，不可重复提交')
-  if (clue.validStatus === 2) throw new Error('该线索已标记作废，不可转商机')
+  if (clue.validStatus === 2) throw new Error('该线索已作废，不可转商机')
   // 爬虫线索须审核有效：待审核/审核无效的不可绕过审核直接转（手工等无审核态线索 auditStatus 为 null）
   if (clue.auditStatus === 1) throw new Error('该爬虫线索尚未审核，不可转商机')
   if (clue.auditStatus === 3) throw new Error('该爬虫线索审核无效，不可转商机')
@@ -68,15 +67,15 @@ export function assertClueConvertable(clue) {
 
 /**
  * 当前登录人能否提交该线索的转商机审批：线索负责人本人或超级管理员
- * 按人员档案编号匹配（登录账号编号与档案编号不同源），编号缺失时按姓名兜底
+ * 只按人员档案编号匹配（登录账号编号与档案编号不同源，me.id 已是档案编号）；
+ * 线索只记了负责人姓名时，仅当该姓名在档案中唯一才换成编号比对，重名、查无此人或 me.id 为空一律不认定
  */
 export function canSubmitClueConvert(clue) {
   if (!clue) return false
   if (isSuperAdmin()) return true
   const me = currentUser()
-  return clue.ownerId != null && me.id != null
-    ? Number(clue.ownerId) === Number(me.id)
-    : !!clue.ownerName && clue.ownerName === me.name
+  const ownerId = clue.ownerId != null ? Number(clue.ownerId) : uniqueUserIdByName(clue.ownerName)
+  return ownerId != null && me.id != null && ownerId === Number(me.id)
 }
 
 /**

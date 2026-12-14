@@ -92,6 +92,8 @@
   const visitRecord = ref<Visit | null>(null)
 
   /** 打开业务详情：先挂载目标抽屉再置可见，保证抽屉按新 id 走一次打开加载 */
+  // 口径：本人待审、发起或负责（待办）的单据由工作台只读打开，这里不按各模块 *:list:detail 收紧；
+  // 与当前单据无直接关系的目标（如判重命中的其他商机）由发起入口自行按目标模块权限收紧
   async function open(target: BizTarget, tab?: string) {
     visible.value = false
     current.value = { ...target, tab: tab ?? target.tab }

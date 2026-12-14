@@ -40,11 +40,9 @@ export const statusEnumDicts = [
   // —— 拜访 ——
   e(231, 'visit_todo_status', '待办状态', '拜访', 'string', PRESET),
   // —— 招投标 ——
-  e(241, 'bidding_status', '项目状态', '招投标', 'string', PRESET),
   e(242, 'bidding_result_status', '开标结果', '招投标', 'string', PRESET),
   e(243, 'bidding_init_approval_status', '立项审批状态', '招投标', 'string', PRESET),
   e(244, 'bidding_assign_status', '立项分配状态', '招投标', 'string', PRESET),
-  e(245, 'bidding_attr_type', '归因类型', '招投标'),
   e(246, 'bid_doc_check_status', '标书校验状态', '招投标', 'string', `共用，${PRESET_SHORT}`),
   e(247, 'bidding_challenge_reply_status', '质疑回复状态', '招投标', 'string', PRESET),
   // —— 费用 / 材料 ——

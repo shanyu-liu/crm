@@ -123,7 +123,8 @@ ok(
   `仍为 0 项的选项型字段：${zeroLeft.map((g: any) => `${g.primaryId}${g.dictName}`).join('、')}`
 )
 const businessCount = groups.filter((g: any) => g.optionSource === 'business').length
-ok(businessCount === 24, `业务数据来源字段 24 个（实得 ${businessCount}）`)
+// 24 个基线 + 资信证照负责人 83009 + 地域人员配置页接收人/线索查看人/商机查看人 86301/86341/86361
+ok(businessCount === 28, `业务数据来源字段 28 个（实得 ${businessCount}）`)
 // 登记的 enumCode 必须真实存在于枚举字典，且值类型与业务值一致的抽样
 const enumAll = call('/admin/sys/dict/enum/options', { all: 1 })
 const enumKeys = new Set(enumAll.map((o: any) => o.dictCode))

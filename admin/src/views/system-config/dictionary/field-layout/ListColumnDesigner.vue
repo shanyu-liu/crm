@@ -16,7 +16,9 @@
         <ElButton size="small" :disabled="!isDirty || saving || loading" @click="cancelDraft">
           取消
         </ElButton>
+        <!-- 列保存归 edit；无权限时隐藏保存，草稿可浏览、可取消，提交由接口守卫兜底 -->
         <ElButton
+          v-if="can('edit')"
           type="primary"
           size="small"
           :disabled="!isDirty || loading"
@@ -115,8 +117,12 @@
     hasColumnChanges,
     matchServerIds
   } from './columnDraft'
+  import { useDictPerm } from '../composables/useDictPerm'
 
   defineOptions({ name: 'ListColumnDesigner' })
+
+  // 按钮权限：列保存归 edit（本组件只在编排页使用，取 system:dict-field-layout:* 前缀）
+  const { can } = useDictPerm()
 
   const props = defineProps<{
     /** 当前列表位置六字段（menu/menuName/subPage/subPageName/subModule/subModuleName） */
@@ -196,7 +202,8 @@
     loading.value = true
     const { menu, subPage, subModule } = props.location
     try {
-      const { data } = await getFieldsByPlacement({ menu, subPage, subModule })
+      // 列编排设计态：要看到全部列，不受当前人员字段权限过滤
+      const { data } = await getFieldsByPlacement({ menu, subPage, subModule, scene: 'design' })
       if (requestId !== loadRequest) return
       resetColumns(
         (data?.list || [])
@@ -299,7 +306,8 @@
   /** 拉取服务端当前列配置（不动草稿）；保存时传入固定下来的位置，避免中途切换位置后拉错 */
   async function fetchServerColumns(loc: ColumnLocation = props.location) {
     const { menu, subPage, subModule } = loc
-    const { data } = await getFieldsByPlacement({ menu, subPage, subModule })
+    // 设计态取全量列，保存比对时不能漏掉当前人员不可见的列
+    const { data } = await getFieldsByPlacement({ menu, subPage, subModule, scene: 'design' })
     return (data?.list || [])
       .filter((c) => c.nodeType === 'column')
       .sort((a, b) => (a.orderNum || 0) - (b.orderNum || 0))

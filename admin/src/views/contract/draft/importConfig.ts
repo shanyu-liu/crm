@@ -1,7 +1,7 @@
 /**
  * 合同批量起拟导入配置：字段定义（对齐起拟表单基础信息）+ 关联反查 + 提交
  * 必填与表单编排一致：合同类型、合同名称、合同新续、我方合同主体、经办部门、交付部门、
- *   关联招投标项目（须为「已中标」）、客户名称、客户经办人及电话、市场人员、合同总金额、毛利、
+ *   关联招投标项目（须为「已中标」，不关联填「无」）、所属客户、客户经办人及电话、市场人员、合同总金额、毛利、
  *   续签方式、开始/结束日期、交付类别、合同内容技术标准服务要求
  * 条件必填：非独立签订类型（子合同/订单/备忘录/附件/增补）须填上级合同编号，按挂靠表校验；
  *   续签方式为「自动顺延一次」时须填顺延月数
@@ -14,7 +14,13 @@ import {
   type ContractImportRefResult
 } from '@/api/contract'
 import { columnValuesOf, type ImportFieldDef, type ParsedRow } from '@/utils/importExcel'
+import {
+  collectPersonRefs,
+  resolvePersonRef,
+  type ImportPersonCandidate
+} from '@/utils/importPerson'
 import { CONTRACT_TYPES, checkContractParent, needsParentContract } from '@/config/contractRules'
+import { NO_BIDDING_LABEL } from '@/views/contract/shared/contractBiddingOptions'
 import { fetchDictEntry, enabledOptionsOf } from '@/composables/useDictOptions'
 import {
   SUPPORT_DELIVERY_FIELDS,
@@ -81,11 +87,11 @@ const CONTRACT_BASE_FIELDS: ImportFieldDef[] = [
   },
   {
     prop: 'customerName',
-    label: '客户名称',
+    label: '所属客户',
     required: true,
     type: 'text',
     width: 28,
-    hint: '填写系统中已存在的客户名称，系统按名称匹配关联'
+    hint: '填写审批通过客户的客户编号或名称，系统按编号优先、名称其次匹配关联；同名客户须填客户编号'
   },
   {
     prop: 'signSubjectName',
@@ -117,22 +123,23 @@ const CONTRACT_BASE_FIELDS: ImportFieldDef[] = [
     required: true,
     type: 'text',
     width: 28,
-    hint: '填写「已中标」招投标项目的编号或名称，系统按编号优先、名称其次匹配关联'
+    hint: '填写「已中标」招投标项目的编号或名称，系统按编号优先、名称其次匹配关联；不关联项目填「无」'
   },
   { prop: 'customerContact', label: '客户经办人', required: true, type: 'text', width: 14 },
-  { prop: 'customerPhone', label: '客户经办人电话', required: true, type: 'text', width: 16 },
+  { prop: 'customerPhone', label: '客户联系电话', required: true, type: 'text', width: 16 },
   {
     prop: 'marketUserRef',
     label: '市场人员',
     required: true,
     type: 'text',
     width: 14,
-    hint: '填写系统中已启用的用户姓名'
+    hint: '填写已启用人员的工号、姓名（工号）或姓名；同名人员须带工号'
   },
   { prop: 'amount', label: '合同总金额(元)', required: true, type: 'number', width: 16 },
-  { prop: 'grossProfit', label: '毛利(元)', required: true, type: 'number', width: 16 },
-  { prop: 'effectiveDate', label: '合同开始日期', required: true, type: 'date', width: 16 },
-  { prop: 'expiryDate', label: '合同结束日期', required: true, type: 'date', width: 16 },
+  { prop: 'grossProfit', label: '合同预估毛利(元)', required: true, type: 'number', width: 16 },
+  // 表单为「开始-结束日期」一个日期范围，导入拆两列，列名取列表列的生效日期/到期日期
+  { prop: 'effectiveDate', label: '生效日期', required: true, type: 'date', width: 16 },
+  { prop: 'expiryDate', label: '到期日期', required: true, type: 'date', width: 16 },
   {
     prop: 'deliveryCategory',
     label: '交付类别',
@@ -173,19 +180,25 @@ export async function loadContractImportFields(): Promise<ImportFieldDef[]> {
 }
 
 // 以下映射只含本次文件中出现、经后端批量反查命中的候选（见 preloadContractRefs）
-// 客户名称 → ID 映射（仅审批通过的客户）
-let customerNameToId: Map<string, number> = new Map()
+// 客户候选（仅审批通过的客户；编号或名称命中的全部客户，同名多条时由逐行校验要求改填编号）
+let customers: Array<{ id: number; name: string; code?: string }> = []
 // 签订主体名称 → ID 映射（仅启用主体）
 let subjectNameToId: Map<string, number> = new Map()
 // 上级合同编号 → { id, 类型 }（仅可作上级合同类型、未失效）
 let parentCodeMap: Map<string, { id: number; contractType: string }> = new Map()
-// 招投标项目（编号或名称命中的全部状态，匹配后再校验已中标，以便给出明确错误）
-let biddings: Array<{ id: number; code: string; name: string; status: string }> = []
+// 招投标项目（编号或名称命中的全部项目，匹配后再校验未作废且已中标，以便给出明确错误）
+let biddings: Array<{
+  id: number
+  code: string
+  name: string
+  voided: boolean
+  bidResult: string
+}> = []
 
 // 部门名称 → ID 列表（不同上级下可能同名）
 let deptNameToIds: Map<string, number[]> = new Map()
-// 用户姓名 → ID 列表（仅启用用户；同名时要求导入后在详情中选择）
-let userNameToIds: Map<string, number[]> = new Map()
+// 市场人员候选（仅启用用户；按工号或姓名命中，同名多人时由逐行校验要求改填工号）
+let marketUsers: ImportPersonCandidate[] = []
 
 /** 拆分多选部门单元格：顿号/逗号分隔（批量反查与逐行校验共用，保证口径一致） */
 function splitDeptNames(text: string): string[] {
@@ -217,20 +230,25 @@ function resolveDepts(
   payload[idKey] = Array.from(new Set(ids))
 }
 
-/** 反查市场人员：按姓名匹配启用用户，同名不能自动区分 */
+/** 反查市场人员：按工号或姓名认定启用用户；只填姓名且同名时提示改填工号，不按姓名猜人 */
 function resolveMarketUser(payload: Record<string, unknown>, errors: string[]): void {
-  const name = String(payload.marketUserRef ?? '').trim()
+  const ref = String(payload.marketUserRef ?? '').trim()
   delete payload.marketUserRef
   payload.marketUserId = null
-  if (!name) {
+  if (!ref) {
     errors.push('请填写市场人员')
     return
   }
-  const hit = userNameToIds.get(name) || []
-  if (!hit.length) errors.push(`市场人员「${name}」不存在或未启用，请核对`)
-  else if (hit.length > 1) {
-    errors.push(`市场人员「${name}」存在同名用户，无法自动区分，请改用新增合同单独录入`)
-  } else payload.marketUserId = hit[0]
+  try {
+    payload.marketUserId = resolvePersonRef(
+      ref,
+      marketUsers,
+      '市场人员',
+      '不存在或未启用，请核对'
+    ).id
+  } catch (e) {
+    errors.push((e as Error).message)
+  }
 }
 
 /** 取某一导入列在全部行中出现过的值（按字段 prop 找列标题） */
@@ -252,17 +270,22 @@ function groupIds(list: Array<{ id: number; name: string }>): Map<string, number
  */
 export async function preloadContractRefs(rows: ParsedRow[]): Promise<void> {
   let result: ContractImportRefResult
+  // 市场人员写法拆成姓名与工号分别反查，同名人员由工号区分
+  const marketRefs = collectPersonRefs(columnValues(rows, 'marketUserRef'))
   try {
     const res = await resolveContractImportRefs({
+      // 客户列可填编号或名称，后端按编号或名称命中均返回
       customerNames: columnValues(rows, 'customerName'),
       subjectNames: columnValues(rows, 'signSubjectName'),
       deptNames: [
         ...columnValues(rows, 'handlerDeptRef'),
         ...columnValues(rows, 'deliveryDeptRef')
       ].flatMap(splitDeptNames),
-      userNames: columnValues(rows, 'marketUserRef'),
+      userNames: marketRefs.names,
+      userCodes: marketRefs.codes,
       parentCodes: columnValues(rows, 'parentCode'),
-      biddingRefs: columnValues(rows, 'biddingRef')
+      // 「无」表示不关联项目，不参与反查
+      biddingRefs: columnValues(rows, 'biddingRef').filter((v) => v !== NO_BIDDING_LABEL)
     })
     result = res.data
   } catch {
@@ -270,11 +293,10 @@ export async function preloadContractRefs(rows: ParsedRow[]): Promise<void> {
       '加载客户、合同主体、部门、人员、上级合同、招投标项目等关联数据失败，导入已中止，请稍后重试'
     )
   }
-  // 客户名称重名时取最后一条，与原客户树展平口径一致
-  customerNameToId = new Map(result.customers.map((c) => [c.name, c.id]))
+  customers = result.customers
   subjectNameToId = new Map(result.subjects.map((s) => [s.name, s.id]))
   deptNameToIds = groupIds(result.depts)
-  userNameToIds = groupIds(result.users)
+  marketUsers = result.users
   parentCodeMap = new Map(
     result.parents.map((c) => [c.code, { id: c.id, contractType: c.contractType }])
   )
@@ -305,16 +327,20 @@ function resolveParent(payload: Record<string, unknown>, errors: string[]): void
   else payload.parentId = parent.id
 }
 
-/** 反查关联招投标项目：编号优先、名称其次；名称重复要求改填编号；须为已中标 */
+/**
+ * 反查关联招投标项目：必填，填「无」表示不关联（biddingId=null，与表单选「无」同口径）；
+ * 其余按编号优先、名称其次匹配；名称重复要求改填编号；须为已中标
+ */
 function resolveBidding(payload: Record<string, unknown>, errors: string[]): void {
   const ref = String(payload.biddingRef ?? '').trim()
   delete payload.biddingRef
   payload.biddingId = null
   if (!ref) {
     // 必填：导入框架已按 required 拦空值，这里兜底防配置被改回选填
-    errors.push('请填写关联招投标项目')
+    errors.push('请填写关联招投标项目，不关联项目请填「无」')
     return
   }
+  if (ref === NO_BIDDING_LABEL) return
   let hit = biddings.find((b) => b.code === ref)
   if (!hit) {
     const byName = biddings.filter((b) => b.name === ref)
@@ -325,18 +351,36 @@ function resolveBidding(payload: Record<string, unknown>, errors: string[]): voi
     hit = byName[0]
   }
   if (!hit) errors.push(`招投标项目「${ref}」在系统中不存在，请核对`)
-  else if (hit.status !== '已中标') {
-    errors.push(`只能关联「已中标」的招投标项目，「${ref}」当前状态为「${hit.status || '-'}」`)
+  else if (hit.voided) errors.push(`只能关联「已中标」的招投标项目，「${ref}」已作废`)
+  else if (hit.bidResult !== '已中标') {
+    errors.push(
+      `只能关联「已中标」的招投标项目，「${ref}」当前投标结果为「${hit.bidResult || '未登记'}」`
+    )
   } else payload.biddingId = hit.id
 }
 
-/** 行富化：客户名称/签订主体/上级合同/招投标项目反查 ID */
+/** 反查所属客户：编号优先、名称其次；同名客户不按名称猜，要求改填客户编号 */
+function resolveCustomer(payload: Record<string, unknown>, errors: string[]): void {
+  const ref = String(payload.customerName ?? '').trim()
+  // 空值已由导入框架按 required 拦下；这里再挡一次，避免空串命中无编号的客户
+  const byCode = ref
+    ? customers.filter((c) => c.code && c.code.toUpperCase() === ref.toUpperCase())
+    : []
+  const hit = byCode.length ? byCode : customers.filter((c) => c.name === ref)
+  if (!hit.length) errors.push(`所属客户「${ref}」在系统中不存在，请核对`)
+  else if (byCode.length > 1) errors.push(`所属客户编号「${ref}」重复，请核对客户档案`)
+  else if (hit.length > 1) errors.push(`所属客户「${ref}」存在多个同名客户，请改填客户编号`)
+  else {
+    payload.customerId = hit[0].id
+    // 填的是编号时回写客户名称，入库与表单选客户一致
+    payload.customerName = hit[0].name
+  }
+}
+
+/** 行富化：所属客户/签订主体/上级合同/招投标项目反查 ID */
 export function enrichContractRow(payload: Record<string, unknown>, _raw: ParsedRow): string[] {
   const errors: string[] = []
-  const name = String(payload.customerName ?? '').trim()
-  const id = customerNameToId.get(name)
-  if (!id) errors.push(`客户名称「${name}」在系统中不存在，请核对`)
-  else payload.customerId = id
+  resolveCustomer(payload, errors)
   // 签订主体必填（空值已由导入框架按 required 拦下），反查得到 ID 后连同名称一起入库
   const subjectName = String(payload.signSubjectName ?? '').trim()
   const subjectId = subjectNameToId.get(subjectName)

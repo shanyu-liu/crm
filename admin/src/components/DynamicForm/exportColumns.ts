@@ -27,7 +27,7 @@ export function placementToExportColumns(
   return (
     fields
       // 仅取字段/列节点，排除布局容器(group/columns/tabs，dictCode 为空会污染导出列)
-      // 启用判据复用 isPlacementUsable（含字典分类停用 dictStatus），与表单/详情/领款页一致
+      // 启用判据复用 isPlacementUsable（含字段定义停用 dictStatus），与表单/详情/领款页一致
       .filter((f) => (f.nodeType === 'field' || f.nodeType === 'column') && isPlacementUsable(f))
       .slice()
       .sort((a, b) => (a.orderNum || 0) - (b.orderNum || 0))

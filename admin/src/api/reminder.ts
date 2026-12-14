@@ -3,8 +3,8 @@ import request from '@/utils/http'
 /** 待办提醒优先级 */
 export type ReminderPriority = 'high' | 'medium' | 'normal'
 
-/** 待办提醒状态：1待处理 2已完成 3已忽略 */
-export type ReminderStatus = 1 | 2 | 3 | 4
+/** 待办提醒状态：1待处理 2已完成 4已作废（待办不提供忽略） */
+export type ReminderStatus = 1 | 2 | 4
 
 /**
  * 待办提醒数据结构
@@ -43,7 +43,7 @@ export interface Reminder {
   copiedToMe?: boolean
   /** 优先级 */
   priority: ReminderPriority
-  /** 状态：1待处理 2已完成 3已忽略 */
+  /** 状态：1待处理 2已完成 4已作废 */
   status: ReminderStatus
   displayStatus?: string
   /** 当前登录人只有查看权限 */
@@ -64,7 +64,7 @@ export interface Reminder {
 export interface ReminderListParams {
   /** 待办类型 */
   type?: string
-  /** 状态：1待处理 2已完成 3已忽略 */
+  /** 状态：1待处理 2已完成 4已作废 */
   status?: ReminderStatus
   /** 在待处理列表中附带已作废历史提醒 */
   includeVoided?: boolean
@@ -86,12 +86,4 @@ export function getReminderList(params?: ReminderListParams) {
  */
 export function completeReminder(id: number) {
   return request.post({ url: `/admin/crm/reminder/complete/${id}` })
-}
-
-/**
- * 忽略待办
- * POST /admin/crm/reminder/ignore/:id
- */
-export function ignoreReminder(id: number) {
-  return request.post({ url: `/admin/crm/reminder/ignore/${id}` })
 }

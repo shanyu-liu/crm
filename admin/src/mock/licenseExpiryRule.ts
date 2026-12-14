@@ -2,17 +2,18 @@
 /**
  * 证照到期提醒规则 + 到期待办扫描
  * - 规则按证照类型字典项 id 存储（改名、改编码都不影响已配规则），二级可沿用上级
- * - 进入「截止日前 N 天」窗口或已过期的证照，给创建人派一条「到期预警」待办
+ * - 进入「截止日前 N 天」窗口或已过期的证照，给创建人、负责人各派一条「到期预警」待办（同一人只派一条；负责人已停用不派）
  * - 证照数据由 enterpriseCredit 顶层注入（bindLicenseExpirySource），本模块不 import 它，避免循环依赖
  */
 import { recordAudit } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
-import {
-  addReminderMock,
-  hasReminderBySourceKeyMock,
-  registerReminderScanner,
-  resolveRemindersMock
-} from './reminder'
+import { addReminderMock, hasReminderBySourceKeyMock, resolveRemindersMock } from './reminder'
+// 系统定时检查入口：只依赖 reminder 与 mock 注册表，无循环
+import { registerScheduledCheck } from './scheduledChecks'
+// 人员档案只在函数体内调用，模块顶层不求值，不会撞 TDZ
+import { getUserNameByIdMock, isUserActiveMock } from './organization'
+// 人员停用联动：无依赖模块，顶层注册不会撞 TDZ
+import { registerUserDeactivateHook } from './userLifecycle'
 import { mockDictItems, registerDictItemDeleteHook } from './dict/itemMappingCrud'
 import {
   LICENSE_TYPE_DICT,
@@ -172,6 +173,22 @@ registerDictItemDeleteHook((item) => {
   if (item?.dictCode === LICENSE_TYPE_DICT) mockLicenseExpiryRules.delete(item.id)
 })
 
+// 负责人停用或删除后，他名下未处理的到期待办立即关闭（登录不了，待办没人看）；
+// 只认负责人的键，创建人的待办不动。作废去重键：重新启用后扫描会再派
+registerUserDeactivateHook((personId, reason) => {
+  const ownerSuffix = `:owner:${personId}`
+  resolveRemindersMock(
+    (r) =>
+      r.sourceType === 'creditLicense' &&
+      Number(r.assigneeId) === personId &&
+      String(r.sourceKey || '').endsWith(ownerSuffix),
+    (r) => {
+      r.sourceKey = `${r.sourceKey}:closed`
+    },
+    `证照负责人已${reason === 'delete' ? '删除' : '停用'}，到期待办自动关闭为「已完成」`
+  )
+})
+
 registerAuditBaseline('licenseExpiryRule', {
   records: () => [{ id: RULE_ENTITY_ID }],
   id: () => RULE_ENTITY_ID,
@@ -196,7 +213,8 @@ const LICENSE_PAGE_PATH = '/bidding/credit'
  */
 export function bindLicenseExpirySource(getter) {
   if (typeof getter === 'function') getLicenses = getter
-  registerReminderScanner(scanLicenseExpiryMock)
+  // 证照到期属系统定时检查：读取待办与相关列表前由统一入口执行，不再只挂在待办读取上
+  registerScheduledCheck(scanLicenseExpiryMock)
 }
 
 /** 'YYYY-MM-DD' → 本地零点时间戳，格式不对返回 NaN */
@@ -205,46 +223,71 @@ function dateOnly(str) {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : NaN
 }
 
-/** 去重键：同一张证照同一个截止日只派一次；续期后截止日变了，到窗口时重新派 */
-function expiryKey(license) {
-  return `creditLicense:${license.id}:${license.validEnd}`
+/**
+ * 证照到期待办的接收人与去重键：创建人一份；负责人与创建人不是同一人时再给负责人一份
+ * 同一张证照同一个截止日每人只派一次；续期后截止日变了、换了负责人，到窗口时重新派
+ * 创建人沿用原键格式（存量待办不重派），负责人的键带上人员编号，换人后旧负责人的键不再保留
+ * @param license 证照原始记录
+ */
+export function licenseExpiryTargets(license) {
+  const base = `creditLicense:${license.id}:${license.validEnd}`
+  const targets = []
+  // 证照的上传人即创建人；姓名与负责人同口径按档案实时取，取不到用上传人姓名兜底
+  if (license.creatorId) {
+    targets.push({
+      id: license.creatorId,
+      name: getUserNameByIdMock(license.creatorId) || license.uploader || '',
+      key: base
+    })
+  }
+  const ownerId = license.ownerId
+  // 停用的负责人不再派新待办（停用后登录不了，待办没人看）；停用时他名下未处理的待办立即关闭（见上方联动）
+  if (ownerId && Number(ownerId) !== Number(license.creatorId) && isUserActiveMock(ownerId)) {
+    targets.push({
+      id: Number(ownerId),
+      // 姓名按档案实时取，人员改名后新派的待办跟随
+      name: getUserNameByIdMock(ownerId) || license.ownerName || '',
+      key: `${base}:owner:${ownerId}`
+    })
+  }
+  return targets
 }
 
 /**
- * 扫描全部证照，给进入提醒窗口（含已过期）且未派过的证照创建人派「到期预警」待办
- * 无截止日、无创建人、类型不提醒的证照跳过
+ * 扫描全部证照，给进入提醒窗口（含已过期）且未派过的证照创建人、负责人派「到期预警」待办
+ * 无截止日、类型不提醒的证照跳过；创建人、负责人都没有时不派
  */
 export function scanLicenseExpiryMock() {
   const d = new Date()
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   getLicenses().forEach((license) => {
     const end = dateOnly(license.validEnd)
-    if (Number.isNaN(end) || !license.creatorId) return
+    if (Number.isNaN(end)) return
     const advanceDays = resolveLicenseAdvanceDays(license.licenseType)
     if (advanceDays == null) return
     // 四舍五入抵消夏令时造成的非整天差
     const remaining = Math.round((end - today) / 86400000)
     if (remaining > advanceDays) return
-    const key = expiryKey(license)
-    if (hasReminderBySourceKeyMock(key)) return
     const when =
       remaining < 0
         ? `已于 ${license.validEnd} 过期`
         : `将于 ${license.validEnd} 到期（剩 ${remaining} 天）`
-    addReminderMock({
-      type: '到期预警',
-      content: `证照「${license.licenseName}」${when}，请及时续期`,
-      project: license.subjectName || '',
-      deadline: `${license.validEnd} 23:59`,
-      assigner: '系统提醒',
-      assigneeId: license.creatorId,
-      // 证照的上传人即创建人（姓名与 creatorId 在种子加载时按用户档案对齐）
-      assigneeName: license.uploader || '',
-      priority: remaining <= 7 ? 'high' : 'medium',
-      path: LICENSE_PAGE_PATH,
-      sourceType: 'creditLicense',
-      sourceId: license.id,
-      sourceKey: key
+    licenseExpiryTargets(license).forEach((target) => {
+      if (hasReminderBySourceKeyMock(target.key)) return
+      addReminderMock({
+        type: '到期预警',
+        content: `证照「${license.licenseName}」${when}，请及时续期`,
+        project: license.subjectName || '',
+        deadline: `${license.validEnd} 23:59`,
+        assigner: '系统提醒',
+        assigneeId: target.id,
+        assigneeName: target.name,
+        priority: remaining <= 7 ? 'high' : 'medium',
+        path: LICENSE_PAGE_PATH,
+        sourceType: 'creditLicense',
+        sourceId: license.id,
+        sourceKey: target.key
+      })
     })
   })
 }
@@ -266,12 +309,14 @@ export function isLicenseInExpiryWindow(license) {
  * 关闭某张证照未处理的到期待办
  * 自动关闭时作废去重键：否则截止日改走再改回原值，扫描会把这条系统关闭的记录当成「已派过」而不再派
  * @param licenseId 证照 id
- * @param keepValidEnd 仍在窗口内时保留同截止日的待办；不传则全部关闭（删除证照、移出窗口）
+ * @param keepLicense 仍在窗口内时传保存后的证照：保留其当前创建人、负责人同截止日的待办
+ *   （换了负责人时旧负责人的待办随之关闭）；不传则全部关闭（删除证照、移出窗口）
  */
-export function closeLicenseExpiryRemindersMock(licenseId, keepValidEnd) {
-  const keepKey = keepValidEnd ? `creditLicense:${licenseId}:${keepValidEnd}` : ''
+export function closeLicenseExpiryRemindersMock(licenseId, keepLicense) {
+  const keepKeys = new Set(keepLicense ? licenseExpiryTargets(keepLicense).map((t) => t.key) : [])
   return resolveRemindersMock(
-    (r) => r.sourceType === 'creditLicense' && r.sourceId === licenseId && r.sourceKey !== keepKey,
+    (r) =>
+      r.sourceType === 'creditLicense' && r.sourceId === licenseId && !keepKeys.has(r.sourceKey),
     (r) => {
       r.sourceKey = `${r.sourceKey}:closed`
     }

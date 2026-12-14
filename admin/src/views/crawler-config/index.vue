@@ -5,14 +5,19 @@
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filter" @search="handleSearch" @reset="handleReset">
         <ElFormItem label="平台编号">
-          <ElInput v-model="filter.code" placeholder="按平台编号搜索" clearable />
-        </ElFormItem>
-        <ElFormItem label="客户单位">
           <ElInput
-            v-model="filter.name"
-            placeholder="按客户单位搜索"
+            v-model="filter.code"
+            placeholder="按平台编号搜索"
             clearable
             @input="handleFilterInput"
+          />
+        </ElFormItem>
+        <ElFormItem label="客户单位">
+          <RemoteNameSelect
+            v-model="filter.name"
+            :fetcher="searchCrawlerCustomerUnitNames"
+            placeholder="请选择客户单位"
+            @change="handleSearch"
           />
         </ElFormItem>
         <ElFormItem label="状态">
@@ -26,13 +31,23 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="登录账号">
-          <ElInput v-model="filter.account" placeholder="按登录账号搜索" clearable />
+          <ElInput
+            v-model="filter.account"
+            placeholder="按登录账号搜索"
+            clearable
+            @input="handleFilterInput"
+          />
         </ElFormItem>
         <ElFormItem label="抓取关键词">
-          <ElInput v-model="filter.keywords" placeholder="按关键词搜索" clearable />
+          <ElInput
+            v-model="filter.keywords"
+            placeholder="按关键词搜索"
+            clearable
+            @input="handleFilterInput"
+          />
         </ElFormItem>
         <ElFormItem label="抓取频率">
-          <ElSelect v-model="filter.frequency" placeholder="全部" clearable>
+          <ElSelect v-model="filter.frequency" placeholder="全部" clearable @change="handleSearch">
             <ElOption
               v-for="o in frequencyOptions"
               :key="o.value"
@@ -49,6 +64,7 @@
             start-placeholder="开始日期"
             end-placeholder="结束日期"
             clearable
+            @change="handleSearch"
           />
         </ElFormItem>
       </FilterBar>
@@ -58,12 +74,21 @@
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
         <div class="header-actions">
-          <ElButton :icon="Document" :loading="exporting" @click="handleExport">
+          <ElButton
+            v-if="can('export')"
+            :icon="Document"
+            :loading="exporting"
+            @click="handleExport"
+          >
             导出 Excel
           </ElButton>
-          <ElButton :icon="Upload" @click="importVisible = true">批量导入</ElButton>
-          <ColumnSettings v-model="checkList" @reset="resetColumns" />
-          <ElButton type="primary" :icon="Plus" @click="handleAdd"> 新增平台配置 </ElButton>
+          <ElButton v-if="can('import')" :icon="Upload" @click="importVisible = true">
+            批量导入
+          </ElButton>
+          <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+          <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd">
+            新增平台配置
+          </ElButton>
         </div>
       </div>
       <div class="table-container">
@@ -87,17 +112,33 @@
           <template #col:crawlTimes="{ row }">{{ formatCrawlTimes(row.crawlTimes) }}</template>
           <!-- 登录密码：脱敏展示 -->
           <template #col:password>****</template>
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as CrawlerPlatform)">
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as CrawlerPlatform)"
+            >
               详情
             </ElButton>
-            <ElButton link type="primary" @click="handleToggleStatus(row as CrawlerPlatform)">
+            <ElButton
+              v-if="can('enable')"
+              link
+              type="primary"
+              @click="handleToggleStatus(row as CrawlerPlatform)"
+            >
               {{ row.status === 1 ? '停用' : '启用' }}
             </ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as CrawlerPlatform)">
+            <ElButton
+              v-if="can('delete')"
+              link
+              type="danger"
+              @click="handleDelete(row as CrawlerPlatform)"
+            >
               删除
             </ElButton>
             <AuditLogButton
+              v-if="can('audit-log')"
               entity-type="crawlerPlatform"
               :entity-id="(row as CrawlerPlatform).id"
             />
@@ -135,6 +176,8 @@
     <PlatformDetailDrawer
       v-model:open="detailVisible"
       :detail="detailPlatform"
+      :can-edit="can('edit')"
+      :can-view-password="can('view-password')"
       @refresh="fetchList"
     />
   </div>
@@ -153,6 +196,8 @@
     type CrawlerPlatform
   } from '@/api/crawlerConfig'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
+  import { searchCrawlerCustomerUnitNames } from '@/components/business/RemoteNameSelect/sources'
   import { useCrawlerExport } from './exportConfig'
   import PlatformFormDialog from './components/PlatformFormDialog.vue'
   import PlatformDetailDrawer from './components/PlatformDetailDrawer.vue'
@@ -167,8 +212,17 @@
   import { CRAWLER_IMPORT_FIELDS } from './importFields'
   import { getCustomerOptions, gradeTagMap } from '@/api/customer'
   import { useDictOptions } from '@/composables/useDictOptions'
+  import { errorText } from '@/utils/errorText'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'CrawlerConfig' })
+
+  // 按钮权限：行内操作全部无权限时整列隐藏；详情抽屉内的编辑、查看密码由本页传入
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:crawler:${action}`)
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'enable', 'delete', 'audit-log'].some((a) => can(a))
+  )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('crawler-config')
@@ -242,7 +296,7 @@
 
   const CRAWLER_IMPORT_NOTICE = [
     '导入仅新增平台配置；登录账号和登录密码均为选填。',
-    '客户单位选填，填写时须为已生效客户档案的全称；账号最多100个字符；平台URL须以 http:// 或 https:// 开头。',
+    '客户单位选填，填写时须为审批通过的客户档案的全称；账号最多100个字符；平台URL须以 http:// 或 https:// 开头。',
     '抓取时间可填多个 HH:mm 时间点，以逗号、中文逗号或顿号分隔；时间会去重并按先后排序。'
   ]
 
@@ -250,14 +304,14 @@
     const errors = enrichCrawlerImportRow(payload)
     const customerName = String(payload.name ?? '').trim()
     delete payload.name
-    // 客户单位选填：留空则不关联客户；填写时才校验须唯一匹配已生效客户档案
+    // 客户单位选填：留空则不关联客户；填写时才校验须唯一匹配审批通过的客户档案
     if (!customerName) {
       payload.customerId = null
       return errors
     }
     const matches = customerOptions.value.filter((option) => option.name === customerName)
     if (matches.length !== 1) {
-      errors.push(`客户单位「${customerName}」须唯一匹配已生效的客户档案`)
+      errors.push(`客户单位「${customerName}」须唯一匹配审批通过的客户档案`)
     } else {
       payload.customerId = matches[0].id
     }
@@ -302,8 +356,8 @@
       })
       list.value = data?.list || []
       pagination.total = data?.pagination?.total || 0
-    } catch (error: any) {
-      ElMessage.error(error.message || '获取平台配置失败')
+    } catch (error: unknown) {
+      ElMessage.error(errorText(error, '获取平台配置失败'))
     } finally {
       loading.value = false
     }
@@ -322,7 +376,7 @@
     fetchList()
   }
 
-  // 名称筛选防抖
+  // 文本类筛选（编号、账号、关键词）防抖自动查询（3.5.8.1-5）；客户单位为下拉，选中即查询
   const handleFilterInput = useDebounceFn(handleSearch, 300)
 
   function handleReset() {
@@ -343,19 +397,25 @@
 
   async function handleToggleStatus(row: CrawlerPlatform) {
     const next = row.status === 1 ? 0 : 1
+    // 启用、停用与删除一致，先二次确认（3.5.8.1-4）
+    const tip =
+      next === 1
+        ? `确定启用平台配置「${row.name}」吗？启用后该平台按配置的频率定时抓取。`
+        : `确定停用平台配置「${row.name}」吗？停用后该平台定时抓取停止。`
     try {
+      await ElMessageBox.confirm(tip, '提示', { type: 'warning' })
       await updateCrawlerPlatformStatus(row.id, next)
       ElMessage.success(next === 1 ? '已启用' : '已停用')
       fetchList()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error: unknown) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(errorText(error, '操作失败'))
     }
   }
 
   async function handleDelete(row: CrawlerPlatform) {
     try {
       await ElMessageBox.confirm(
-        `确定删除平台配置"${row.name}"吗？删除后该平台定时抓取停止。已抓取过线索的平台不能删除，只能停用。`,
+        `确定删除平台配置「${row.name}」吗？删除后该平台定时抓取停止。已抓取过线索的平台不能删除，只能停用。`,
         '提示',
         { type: 'warning' }
       )
@@ -364,8 +424,8 @@
       // 删除当前页最后一条时回退一页
       if (list.value.length === 1 && pagination.page > 1) pagination.page--
       fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
+    } catch (error: unknown) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(errorText(error, '删除失败'))
     }
   }
 

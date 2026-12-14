@@ -26,9 +26,12 @@
 
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">导出 Excel</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
+        <!-- 工具栏按钮按 org:position:* 按钮权限显隐 -->
+        <ElButton v-if="can('export')" :icon="Document" :loading="exporting" @click="handleExport"
+          >导出 Excel</ElButton
+        >
+        <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
+        <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="handleAdd">新增</ElButton>
       </div>
 
       <div class="table-container">
@@ -45,11 +48,27 @@
           empty-text="暂无岗位数据"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 尾部操作列：编辑/操作日志/删除 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleEdit(row as PositionItem)">编辑</ElButton>
-            <ElButton link type="danger" @click="handleDelete(row as PositionItem)">删除</ElButton>
-            <AuditLogButton entity-type="position" :entity-id="(row as PositionItem).id" />
+          <!-- 尾部操作列：编辑/操作日志/删除；无任一行内权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="can('edit')"
+              link
+              type="primary"
+              @click="handleEdit(row as PositionItem)"
+              >编辑</ElButton
+            >
+            <ElButton
+              v-if="can('delete')"
+              link
+              type="danger"
+              @click="handleDelete(row as PositionItem)"
+              >删除</ElButton
+            >
+            <AuditLogButton
+              v-if="can('audit-log')"
+              entity-type="position"
+              :entity-id="(row as PositionItem).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -95,8 +114,14 @@
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'OrganizationPosition' })
+
+  // 按钮权限：org:position:{动作}，超管由 hasAuth 内部放行
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`org:position:${action}`)
+  const hasAnyRowAction = computed(() => ['edit', 'delete', 'audit-log'].some((a) => can(a)))
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const {

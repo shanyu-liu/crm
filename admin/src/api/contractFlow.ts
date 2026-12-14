@@ -30,6 +30,8 @@ export interface ArchiveRecord {
    */
   customerCode: string
   archivist: string
+  /** 申请人姓名（发起归档申请的人） */
+  applicant?: string
   /** 归档类型：原件 | 扫描件。审批通过时回写合同归档标记 */
   archiveType: string
   /** 归档说明 */
@@ -122,8 +124,8 @@ export function getArchiveList(params?: {
   /** 合同名称（模糊匹配） */
   contractName?: string
   customerName?: string
-  /** 归档人（模糊匹配） */
-  archivist?: string
+  /** 档案管理员人员档案编号（精确匹配；缺编号的历史记录不命中） */
+  archivistId?: number | string
   /** 归档类型：原件 | 扫描件 */
   archiveType?: string
   status?: string
@@ -136,6 +138,15 @@ export function getArchiveList(params?: {
   pageSize?: number
 }) {
   return request.get<PageData<ArchiveRecord>>({ url: '/admin/crm/contract/archive/list', params })
+}
+
+/**
+ * 获取归档记录详情（与列表同口径，按所属合同的数据范围校验）
+ * GET /admin/crm/contract/archive/detail/:id
+ * @param id 归档记录 ID
+ */
+export function getArchiveDetail(id: number) {
+  return request.get<ArchiveRecord>({ url: `/admin/crm/contract/archive/detail/${id}` })
 }
 
 /**

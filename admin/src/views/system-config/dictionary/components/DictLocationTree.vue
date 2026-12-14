@@ -35,7 +35,7 @@
       <span class="all-name">
         未配置位置
         <ElTooltip
-          content="这些字段有字典定义，但从未被摆进任何页面的字段编排，因此在上方位置目录里看不到"
+          content="这些字段有字典定义，但从未被摆进任何页面的字段编排，因此不在任何页面生效"
           placement="right"
         >
           <ElIcon class="nav-help"><QuestionFilled /></ElIcon>

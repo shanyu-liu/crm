@@ -9,7 +9,7 @@
     <div class="statistic-item">
       <span class="statistic-group">合同</span>
       <ElStatistic title="签约总额" :value="stats.totalAmount" suffix="元" :precision="2" />
-      <span class="statistic-description">不含已作废合同</span>
+      <span class="statistic-description">仅统计已生效合同</span>
     </div>
     <div class="statistic-item">
       <span class="statistic-group delivery-group">交付</span>
@@ -45,11 +45,12 @@
     return ['进行中', '已完成', '已暂停'].map((s) => `${s} ${count[s] || 0}`).join(' · ')
   })
 
-  // 项目金额占签约总额比例：看签约额有多少已分摊到交付项目
+  // 项目金额占签约总额比例：分子只取已生效合同下的项目金额，与签约总额同口径
   const amountRatio = computed(() => {
-    const { totalAmount, deliveryAmount } = props.stats
+    const { totalAmount, deliveryAmount, effectiveDeliveryAmount } = props.stats
     if (!totalAmount) return '各交付项目分摊金额之和'
-    return `占签约总额 ${((deliveryAmount / totalAmount) * 100).toFixed(1)}%`
+    const numerator = effectiveDeliveryAmount ?? deliveryAmount
+    return `占签约总额 ${((numerator / totalAmount) * 100).toFixed(1)}%`
   })
 </script>
 <style scoped lang="scss">

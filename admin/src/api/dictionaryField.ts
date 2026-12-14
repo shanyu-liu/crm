@@ -1,7 +1,12 @@
 import request from '@/utils/http'
 // 类型从 dictionary 引入并用 import type：编译期擦除，避免与 dictionary.ts
 // 对本模块的 re-export 构成运行时循环依赖
-import type { DictDefinition, DictFieldScope, DictFieldType } from './dictionary'
+import type {
+  DictDefinition,
+  DictFieldPlacement,
+  DictFieldScope,
+  DictFieldType
+} from './dictionary'
 
 /**
  * 字段在某一位置的出现（位置矩阵的一行）
@@ -54,16 +59,18 @@ export interface DictFieldGroup {
   dictName: string
   menu: string
   menuName: string
-  /** 所属模块名称，字段跨模块复用时包含所有模块 */
+  /** 所属模块名称：与「使用范围」同口径，只取已绑定位置所在模块；尚无绑定时取主定义所属模块 */
   menuNames: string[]
   fieldType: DictFieldType
   /** 代表定义 id：取该组首条，供编辑/操作日志等按定义粒度的操作使用 */
   primaryId: number
-  /** 该字段在全系统的全部位置，长度即「使用范围」 */
+  /** 该字段在全系统的全部定义位置（含未编排的定义），每条定义一行 */
   positions: DictFieldPosition[]
+  /** 位置绑定数，即「使用范围」：只计已编排进页面的位置，未编排的定义不计入 */
+  placementCount: number
   /** 同编码的其他含义（撞码提示），如 status → 归档状态/费用状态/启用状态 */
   codeAliases: string[]
-  /** 字段出现的其他模块菜单显示名 */
+  /** 除所属模块外，该字段已绑定位置所在的其他模块显示名（与 menuNames 同口径，未编排的定义不计入） */
   crossMenus: string[]
   /** 启用字典项数量，仅选项型字段有意义 */
   itemCount?: number
@@ -133,9 +140,9 @@ export interface DictLocationTreeResult {
 export interface DictFieldGroupSummary {
   /** 聚合后字段数 */
   fieldCount: number
-  /** 位置出现总数（即底层定义条数） */
+  /** 位置绑定总数：只计已编排进页面的位置，未编排的定义不计入 */
   positionCount: number
-  /** 多位置的字段数 */
+  /** 位置绑定数大于 1 的字段数 */
   multiPositionCount: number
   /** 跨模块复用的字段数 */
   crossMenuCount: number
@@ -150,7 +157,7 @@ export interface DictFieldTreeNode {
   scope: string
   codes: string[]
   names: string[]
-  /** 该字段在全系统的位置出现总数 */
+  /** 该字段的位置绑定数，与字段表「使用范围」同口径（未编排的定义不计入） */
   positionCount: number
   /** 该字段落在几个模块下 */
   menuCount: number
@@ -205,5 +212,32 @@ export function getDictLocationTree() {
 export function getDictFieldTree() {
   return request.get<DictFieldTreeNode[]>({
     url: '/admin/sys/dict/definition/field-tree'
+  })
+}
+
+/** 按业务字段汇总的位置绑定：在单条绑定上附带所属定义与位置类型 */
+export interface DictGroupPlacement extends DictFieldPlacement {
+  /** 绑定所属的字典定义 id，供「编辑定义」定位 */
+  definitionId: number
+  /** 所属定义自身状态：1 启用 / 0 停用（定义级，与绑定状态分开） */
+  definitionStatus: number
+  /** 生效方式：form 表单录入位置 / list 列表列位置 */
+  nodeKind: 'form' | 'list'
+}
+
+/**
+ * 获取业务字段的全部位置绑定（「管理位置」统一入口用）
+ *
+ * 按传入定义所属的业务字段汇总：取该字段全部定义，按「编码 + 位置」四元组精确关联绑定，
+ * 与字段表「使用范围」同口径；同时返回没有任何绑定的定义（unplaced），供去编排或删除。
+ * 与 getFieldPlacementList 共用接口，传 definitionId 时走按业务字段汇总，只传编码时行为不变。
+ * 入参用定义 id：概览抽屉、编排页只持有单条定义，推不出字段身份键。
+ * GET /admin/sys/dict/placement/list
+ * @param definitionId 该业务字段下任一条字典定义的 id
+ */
+export function getFieldGroupPlacementList(definitionId: number) {
+  return request.get<{ list: DictGroupPlacement[]; unplaced: DictFieldPosition[] }>({
+    url: '/admin/sys/dict/placement/list',
+    params: { definitionId }
   })
 }

@@ -1,4 +1,5 @@
 import type { ImportFieldDef } from '@/utils/importExcel'
+import { CLUE_CONTACT_PHONE_PATTERN, CLUE_FIELD_LIMITS } from '@/config/clueRules'
 
 /** 线索导入字段定义，与新增线索表单中的可编辑字段保持一致。附件由表单单独上传。 */
 export const CLUE_IMPORT_FIELDS: ImportFieldDef[] = [
@@ -16,7 +17,7 @@ export const CLUE_IMPORT_FIELDS: ImportFieldDef[] = [
     required: false,
     type: 'text',
     width: 20,
-    rules: { maxLength: 100 }
+    rules: { maxLength: CLUE_FIELD_LIMITS.contactName }
   },
   {
     prop: 'contactPhone',
@@ -24,7 +25,8 @@ export const CLUE_IMPORT_FIELDS: ImportFieldDef[] = [
     required: false,
     type: 'text',
     width: 20,
-    rules: { maxLength: 50 }
+    // 与商机联系人电话同规则
+    rules: { pattern: CLUE_CONTACT_PHONE_PATTERN, patternLabel: '联系人电话' }
   },
   {
     prop: 'contactAddress',

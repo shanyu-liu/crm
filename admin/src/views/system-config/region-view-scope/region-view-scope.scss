@@ -1,0 +1,79 @@
+// 线索分配 / 商机分配查看范围共用页面样式：拆出独立文件，使页面组件保持在 500 行以内
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+}
+
+.filter-card,
+.table-card {
+  border: none !important;
+  border-radius: 12px;
+  box-shadow: none !important;
+}
+
+.filter-card {
+  flex-shrink: 0;
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+
+  :deep(.el-card__body) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.table-header {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between; /* 左侧默认查看人，右侧操作按钮 */
+  margin-bottom: 16px;
+}
+
+.default-viewer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-x: clip; /* 极窄宽度下名字、标签、按钮都放不下时横向裁掉，不溢出到右侧按钮区底下；只裁横向，不裁按钮的聚焦轮廓 */
+  white-space: nowrap; /* 默认查看人一栏保持单行，设置了默认查看人后名字变长也不折到第二行，宽度不够时提示文字省略 */
+}
+
+.default-tip {
+  overflow: hidden;
+  font-size: var(--el-font-size-small);
+  color: var(--el-text-color-secondary);
+  text-overflow: ellipsis;
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+
+  /* Element Plus 给相邻按钮加了 margin-left: 12px，和 gap 叠加成 24px，这里清零只留 gap */
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.table-container {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pagination-container {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

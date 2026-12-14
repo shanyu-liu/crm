@@ -1,13 +1,16 @@
 /**
  * 客户档案批量导入配置：配置驱动字段（跟随「客户详情/基本信息」编排）+ 关联反查 + 提交
  * 字段结构/顺序/必填由 basic_info 编排派生（编排增删字段 → 导入模板同步变化）；
- * 关联字段（部门/客户经理/上级客户）按名称列反查 ID，由 CUSTOMER_IMPORT_OVERRIDES 注入
+ * 关联字段（客户经理/交付负责人/上级客户/协同归属）按名称列反查 ID，人员可填工号、姓名（工号）或姓名，
+ * 同名人员按工号区分、不按姓名猜人；所属部门取客户经理所在部门，
+ * 由 CUSTOMER_IMPORT_OVERRIDES 注入
  * （配置无法表达的定制逃生舱）；枚举选项由 fetchImportFields 按字段 enumCode 从枚举字典带出。
  * region 拆为 province/city。
  */
 import { addCustomer, type Customer } from '@/api/customer'
-import { importRefsLoadError, resolveImportRefs } from '@/api/importRefs'
+import { importRefsLoadError, resolveImportRefs, type ImportRefUser } from '@/api/importRefs'
 import { columnValuesOf, type ImportFieldDef, type ParsedRow } from '@/utils/importExcel'
+import { collectPersonRefs, resolvePersonRef } from '@/utils/importPerson'
 import { fetchImportFields, type ImportOverrideMap } from '@/components/DynamicForm/importFields'
 
 /**
@@ -35,14 +38,24 @@ const CUSTOMER_IMPORT_OVERRIDES: ImportOverrideMap = {
     label: '所属部门',
     type: 'text',
     width: 18,
-    hint: '填写系统中已存在的部门名称'
+    hint: '可空，按客户经理所在部门带出；填写时须与客户经理所在部门一致'
   },
+  // 客户经理必填（编排未标必填时也强制）；所属部门由客户经理带出
   ownerId: {
     prop: 'ownerName',
     label: '客户经理',
     type: 'text',
     width: 14,
-    hint: '填写系统中已存在的用户姓名'
+    required: true,
+    hint: '填写工号、姓名（工号）或姓名，同名人员须带工号；所属部门取客户经理所在部门'
+  },
+  // 交付负责人：一格里填多名人员，enrich 时按工号或姓名反查成 ID 数组
+  deliveryOwnerIds: {
+    prop: 'deliveryOwnerNames',
+    label: '交付负责人',
+    type: 'text',
+    width: 24,
+    hint: '多人用顿号分隔，每人填写已启用人员的工号、姓名（工号）或姓名，同名人员须带工号（可空）'
   },
   parentId: {
     prop: 'parentName',
@@ -57,7 +70,7 @@ const CUSTOMER_IMPORT_OVERRIDES: ImportOverrideMap = {
     label: '协同归属',
     type: 'text',
     width: 30,
-    hint: '多项用顿号分隔，部门名后加「(部门)」，如：张三、销售部(部门)（可空）'
+    hint: '多项用顿号分隔；人员填工号、姓名（工号）或姓名，同名人员须带工号；部门名后加「(部门)」，如：张三、销售部(部门)（可空）'
   },
   remark: { width: 30 }
 }
@@ -119,11 +132,28 @@ export async function loadCustomerImportFields(): Promise<ImportFieldDef[]> {
   return [...fields, ...CUSTOMER_DEMAND_FIELDS]
 }
 
-// 关联名称 → ID 映射（只含本次文件中出现、经后端批量反查命中的候选；同名取最后一条）
-let deptNameMap: Map<string, number> = new Map()
-let managerNameMap: Map<string, number> = new Map()
-// 协同人员候选：只含在职人员
-let activeUserNameMap: Map<string, number> = new Map()
+/** 拆分交付负责人单元格：顿号/逗号/分号分隔，停用后缀与协同归属同口径剥掉 */
+function splitDeliveryOwners(text: unknown): string[] {
+  return String(text ?? '')
+    .split(/[、,，;；]/)
+    .map((s) => s.trim().replace(INACTIVE_SUFFIX, '').trim())
+    .filter(Boolean)
+}
+
+/** 名称 → 候选 ID 列表（同名多条全部保留，由逐行校验判定歧义，不取最后一条） */
+function groupIdsByName(list: Array<{ id: number; name: string }>): Map<string, number[]> {
+  const map = new Map<string, number[]>()
+  for (const item of list) map.set(item.name, [...(map.get(item.name) || []), item.id])
+  return map
+}
+
+// 以下候选只含本次文件中出现、经后端批量反查命中的记录
+// 协同部门候选：部门没有工号，同名部门该项报错
+let deptIdsByName: Map<string, number[]> = new Map()
+// 客户经理候选（不限启用状态）：按工号或姓名认人，同名只填姓名时报错
+let managers: ImportRefUser[] = []
+// 交付负责人、协同人员候选：只含已启用人员
+let activeUsers: ImportRefUser[] = []
 let customerNameToId: Map<string, number> = new Map()
 // 文件中已被系统占用的客户名称
 let takenNames: Set<string> = new Set()
@@ -135,25 +165,94 @@ export async function preloadCustomerRefs(
 ): Promise<void> {
   try {
     const assigneeNames = assigneeNamesOf(rows, fields)
+    const deliveryOwnerNames = columnValuesOf(rows, fields, 'deliveryOwnerNames').flatMap(
+      splitDeliveryOwners
+    )
+    // 人员写法拆成姓名与工号分别反查：填了工号的按工号查，同名人员由工号区分
+    const ownerRefs = collectPersonRefs(columnValuesOf(rows, fields, 'ownerName'))
+    const activeRefs = collectPersonRefs([...assigneeNames.users, ...deliveryOwnerNames])
     const { data } = await resolveImportRefs({
-      deptNames: [...columnValuesOf(rows, fields, 'departmentName'), ...assigneeNames.depts],
+      // 所属部门不再反查：取客户经理所在部门，只与文件里填的名称比对
+      deptNames: assigneeNames.depts,
       // 客户经理不限启用状态，与表单客户经理候选口径一致
-      userNames: columnValuesOf(rows, fields, 'ownerName'),
-      // 协同人员只认在职（新加不能是停用人员）
-      activeUserNames: assigneeNames.users,
+      userNames: ownerRefs.names,
+      userCodes: ownerRefs.codes,
+      // 协同人员、交付负责人只认在职（新加不能是停用人员）
+      activeUserNames: activeRefs.names,
+      activeUserCodes: activeRefs.codes,
       // 上级客户只能挂审批通过的客户（与表单口径一致）
       customerNames: columnValuesOf(rows, fields, 'parentName'),
       // 客户名称全系统唯一：预检文件里的名称是否已被占用，逐行报错而非提交时才失败
       takenCustomerNames: columnValuesOf(rows, fields, 'name')
     })
-    deptNameMap = new Map(data.depts.map((d) => [d.name, d.id]))
-    managerNameMap = new Map(data.users.map((u) => [u.name, u.id]))
-    activeUserNameMap = new Map(data.activeUsers.map((u) => [u.name, u.id]))
+    deptIdsByName = groupIdsByName(data.depts)
+    managers = data.users
+    activeUsers = data.activeUsers
     customerNameToId = new Map(data.customers.map((c) => [c.name, c.id]))
     takenNames = new Set(data.takenCustomerNames)
   } catch {
-    throw importRefsLoadError('部门、客户经理、上级客户')
+    throw importRefsLoadError('客户经理、交付负责人、上级客户')
   }
+}
+
+/**
+ * 认定一名人员（工号、姓名（工号）或姓名），认不出时把原因记入 errors
+ * @param value 单元格中的单人写法
+ * @param candidates 人员候选
+ * @param label 列名
+ * @param errors 本行错误列表
+ * @param notFound 查无此人时的说明
+ * @returns 命中的人员；认不出时为 undefined
+ */
+function pickPerson(
+  value: string,
+  candidates: ImportRefUser[],
+  label: string,
+  errors: string[],
+  notFound?: string
+): ImportRefUser | undefined {
+  try {
+    return resolvePersonRef(value, candidates, label, notFound)
+  } catch (e) {
+    errors.push((e as Error).message)
+    return undefined
+  }
+}
+
+/**
+ * 客户经理按工号或姓名认人（必填；只填姓名且同名时报错，提示改填工号）；所属部门取客户经理所在部门，
+ * 文件里填了不一致的部门即报错（与手工新增「选客户经理带出部门」同口径）
+ */
+function resolveOwnerAndDept(payload: Record<string, unknown>, errors: string[]): void {
+  const ownerName = String(payload.ownerName ?? '').trim()
+  const deptName = String(payload.departmentName ?? '').trim()
+  delete payload.departmentId
+  // 空值已由导入框架按 required 拦下，这里兜底防编排或覆盖表被改动
+  if (!ownerName) {
+    errors.push('「客户经理」为必填项')
+    return
+  }
+  const owner = pickPerson(ownerName, managers, '客户经理', errors)
+  if (!owner) return
+  payload.ownerId = owner.id
+  if (deptName && deptName !== (owner.departmentName || '')) {
+    const actual = owner.departmentName || '未分配部门'
+    errors.push(`所属部门「${deptName}」与客户经理「${ownerName}」所在部门「${actual}」不一致`)
+    return
+  }
+  payload.departmentId = owner.departmentId ?? null
+  payload.departmentName = owner.departmentName || ''
+}
+
+/** 交付负责人逐人按工号或姓名认定已启用人员：查不到、只填姓名且同名都报错，不静默丢弃 */
+function resolveDeliveryOwners(payload: Record<string, unknown>, errors: string[]): void {
+  const ids: number[] = []
+  for (const value of splitDeliveryOwners(payload.deliveryOwnerNames)) {
+    const owner = pickPerson(value, activeUsers, '交付负责人', errors, '在系统中不存在或已停用')
+    if (owner) ids.push(owner.id)
+  }
+  payload.deliveryOwnerIds = Array.from(new Set(ids))
+  delete payload.deliveryOwnerNames
 }
 
 /**
@@ -166,20 +265,9 @@ export function enrichCustomerRow(payload: Record<string, unknown>, _raw: Parsed
   const name = String(payload.name ?? '').trim()
   if (name && takenNames.has(name)) errors.push(`客户名称「${name}」已存在，请检查`)
 
-  // 所属部门
-  const deptName = String(payload.departmentName ?? '').trim()
-  if (deptName) {
-    const id = deptNameMap.get(deptName)
-    if (!id) errors.push(`所属部门「${deptName}」在系统中不存在`)
-    else payload.departmentId = id
-  }
-  // 客户经理
-  const ownerName = String(payload.ownerName ?? '').trim()
-  if (ownerName) {
-    const id = managerNameMap.get(ownerName)
-    if (!id) errors.push(`客户经理「${ownerName}」在系统中不存在`)
-    else payload.ownerId = id
-  }
+  // 客户经理 + 所属部门（部门取客户经理所在部门）、交付负责人
+  resolveOwnerAndDept(payload, errors)
+  resolveDeliveryOwners(payload, errors)
   // 上级客户（配置驱动后 basic_info 编排带出，用名称列反查客户树 ID）
   const parentName = String(payload.parentName ?? '').trim()
   if (parentName) {
@@ -189,16 +277,24 @@ export function enrichCustomerRow(payload: Record<string, unknown>, _raw: Parsed
   }
   delete payload.parentName
 
-  // 协同归属：逐项反查，任一项查不到即报错
+  // 协同归属：逐项认定，查不到或同名无法区分即报错，不取同名中的某一个
   const assignees: { type: 'user' | 'dept'; id: number }[] = []
   for (const item of splitAssignees(payload.assigneesText)) {
-    const id = (item.dept ? deptNameMap : activeUserNameMap).get(item.name)
-    if (id) {
-      assignees.push({ type: item.dept ? 'dept' : 'user', id })
+    if (item.dept) {
+      const ids = deptIdsByName.get(item.name) || []
+      if (ids.length === 1) assignees.push({ type: 'dept', id: ids[0] })
+      else if (!ids.length) errors.push(`协同归属「${item.name}」部门在系统中不存在`)
+      else errors.push(`协同归属「${item.name}」存在同名部门，无法自动区分，请改用编辑客户单独设置`)
       continue
     }
-    const what = item.dept ? '部门在系统中不存在' : '人员在系统中不存在或已停用'
-    errors.push(`协同归属「${item.name}」${what}`)
+    const user = pickPerson(
+      item.name,
+      activeUsers,
+      '协同归属',
+      errors,
+      '人员在系统中不存在或已停用'
+    )
+    if (user) assignees.push({ type: 'user', id: user.id })
   }
   payload.assignees = assignees
   delete payload.assigneesText

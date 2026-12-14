@@ -29,14 +29,20 @@ export interface AuditEntityMeta {
    * 有意增删入口时同步改这个数字，改动即成为一行可 review 的 diff。
    */
   entryCount?: number
+  /**
+   * 已迁走的模块：只保留历史日志，不再产生新日志，
+   * 系统操作日志页的模块下拉不列出（3.5.8.6-2）
+   */
+  retired?: boolean
 }
 
 export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
   // ——— 客户 ———
-  customer: { label: '客户', exposed: true, entryCount: 4 },
+  // 含关键人详情、经营单元详情的审批记录：两者的审批单都挂在客户名下，按 entity-type="customer" 取
+  customer: { label: '客户', exposed: true, entryCount: 5 },
   customerKeyPerson: { label: '客户关键人', exposed: true },
-  // 三处入口：单元树行内按钮、详情抽屉日志按钮、详情抽屉审批流
-  customerBusinessUnit: { label: '甲方经营单元', exposed: true, entryCount: 3 },
+  // 两处入口：单元树行内按钮、详情抽屉日志按钮（详情审批记录改按所属客户取，计入 customer）
+  customerBusinessUnit: { label: '甲方经营单元', exposed: true, entryCount: 2 },
 
   // ——— 线索 ———
   // 6 处含线索详情「审批流程」页签的 ApprovalFlow（守卫按 entity-type 属性计数，与商机同口径）
@@ -44,19 +50,26 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
   clueFollow: { label: '线索跟进记录', exposed: true },
 
   // ——— 商机 ———
-  opportunity: { label: '商机', exposed: true, entryCount: 9 },
+  // 公海详情抽屉改为复用 OpportunityDetail 只读模式，其原有的日志按钮与审批流 2 处入口并入 OpportunityDetail
+  opportunity: { label: '商机', exposed: true, entryCount: 7 },
   opportunityFollow: { label: '商机跟进记录', exposed: true },
   opportunityCost: {
     label: '商机历史成本测算',
     exposed: false,
-    exemptReason: '保留历史日志；成本测算已迁至招投标项目，商机不再提供入口'
+    exemptReason: '保留历史日志；成本测算已迁至招投标项目，商机不再提供入口',
+    retired: true
   },
 
   // ——— 合同 ———
-  contract: { label: '合同', exposed: true, entryCount: 4 },
+  contract: { label: '合同', exposed: true, entryCount: 3 },
+  // 两处入口：归档列表行操作列 + 归档记录详情抽屉
+  contractArchive: { label: '合同归档记录', exposed: true, entryCount: 2 },
   contractSubject: { label: '合同主体', exposed: true },
   biddingUnitSubject: { label: '投标单位主体', exposed: true },
   regionMarketManager: { label: '区域与市场人员映射关系', exposed: true },
+  biddingAssignReceiver: { label: '招投标立项分配接收人', exposed: true },
+  clueViewScope: { label: '线索分配查看范围', exposed: true },
+  opportunityViewScope: { label: '商机分配查看范围', exposed: true },
   blankDraftApproval: { label: '无合同报备审批', exposed: true, entryCount: 2 },
 
   // ——— 招投标 ———
@@ -80,7 +93,7 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
 
   // ——— 企业资信 ———
   creditBasic: { label: '企业资信基本信息', exposed: true },
-  creditLicense: { label: '资质证书', exposed: true },
+  creditLicense: { label: '资质与证照', exposed: true },
 
   // ——— 拜访 ———
   // 3 处：拜访列表、拜访详情、客户详情拜访 Tab
@@ -94,7 +107,7 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
   menu: { label: '菜单', exposed: true },
 
   // ——— 系统配置 ———
-  dictDefinition: { label: '字典分类', exposed: true },
+  dictDefinition: { label: '字段定义', exposed: true },
   dictItem: { label: '字典项', exposed: true },
   dictFieldPlacement: { label: '字段位置配置', exposed: true },
   dictLinkageRule: { label: '字典联动规则', exposed: true },
@@ -103,12 +116,12 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
 
   // ——— 规则配置（单例，entityId 固定 1，入口挂在配置页区块标题栏） ———
   clueAssignRule: { label: '线索分配规则', exposed: true },
-  expiryClueRule: { label: '合同到期线索生成规则', exposed: true },
-  biddingLossClueRule: { label: '未中标线索生成规则', exposed: true },
+  expiryClueRule: { label: '合同到期线索规则', exposed: true },
+  biddingLossClueRule: { label: '招投标未中标线索规则', exposed: true },
   renewalWindowRule: { label: '续标认定规则', exposed: true },
   licenseExpiryRule: { label: '证照到期提醒规则', exposed: true },
   biddingOpenRemindRule: { label: '开标提醒规则', exposed: true },
-  staleLeadReleaseRule: { label: '线索与商机超时释放规则', exposed: true },
+  staleLeadReleaseRule: { label: '超时释放规则', exposed: true },
 
   // ——— 工作台 ———
   reminder: {
@@ -138,7 +151,8 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
   entityConversion: {
     label: '字段转换配置',
     exposed: false,
-    exemptReason: '仅 mock 转换引擎内部调用，无页面/API/路由宿主，无处挂载入口'
+    exemptReason:
+      '启停入口嵌在合同到期线索规则、招投标未中标线索规则页内，不是独立记录页，日志在系统管理「系统操作日志」页按模块筛选查看'
   }
 }
 

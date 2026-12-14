@@ -16,6 +16,9 @@ export interface VisitTodo {
   /** 待办唯一标识（落库时由后端生成，用于关联工作台待办） */
   id?: number
   content: string
+  /** 负责人人员编号（认人只按编号） */
+  assigneeId?: number | null
+  /** 负责人姓名：服务端按编号从档案取，仅供展示 */
   assignee: string
   dueDate: string
   overdue?: boolean
@@ -31,6 +34,8 @@ export interface VisitTodo {
   createTime?: string
   /** 更新时间 */
   updateTime?: string
+  /** 当前登录人能否填写这条待办的反馈：只有该待办负责人可以，由服务端按人员编号判断 */
+  canFeedback?: boolean
 }
 
 /** 客户拜访数据结构（字段对照客户拜访管理清单） */
@@ -48,6 +53,8 @@ export interface Visit {
   visibility?: VisitVisibility
   /** 当前登录人是否可以切换可见范围，由服务端按申请人身份判断 */
   canChangeVisibility?: boolean
+  /** 当前登录人能否编辑/删除拜访、布置/废弃待办：仅申请人本人，上级与待办负责人只读 */
+  canEdit?: boolean
   /** 客户 ID */
   customerId: number | null
   /** 客户名称 */
@@ -100,7 +107,10 @@ export function getVisitList(params?: {
   /** 拜访编号（模糊匹配，大小写不敏感） */
   code?: string
   customerName?: string
-  applicant?: string
+  /** 所属客户编号（精确匹配，可与 customerName 同时传，条件为“与”） */
+  customerId?: number | string
+  /** 申请人的人员档案编号（精确匹配，不按姓名匹配；缺编号的历史记录不命中） */
+  applicantId?: number | string
   /** 申请部门（文本模糊匹配） */
   applicantDept?: string
   visitMethod?: string
@@ -201,8 +211,8 @@ export interface VisitTodoSaveParams {
   todoId?: number
   /** 待办内容 */
   content: string
-  /** 负责人 */
-  assignee: string
+  /** 负责人人员编号（服务端按编号取档案姓名，不采信回传姓名） */
+  assigneeId: number
   /** 截止时间 YYYY-MM-DD HH:mm（必填，服务端校验） */
   dueDate: string
 }

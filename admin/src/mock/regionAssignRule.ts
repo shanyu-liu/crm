@@ -43,7 +43,7 @@ export function describeRegionAssignments(assignments) {
 /** 审计字段中文名（各模块以字面量 entityType 调 registerEntityFields 登记，供守卫静态扫描） */
 export const REGION_RULE_FIELD_LABELS = {
   enabled: '启用自动分配',
-  regionAssignments: '地域人员映射',
+  regionAssignments: '地域人员配置',
   remark: '规则说明'
 }
 
@@ -66,7 +66,7 @@ export function regionRuleBaseline(ruleName) {
 }
 
 /**
- * 按地域挑负责人（线索 / 爬虫线索 / 商机三份规则共用，口径一致）
+ * 按地域挑负责人（线索 / 爬虫线索两份规则共用，口径一致；商机已不走自动分配规则）
  * 配置行任一路径是目标地区的前缀即命中（省级命中该省任意市，市级需精确到市）；
  * 多个目标地区、多条配置都命中时取路径最长（最精确）的一条，同长取先出现的——
  * 否则「江苏省→A」排在「江苏省/南京市→B」前面时，南京永远派给 A，市级配置成了死配置。
@@ -79,6 +79,35 @@ export function regionRuleBaseline(ruleName) {
  * @returns {{ownerId:number, ownerName:string}|null}
  */
 export function pickRegionOwner(assignments, regions, rotationCounter, peek = false) {
+  const best = findBestRegionRule(assignments, regions)
+  if (!best) return null
+  // 只在可用人员间轮流：停用/删除的人不再接单，否则挂到无效负责人上
+  const active = best.rule.userIds.map(Number).filter((uid) => isUserActiveMock(uid))
+  if (!active.length) return null
+  // 同地域多人时轮流分配，计数按命中的具体地域路径
+  const key = best.rulePath.join('/')
+  const idx = (rotationCounter[key] || 0) % active.length
+  if (!peek) rotationCounter[key] = (rotationCounter[key] || 0) + 1
+  const ownerId = active[idx]
+  return { ownerId, ownerName: getUserNameByIdMock(ownerId) }
+}
+
+/**
+ * 命中行的启用人员：与 pickRegionOwner 同一匹配口径（取最精确一行、跳过停用人员），不看轮流计数
+ * @param {object[]} assignments 地域人员映射 [{ regionPaths, userIds }]
+ * @param {string[][]} regions 目标地区路径
+ * @returns {number[]} 未命中返回空数组
+ */
+export function regionRuleActiveUserIds(assignments, regions) {
+  const best = findBestRegionRule(assignments, regions)
+  return best ? best.rule.userIds.map(Number).filter((uid) => isUserActiveMock(uid)) : []
+}
+
+/**
+ * 找出命中的最精确配置行（pickRegionOwner 注释所述的前缀匹配与取最长规则）
+ * @returns {{ rule: object, rulePath: string[] } | null}
+ */
+function findBestRegionRule(assignments, regions) {
   let best = null
   for (const region of regions || []) {
     if (!Array.isArray(region) || region.length === 0) continue
@@ -95,16 +124,7 @@ export function pickRegionOwner(assignments, regions, rotationCounter, peek = fa
       }
     }
   }
-  if (!best) return null
-  // 只在可用人员间轮流：停用/删除的人不再接单，否则挂到无效负责人上
-  const active = best.rule.userIds.map(Number).filter((uid) => isUserActiveMock(uid))
-  if (!active.length) return null
-  // 同地域多人时轮流分配，计数按命中的具体地域路径
-  const key = best.rulePath.join('/')
-  const idx = (rotationCounter[key] || 0) % active.length
-  if (!peek) rotationCounter[key] = (rotationCounter[key] || 0) + 1
-  const ownerId = active[idx]
-  return { ownerId, ownerName: getUserNameByIdMock(ownerId) }
+  return best
 }
 
 /**
@@ -247,7 +267,7 @@ export function createRegionAssignRule({ entityType, ruleName, seed }) {
           : normalizeAssignments(data.regionAssignments)
       // 按路径覆盖放行：本来就负责这些地域的停用/已删除人员放行（分配时自动跳过，员工离职后仍能停用规则、改说明）；
       // 新加入、扩大到新地域、挪到别组的停用人员和不存在的人员一律拒绝
-      const staleHint = '；如果你没有新加该人员，可能是配置已被他人修改，请刷新后重试'
+      const staleHint = '；如未新加该人员，可能是配置已被他人修改，请刷新后重试'
       for (const row of assignments) {
         const retained = retainedUserIds(row, config.regionAssignments)
         const region = row.regionPaths.map((path) => path.join('/')).join('、')

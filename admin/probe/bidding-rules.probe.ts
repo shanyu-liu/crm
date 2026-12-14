@@ -1,4 +1,4 @@
-// 招投标列表与详情疑点修复探针：状态守卫、立项审批在途锁定、结果/归因校验、编辑白名单、
+// 招投标列表与详情疑点修复探针：状态守卫、立项审批在途锁定、结果校验、编辑白名单、
 // 商机转化立项校验、作废审批人、截止时间筛选、种子数据口径。mock 全 @ts-nocheck，只能实跑
 import { boot } from './entry'
 
@@ -35,9 +35,6 @@ const all = (params: any = {}) =>
 const update = (data: any) => call('PUT', '/admin/crm/bidding/update', { data })
 const result = (id: number, data: any) =>
   call('POST', `/admin/crm/bidding/result/register/${id}`, { data })
-const attribution = (id: number, data: any) =>
-  call('POST', `/admin/crm/bidding/result/attribution/${id}`, { data })
-const GOOD_REASON = '报价高于中标单位约百分之五，技术分偏低'
 // 开标结果审批提交记录（main 中加载，与 mock 共用同一模块实例）
 let submissions: any[] = []
 // 中标、未中标须上传开标一览表
@@ -78,7 +75,7 @@ function probeInitLock() {
   lock('doc/making/add', { biddingId: 43, docName: '探针卷' }, '锁定｜新建标书')
 }
 
-/** 第 1/2/4/5/13 条：结果与归因、状态流转 */
+/** 第 1/2/4/5/13 条：结果与状态流转 */
 function probeResultAndStatus() {
   // 现行规则：登记只要求立项审批通过（不再要求先投标），43 为立项审批在途样本
   throws(
@@ -88,33 +85,26 @@ function probeResultAndStatus() {
   )
   const active = all().filter((b: any) => b.approvalStatus === '审批通过')
   // 种子里前几个立项通过项目带有在途的开标结果提交（演示数据），会锁住新增登记，须避开
-  const bid = active.find((b: any) => b.status === '已投标' && !pendingSubmit(b.id))
-  ok(!!bid, '结果｜找到无在途提交的已投标样本')
+  const bid = active.find((b: any) => !b.bidResult && !pendingSubmit(b.id))
+  ok(!!bid, '结果｜找到无在途提交的未出结果样本')
   if (bid) {
     // 中标金额不再必填；中标/未中标改为必须上传开标一览表
     throws(() => result(bid.id, { result: 1 }), '开标一览表', '结果｜中标须上传开标一览表')
-    throws(() => update({ id: bid.id, status: '编标中' }), '不可再手动调整', '状态｜已投标不能退回')
-    const attr = (types: string[], reason: string) => () => attribution(bid.id, { types, reason })
-    throws(attr(['价格'], GOOD_REASON), '仅未中标', '归因｜已投标不可归因')
     const itemId = registerApproved(bid.id, { result: 2 })
-    ok(detail(bid.id).status === '未中标', '结果｜审批通过后落库为未中标')
+    ok(detail(bid.id).bidResult === '未中标', '结果｜审批通过后落库为未中标')
     // 在途锁：同一结果条目已有提交审批在处理中时，再次提交被拒；审批通过后解锁
     const edit = { resultId: itemId, result: 2, openSummaryAttachments: ATTACH }
     result(bid.id, edit)
     throws(() => result(bid.id, edit), '提交审批在处理中', '结果｜同条目在途提交时再次提交被拒')
     approvePendingResult(bid.id)
     ok(!pendingSubmit(bid.id), '结果｜审批通过后解除在途锁')
-    throws(attr([], GOOD_REASON), '归因类型', '归因｜类型必填')
-    throws(() => attribution(bid.id, { types: ['价格'], reason: '太短' }), '10-1000', '归因｜字数')
-    attribution(bid.id, { types: ['价格'], reason: GOOD_REASON })
-    ok(detail(bid.id).failReason === '', '归因｜未中标不写失败原因')
+    ok(detail(bid.id).failReason === '', '结果｜未中标不写失败原因')
     // 改判：编辑同一结果条目（带 resultId），审批通过后才生效
     registerApproved(bid.id, { resultId: itemId, result: 1, winAmount: 100 })
-    ok(detail(bid.id).attribution == null, '归因｜改判中标清空旧归因')
   }
   const DEAD = ['流程作废', '合同作废', '合同终止']
   const live = (b: any) => (b.winContracts || []).some((c: any) => !DEAD.includes(c.status))
-  const won = all({ status: '已中标' }).find(live)
+  const won = all({ bidResult: '已中标' }).find(live)
   ok(!!won, '改判｜找到已签合同的中标项目')
   if (!won) return
   // 改判须针对已有的中标条目（带 resultId）；新增条目不触发该规则
@@ -128,26 +118,29 @@ function probeResultAndStatus() {
       result(won.id, { resultId: lastWin.id, result: 2, openSummaryAttachments: ATTACH })
     throws(reJudge, '先作废或终止', '改判｜已签合同禁止改判')
   }
-  // 现行规则：项目作废独立于投标结果，结果态项目也可作废，作废前状态留存供恢复。
+  // 现行规则：项目作废独立于投标结果，结果态项目也可作废，投标结果与立项审批状态原样保留。
   // 取无合同的未中标项目验证，避免把「已签合同项目能否作废」这类待定口径写进断言
-  const lost = all({ status: '未中标' }).find((b: any) => !live(b))
+  const lost = all({ bidResult: '未中标' }).find((b: any) => !live(b))
   ok(!!lost, '状态｜找到无合同的未中标样本')
   if (lost) {
-    update({ id: lost.id, status: '项目作废' })
+    call('POST', `/admin/crm/bidding/void/${lost.id}`)
     const voided = detail(lost.id)
-    ok(
-      voided.status === '项目作废' && voided.preVoidStatus === '未中标',
-      '状态｜结果态可作废并留存原状态'
-    )
+    ok(voided.voided === true && voided.bidResult === '未中标', '状态｜结果态可作废且保留投标结果')
     call('POST', `/admin/crm/bidding/restore/${lost.id}`)
-    ok(detail(lost.id).status === '未中标', '状态｜作废后恢复回原结果态')
+    const restored = detail(lost.id)
+    ok(
+      restored.voided === false &&
+        restored.bidResult === '未中标' &&
+        restored.approvalStatus === '审批通过',
+      '状态｜恢复后投标结果与立项审批状态不变'
+    )
   }
 }
 
 /** 第 6/7 条：编辑白名单与负责人取名 */
 function probeWhitelist() {
-  const b = all().find((x: any) => x.status === '编标中' && x.approvalStatus === '审批通过')
-  ok(!!b, '白名单｜找到编标中样本')
+  const b = all().find((x: any) => !x.bidResult && x.approvalStatus === '审批通过')
+  ok(!!b, '白名单｜找到审批通过且未出结果样本')
   if (!b) return
   const sys = { winAmount: 999, lossClueGenerated: true, openResult: { a: 1 } }
   update({ id: b.id, ...sys, ownerId: 3, ownerName: '假名' })
@@ -210,7 +203,7 @@ async function probeOpportunity(setOp: (n: string, id?: number) => void) {
 
 /** 第 9 条：作废申请人取登录人，审批按节点审批人校验 */
 function probeVoidApprover(setOp: (n: string, id?: number) => void) {
-  const b = all().find((x: any) => x.status === '编标中' && x.approvalStatus === '审批通过')
+  const b = all().find((x: any) => !x.bidResult && x.approvalStatus === '审批通过')
   if (!b) return ok(false, '作废｜找到可写样本')
   const comp = call('POST', '/admin/crm/bidding/competitor/add', {
     data: { biddingId: b.id, company: '探针竞对' }
@@ -233,14 +226,14 @@ function probeVoidApprover(setOp: (n: string, id?: number) => void) {
 
 /** 第 11/15 条：种子口径与截止时间筛选 */
 function probeSeedAndFilter() {
-  const wins = all({ status: '已中标' })
+  const wins = all({ bidResult: '已中标' })
   ok(wins.length > 0, '种子｜存在已中标样本（否则下面的金额检查空跑）')
   const noAmount = wins.filter((b: any) => b.winAmount == null).map((b: any) => b.id)
   ok(
     noAmount.length === 0,
     `种子｜全部中标项目有金额${noAmount.length ? `（缺：${noAmount.join(',')}）` : ''}`
   )
-  ok(all({ status: '已流标' }).length > 0, '种子｜有已流标样本')
+  ok(all({ bidResult: '已流标' }).length > 0, '种子｜有已流标样本')
   const filtered = all({ bidDeadlineEnd: '2099-12-31' })
   ok(filtered.length > 0 && filtered.every((b: any) => !!b.bidDeadline), '筛选｜排除截止时间为空')
 }

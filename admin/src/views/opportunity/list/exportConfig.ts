@@ -33,20 +33,9 @@ import {
 } from '@/components/DynamicForm/exportColumns'
 import { mergeExportColumns, type ExportColumn } from '@/utils/exportExcel'
 
-/** 商机列表筛选表单（与列表页 filterForm 同构） */
-export interface OpportunityFilterForm {
-  code: string
-  name: string
-  customerName: string
-  stage: number | undefined
-  source: number | undefined
-  convertStatus: string | undefined
-  leadLevel: string | undefined
-  ownerId: number | undefined
-  creatorId: number | undefined
-  dateRange: string[]
-  recentFollowDateRange: string[]
-}
+import { buildOpportunityQuery, type OpportunityFilterForm } from './listHelpers'
+
+export type { OpportunityFilterForm }
 
 /** 商机各列表页带 #col: 插槽且显示文本不等于原值的列（链接列/逾期高亮列显示原值，不在此列） */
 export type OpportunitySlotCode =
@@ -65,7 +54,7 @@ const opportunitySlotFormatters: Record<OpportunitySlotCode, ExportFormatterMap[
   // 商机来源：枚举映射为文案
   source: (v) => sourceMap[v as number] || '-',
   convertStatus: (v) => convertStatusMap[String(v)] || '-',
-  // 线索等级：命中映射取文案，否则「-」
+  // 商机等级：命中映射取文案，否则「-」
   leadLevel: (v) => leadLevelTagMap[v as string]?.label || '-',
   // 项目类型：多值枚举拼接为文案
   businessTypes: (_v, row) => mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes as number[]),
@@ -250,7 +239,7 @@ export interface OpportunityListColumnsSource {
 }
 
 /**
- * 主表导出列 getter：= 列表当前显示的列（编排调整/列显隐自动跟随）
+ * 主表导出列 getter：= 列表全部列（含字段配置中隐藏的列与候选列，编排调整自动跟随）
  * @param source 列表列来源
  */
 export function buildOpportunityListExportColumns(
@@ -315,20 +304,8 @@ export function useOpportunityExport(
 ) {
   const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
     fetchAll: () => {
-      const query = {
-        code: filterForm.code || undefined,
-        name: filterForm.name || undefined,
-        customerName: filterForm.customerName || undefined,
-        stage: filterForm.stage,
-        source: filterForm.source,
-        leadLevel: filterForm.leadLevel,
-        ownerId: filterForm.ownerId,
-        creatorId: filterForm.creatorId,
-        startTime: filterForm.dateRange?.[0],
-        endTime: filterForm.dateRange?.[1],
-        recentFollowStartTime: filterForm.recentFollowDateRange?.[0],
-        recentFollowEndTime: filterForm.recentFollowDateRange?.[1]
-      }
+      // 与列表查询共用同一套参数（含转化状态）
+      const query = buildOpportunityQuery(filterForm)
       // 作废 Tab 导出走作废列表接口，与列表页所见一致
       const voidTab = !!(isVoid && isVoid())
       return fetchAllPages((p) =>

@@ -99,6 +99,7 @@
     updateCrawlerPlatform,
     type CrawlerPlatform
   } from '@/api/crawlerConfig'
+  import { isValidCrawlerUrl, splitCrawlerKeywords } from '@/utils/crawlerPlatform'
 
   defineOptions({ name: 'PlatformInfoEdit' })
 
@@ -136,11 +137,25 @@
 
   const formRules: FormRules = {
     url: [
-      { required: true, message: '请输入平台URL', trigger: 'blur' },
-      { type: 'url', message: '请输入合法的URL地址', trigger: 'blur' }
+      { required: true, whitespace: true, message: '请输入平台URL', trigger: 'blur' },
+      // 与导入、服务端同口径：只接受 http/https 网址（内置 type:'url' 会放行 ftp:// 与 // 开头）
+      {
+        validator: (_rule, value, callback) =>
+          !String(value ?? '').trim() || isValidCrawlerUrl(value)
+            ? callback()
+            : callback(new Error('请输入合法的URL地址')),
+        trigger: 'blur'
+      }
     ],
     account: [{ max: 100, message: '登录账号长度不能超过100个字符', trigger: 'blur' }],
-    keywords: [{ required: true, message: '请输入抓取关键词', trigger: 'blur' }],
+    // 只填分隔符（如「,,」）拆不出关键词，与服务端同口径按未填处理
+    keywords: [
+      {
+        validator: (_rule, value, callback) =>
+          splitCrawlerKeywords(value).length ? callback() : callback(new Error('请输入抓取关键词')),
+        trigger: 'blur'
+      }
+    ],
     frequency: [{ required: true, message: '请选择抓取频率', trigger: 'change' }],
     crawlTimes: [
       {

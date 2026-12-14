@@ -2,14 +2,15 @@
 /**
  * 无合同报备审批 Mock 数据（收入合同管理 - 无合同报备前置准入审批）
  * - 列表统一返回 { list, pagination: { page, pageSize, total } }
- * - 审批流转节点由外部流程平台配置，此处仅维护状态：审批中/审批通过/已驳回
+ * - 审批流转节点由外部流程平台配置，此处仅维护状态：审批中/审批通过/已驳回/已撤回
  */
 
 import { recordAudit } from './auditLog'
+import { registerAuditReadGuard } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { registerEntityFields } from './auditFieldLabels'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
-import { addReminderMock, relativeDateTime } from './reminder'
+import { relativeDateTime } from './reminder'
 import { bindPlanReminder } from './planReminder'
 import { backfillPersonIdsByUniqueName, backfillHandlerIdsByUniqueName } from './organization'
 // 当前登录人 / 审批人校验 / 默认审批人：只在函数体内调用，模块顶层不求值
@@ -17,6 +18,7 @@ import { currentUser, assertApprover, assertActiveUser, isSuperAdmin } from './c
 import { getNodeApprover } from './approverConfig'
 // 零依赖模块：日期归一（纯函数）与当前时间格式化，不改求值顺序
 import { toDateKey } from './contractFilter'
+import { parsePersonIdParam, samePersonId } from './personFilter'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import {
   currentUserCanAccessData,
@@ -49,7 +51,7 @@ registerEntityFields('blankDraftApproval', {
   applyContent: '申请内容',
   applyItem: '申请事项',
   detail: '详细说明',
-  expectedSignDate: '预计签约时间',
+  expectedSignDate: '合同预计签订时间',
   unsignedReason: '未签合同原因',
   businessContent: '业务内容',
   ourSignSubject: '我方签约主体',
@@ -59,7 +61,7 @@ registerEntityFields('blankDraftApproval', {
   taxMgmtFeeStandard: '税金及管理费标准',
   settleMode: '结算模式',
   needAdvance: '是否垫资',
-  advanceRemark: '垫资说明',
+  advanceRemark: '垫资备注',
   approver: '审批人',
   applicant: '申请人',
   applyTime: '申请时间',
@@ -319,9 +321,11 @@ for (let index = 0; index < 10; index += 1) {
   })
 }
 
+// 补签待办唯一来源：读取待办前对账全部报备，审批通过且有预计签订时间的派一条（去重键保证只派一次），
+// 审批处理时不再另行派发，避免同一报备出现两条补签待办
 bindPlanReminder({
   sourceType: 'blankDraftApproval',
-  records: () => signingReminderApprovals,
+  records: () => mockApprovals,
   spec: signingReminderSpec
 })
 
@@ -351,7 +355,7 @@ export function getBlankDraftApprovalListMock(params = {}) {
   const {
     code,
     applyItem,
-    applicant,
+    applicantId,
     status,
     startTime,
     endTime,
@@ -361,7 +365,11 @@ export function getBlankDraftApprovalListMock(params = {}) {
   let list = mockApprovals.filter(canViewApproval)
   if (code) list = list.filter((a) => matchBizCode(a.code, code))
   if (applyItem) list = list.filter((a) => a.applyItem.includes(applyItem))
-  if (applicant) list = list.filter((a) => a.applicant.includes(applicant))
+  // 申请人按所选人员的人员档案编号精确匹配（与撤回认人同口径），不按姓名包含匹配；缺编号的历史单不命中
+  const wantedApplicant = parsePersonIdParam(applicantId)
+  if (wantedApplicant != null) {
+    list = list.filter((a) => samePersonId(applicantPersonId(a), wantedApplicant))
+  }
   if (status) list = list.filter((a) => a.status === status)
   // 申请时间范围过滤：含起止当日；存量值可能是斜杠格式，先归一为 YYYY-MM-DD 再比
   if (startTime) list = list.filter((a) => toDateKey(a.applyTime) >= toDateKey(startTime))
@@ -382,7 +390,7 @@ export function applyBlankDraftApprovalMock(data) {
   // 服务端侧必填校验，防止绕过前端表单创建空记录（垫资备注为选填，不校验）
   if (!data.applyContent?.trim()) throw new Error('申请内容不能为空')
   if (!data.applyItem?.trim()) throw new Error('申请事项不能为空')
-  if (!data.expectedSignDate?.trim()) throw new Error('预计签约时间不能为空')
+  if (!data.expectedSignDate?.trim()) throw new Error('合同预计签订时间不能为空')
   if (!data.unsignedReason?.trim()) throw new Error('未签合同原因不能为空')
   if (!data.businessContent?.trim()) throw new Error('业务内容不能为空')
   if (!data.ourSignSubject?.trim()) throw new Error('我方签约主体不能为空')
@@ -447,7 +455,10 @@ function signingReminderSpec(record) {
   return {
     content: `无合同报备「${record.applyContent}」预计签订时间 ${record.expectedSignDate}，请及时补齐正式合同`,
     project: record.applyContent,
-    deadline: `${record.expectedSignDate} 00:00`,
+    // 待办截止统一为当日 23:59
+    deadline: `${record.expectedSignDate} 23:59`,
+    // 认人只按编号：处理人取申请人档案编号
+    assigneeId: applicantPersonId(record),
     assigneeName: record.applicant,
     path: '/contract/blank-draft-approval',
     priority: 'normal'
@@ -508,17 +519,7 @@ function handleBlankDraftApproval(id, data) {
     before,
     after: record
   })
-  // 审批通过：按合同预计签订时间给申请人生成「补齐正式合同」待办（溯源到本条报备审批）
-  const reminder = signingReminderSpec(record)
-  if (reminder) {
-    addReminderMock({
-      ...reminder,
-      type: '到期预警',
-      assigner: '系统提醒',
-      sourceType: 'blankDraftApproval',
-      sourceId: record.id
-    })
-  }
+  // 审批通过后的「补齐正式合同」待办由 bindPlanReminder 对账派发（下次读取待办时生成），这里不重复派
   return { status: record.status }
 }
 
@@ -555,6 +556,12 @@ export function withdrawBlankDraftApprovalMock(id, _operatorId) {
 
 // ==================== 操作日志基线登记 ====================
 // 本模块记录无 createTime，申请时间 applyTime 即创建时刻
+// 操作日志读取守卫（3.5.1 通用规则）：与报备列表、详情同口径（申请人数据范围，或本单审批人）
+registerAuditReadGuard('blankDraftApproval', (id) => {
+  const record = mockApprovals.find((a) => a.id === Number(id))
+  return !!record && canViewApproval(record)
+})
+
 registerAuditBaseline('blankDraftApproval', {
   records: () => mockApprovals,
   id: (a) => a.id,

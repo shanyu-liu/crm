@@ -55,7 +55,9 @@ const logs = (id: number) =>
   }) as any[]
 
 /** 全部项目（含作废 Tab），用于种子全量核对 */
-const allBiddings = () => [...list(), ...list({ status: '项目作废' })]
+const allBiddings = () => [...list(), ...list({ voided: true })]
+/** 审批通过、尚未登记投标结果的项目（原「已投标、无结果」样本） */
+const noResult = () => list({ approvalStatus: '审批通过' }).filter((x: any) => !x.bidResult)
 
 function probeSeed() {
   const rows = allBiddings()
@@ -210,14 +212,36 @@ function probeWrite() {
   eq((afterLogs[0]?.changes || []).length, 0, '编辑｜原样回传不产生字段变更')
 }
 
-// 未中标 → 线索：客户名取所属客户现名
-function probeLossClue() {
-  const b = list({ status: '未中标' })[0]
-  ok(!!b, '线索｜找到未中标项目')
+// 未中标 → 线索：客户名取所属客户现名。
+// 生成时点是开标结果「审批通过、结果生效」时（applyResultSubmissionSnapshot），不是提交归因时
+async function probeLossClue() {
+  const store = await import('../src/mock/data/biddingResultApproval.store')
+  const subs = store.mockBiddingResultSubmissions
+  const pending = (id: number) => subs.find((a: any) => a.biddingId === id && a.status === '审批中')
+  // 审批通过、未登记结果、无在途提交的项目
+  const b = noResult().find((x: any) => !(detail(x.id).openResults || []).length && !pending(x.id))
+  ok(!!b, '线索｜找到审批通过且未登记结果的项目')
   if (!b) return
-  call('POST', `/admin/crm/bidding/result/attribution/${b.id}`, {
-    // 归因原因服务端校验 10-1000 字（与 AttributionForm 同口径）
-    data: { types: ['价格'], reason: '探针归因：报价高于中标单位约百分之五', suggestion: '' }
+  // 结束时间取今天，落在「招投标未中标线索规则」窗口内
+  const today = new Date().toISOString().slice(0, 10)
+  call('POST', `/admin/crm/bidding/result/register/${b.id}`, {
+    data: {
+      result: 2,
+      projectEndTime: today,
+      openSummaryAttachments: [{ name: '探针开标一览表.pdf', size: 1 }]
+    }
+  })
+  const apply = pending(b.id)
+  ok(!!apply, '线索｜登记后生成在途开标结果提交')
+  if (!apply) return
+  call('POST', '/admin/crm/approval-center/handle', {
+    data: {
+      sourceType: 'biddingResultSubmit',
+      sourceId: apply.id,
+      action: 'approve',
+      comment: '探针审批通过',
+      operatorId: 1
+    }
   })
   const summary = (
     call('GET', '/admin/sys/audit-log/list', {
@@ -225,11 +249,84 @@ function probeLossClue() {
     }) as any[]
   )
     .map((l) => String(l.summary || ''))
-    // 摘要措辞已改为「提交未中标归因后按「未中标线索生成规则」生成跟进线索「客户名」（线索编号：X）」
-    .find((s) => s.startsWith('提交未中标归因后按「未中标线索生成规则」生成跟进线索'))
-  ok(!!summary, `线索｜项目#${b.id} 生成了未中标线索`)
+    // 摘要：「登记开标结果为「X」后按「招投标未中标线索规则」生成跟进线索「客户名」（线索编号：X）」
+    .find((s) => s.includes('按「招投标未中标线索规则」生成跟进线索'))
+  ok(!!summary, `线索｜项目#${b.id} 审批通过后生成了未中标线索`)
   const clueName = summary?.match(/生成跟进线索「(.*?)」（线索编号：/)?.[1]
   eq(clueName, b.customerName, '线索｜客户名=所属客户现名')
+  // 所属地区：线索区域=项目所属地区（省市数组原样带入，不再拆文本）
+  const clueMod = await import('../src/mock/clue')
+  const clueOf = (code?: string) =>
+    (clueMod as any).mockClues?.find((c: any) => c.code === code) as any
+  const clueCode = summary?.match(/（线索编号：(.*?)）/)?.[1]
+  const projectRegionRaw = detail(b.id).region
+  ok(Array.isArray(projectRegionRaw) && projectRegionRaw.length > 0, '线索｜项目有所属地区')
+  ok(!!clueOf(clueCode), '线索｜找到生成的线索')
+  eq(
+    JSON.stringify(clueOf(clueCode)?.regionPath),
+    JSON.stringify(projectRegionRaw),
+    '线索｜区域=项目所属地区'
+  )
+  await probeLossClueRegionFallback(pending, clueOf)
+}
+
+// 项目未填所属地区：线索区域回退取所属客户的客户所在地
+async function probeLossClueRegionFallback(
+  pending: (id: number) => any,
+  clueOf: (c?: string) => any
+) {
+  const b = noResult().find(
+    (x: any) => !(detail(x.id).openResults || []).length && !pending(x.id) && x.customerId != null
+  )
+  ok(!!b, '线索回退｜找到未登记结果且有所属客户的项目')
+  if (!b) return
+  call('PUT', '/admin/crm/bidding/update', { data: { id: b.id, region: [] } })
+  eq(JSON.stringify(detail(b.id).region), '[]', '线索回退｜所属地区可清空为 []')
+  const today = new Date().toISOString().slice(0, 10)
+  call('POST', `/admin/crm/bidding/result/register/${b.id}`, {
+    data: {
+      result: 2,
+      projectEndTime: today,
+      openSummaryAttachments: [{ name: '一览表.pdf', size: 1 }]
+    }
+  })
+  const apply = pending(b.id)
+  if (!apply) return ok(false, '线索回退｜登记后生成在途开标结果提交')
+  call('POST', '/admin/crm/approval-center/handle', {
+    data: {
+      sourceType: 'biddingResultSubmit',
+      sourceId: apply.id,
+      action: 'approve',
+      operatorId: 1
+    }
+  })
+  const summary = (
+    call('GET', '/admin/sys/audit-log/list', {
+      params: { entityType: 'biddingResult', entityId: b.id }
+    }) as any[]
+  )
+    .map((l) => String(l.summary || ''))
+    .find((s) => s.includes('按「招投标未中标线索规则」生成跟进线索'))
+  const c = customer(b.customerId)
+  const expected = c.city && c.city !== c.province ? [c.province, c.city] : [c.province]
+  const fallbackClue = clueOf(summary?.match(/（线索编号：(.*?)）/)?.[1])
+  eq(
+    JSON.stringify(fallbackClue?.regionPath),
+    JSON.stringify(expected),
+    '线索回退｜区域=客户所在地'
+  )
+  // 旁路写入自由文本、非法省市被拒
+  throws(
+    () => call('PUT', '/admin/crm/bidding/update', { data: { id: b.id, region: '江苏 南京' } }),
+    '校验｜所属地区文本被拒'
+  )
+  throws(
+    () =>
+      call('PUT', '/admin/crm/bidding/update', {
+        data: { id: b.id, region: ['江苏省', '杭州市'] }
+      }),
+    '校验｜市不属于省被拒'
+  )
 }
 
 async function main() {
@@ -237,7 +334,7 @@ async function main() {
   probeSeed()
   probeInitApproval()
   probeWrite()
-  probeLossClue()
+  await probeLossClue()
   // 改名放最后：会改动客户 #3 档案
   probeLiveDerive()
   out(`断言 ${passed}/${asserted} 通过`)

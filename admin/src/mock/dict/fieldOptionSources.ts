@@ -15,7 +15,7 @@ export const ENUM_CODE_BY_DEFINITION_ID = {
   141: 'keyperson_status',
   2308: 'unit_approval_status',
   1244: 'delivery_project_status',
-  84246: 'bidding_status',
+  84246: 'bidding_init_approval_status',
   84317: 'visit_todo_status',
   // 商机
   1790: 'opportunity_convert_status',
@@ -33,7 +33,6 @@ export const ENUM_CODE_BY_DEFINITION_ID = {
   1143: 'bidding_assign_status',
   84195: 'bidding_result_status',
   84217: 'bidding_init_approval_status',
-  2731: 'bidding_attr_type',
   1190: 'bid_doc_check_status',
   1192: 'bid_doc_check_status',
   84127: 'bidding_challenge_reply_status',
@@ -59,14 +58,17 @@ export const ENUM_CODE_BY_DEFINITION_ID = {
   938: 'menu_show',
   939: 'menu_keep_alive',
   // 系统配置
-  965: 'dict_item_status',
+  // 字典项原导出列位置（965/966）已移除，导出跟随列表列（3.5.8.8-9）
   84371: 'dict_item_status',
-  966: 'dict_item_referenced',
+  84372: 'dict_item_referenced',
   973: 'crawler_frequency',
   977: 'crawler_status',
   84384: 'crawler_status',
   981: 'contract_subject_status',
-  84392: 'contract_subject_status'
+  84392: 'contract_subject_status',
+  // 投标单位主体与合同主体共用字典「主体状态」（3.5.8.5-7）
+  86243: 'contract_subject_status',
+  86250: 'contract_subject_status'
 }
 
 /** 选项取自业务数据的字段定义 id */
@@ -85,7 +87,11 @@ export const BUSINESS_OPTION_DEFINITION_IDS = new Set([
   // 各列表的申请人列
   84096, 84206, 84258, 84498, 84518,
   // 分配规则的地域人员配置
-  2608
+  2608,
+  // 资信证照负责人（启用人员）
+  83009,
+  // 地域人员配置页：招投标立项分配接收人 / 线索查看人 / 商机查看人（人员档案）
+  86301, 86341, 86361
 ])
 
 /**

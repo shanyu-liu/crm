@@ -21,6 +21,7 @@ import { assertApprover, currentUser, SUPER_ADMIN_ID } from './currentUser'
 import {
   currentUserCanAccessData,
   assertCurrentUserCanAccessData,
+  assertCurrentUserCanAccessCustomer,
   currentUserIsApproverOf,
   runAsApproverOf
 } from './currentDataScope'
@@ -150,6 +151,22 @@ function approvalStatusRow(action, before, after) {
   }
 }
 
+/**
+ * 申请内容快照（提交时定格，审批单详情一律读它，审批期间原记录被别处修改不影响显示）
+ * - 变更：原记录 + 申请载荷合成「改后」值（与审批通过时写入同一口径 preview）
+ * - 新增：入库记录本身；记录只存关联 id 时由适配器 view 补派生名称
+ * 深拷贝：preview 对未改动的嵌套字段（联系人、附件等）是浅展开，直接存引用会跟着原记录变
+ */
+function contentSnapshotOf(adapter, record, action, payload) {
+  const content =
+    action === 'update' && payload
+      ? adapter.preview(record, payload).after
+      : adapter.view
+        ? adapter.view(record)
+        : record
+  return structuredClone(content)
+}
+
 /** 生成申请单并写操作日志 */
 function createRequest(type, action, record, approver, changes = [], payload = null, prevStatus) {
   const adapter = adapters[type]
@@ -164,6 +181,7 @@ function createRequest(type, action, record, approver, changes = [], payload = n
     action,
     payload,
     changes,
+    snapshot: contentSnapshotOf(adapter, record, action, payload),
     submitter: getAuditOperator(),
     submitterId: getAuditOperatorId(),
     submitTime: nowText(),
@@ -279,7 +297,8 @@ export function requestUpdateApproval(type, id, data) {
   adapter.validate?.(record, rest)
   if (type !== 'customer' && changedKeys.length && changedKeys.every((k) => k === 'status')) {
     adapter.apply(record.id, rest)
-    return { pending: false }
+    // applied 区分「仅切换状态已直接生效」与「无改动」，前端据此选提示语
+    return { pending: false, applied: true }
   }
   const [approver] = takeApprover({ approverId, approverName })
   if (record.approvalStatus === '已驳回') {
@@ -451,6 +470,8 @@ export function seedCustomerApprovals(type, specs) {
       action: s.action,
       payload,
       changes,
+      // 种子单同样定格申请内容；已通过的变更单记录本身即改后值（payload 为空，取记录本身）
+      snapshot: contentSnapshotOf(adapter, record, s.action, payload),
       submitter: getUserNameByIdMock(submitterId),
       submitterId,
       // 种子单标记：客户适配器晚注册时只回头校正种子单的提交人，不动运行时提交的单
@@ -506,6 +527,23 @@ export const CUSTOMER_APPROVAL_CATEGORIES = [
   '经营单元变更'
 ]
 
+/**
+ * 存量审批单缺标的编号时的回填：申请单上的对象名称与同一客户下该类对象的**当前名称**比对，
+ * 只命中一条才回填其编号；重名或查不到返回 null（不回填，宁可不归属也不串到别人名下）。
+ * 已知局限：对象改名后，另一对象改成了旧名，旧单会错配到后者（只影响缺编号的存量单，不越过数据范围）
+ * @param type 对象类型
+ * @param customerId 所属客户 ID
+ * @param targetName 申请单上的对象名称
+ */
+export function resolveLegacyTargetId(type, customerId, targetName) {
+  const adapter = adapters[type]
+  if (!adapter?.all || !targetName) return null
+  const hits = adapter
+    .all()
+    .filter((r) => Number(adapter.customerIdOf(r)) === Number(customerId) && r.name === targetName)
+  return hits.length === 1 ? hits[0].id : null
+}
+
 /** 把一张申请单映射成审批流实例 */
 function toFlow(req) {
   const flowId = CUSTOMER_APPROVAL_ID_BASE + req.id
@@ -521,6 +559,8 @@ function toFlow(req) {
     initiator: req.submitter,
     initiateTime: req.submitTime,
     subject: req.targetName,
+    // 标的编号：关键人/经营单元详情按它筛出本条记录的审批单（不按名称，重名不串、改名不丢）
+    targetId: req.targetId ?? resolveLegacyTargetId(req.targetType, req.customerId, req.targetName),
     changes: req.changes,
     approverId: req.approverId,
     handleable: req.status === '审批中',
@@ -552,8 +592,9 @@ export function getCustomerApprovalFlows(customerId) {
   const customer = adapters.customer?.find(Number(customerId))
   const own = requests.filter((r) => r.customerId === Number(customerId))
   // 该客户名下任一申请单的审批人可查看审批流程，不受客户负责人数据范围限制
+  // 客户详情「审批流程」分区：与详情同一数据范围（含协同人员/协同部门）
   if (customer && !currentUserIsApproverOf(own.map((r) => r.approverId))) {
-    assertCurrentUserCanAccessData(customer.ownerId, '客户审批流程')
+    assertCurrentUserCanAccessCustomer(customer, '客户审批流程')
   }
   return own.map(toFlow)
 }
@@ -573,8 +614,8 @@ export function listCustomerApprovalRequests() {
 
 /**
  * 申请单提交的表单内容（工作台审批单按发起表单回显用），查不到返回 null
- * - 新增：入库的记录本身即提交内容
- * - 变更：原记录 + 申请载荷合成「改后」值（与审批通过时写入同一口径 preview），原记录不受影响
+ * 一律读提交时快照（见 contentSnapshotOf），与费用、开标结果审批同口径；
+ * 无快照的历史单兜底按旧口径现算：新增=入库记录，变更=原记录 + 申请载荷 preview
  */
 export function getCustomerApprovalTargetMock(requestId) {
   const req = requests.find((r) => r.id === Number(requestId))
@@ -585,6 +626,10 @@ export function getCustomerApprovalTargetMock(requestId) {
   }
   const record = adapter?.find(req.targetId)
   if (!record) return null
+  // 返回拷贝，调用方挂派生字段不会改到快照本体；审批状态是记录的流程元数据而非申请内容，取实时值
+  if (req.snapshot) {
+    return { ...structuredClone(req.snapshot), approvalStatus: record.approvalStatus }
+  }
   return runAsApproverOf([req.approverId], () => {
     if (req.action === 'update' && req.payload)
       return { ...adapter.preview(record, req.payload).after }

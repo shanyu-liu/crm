@@ -6,7 +6,11 @@
         <div class="card-header">
           <span class="card-title">开标提醒规则</span>
           <!-- 单例配置的日志入口挂区块级，entityId 固定 1 -->
-          <AuditLogButton entity-type="biddingOpenRemindRule" :entity-id="1" />
+          <AuditLogButton
+            v-if="can('audit-log')"
+            entity-type="biddingOpenRemindRule"
+            :entity-id="1"
+          />
         </div>
       </template>
       <ElForm :model="config" label-width="140px" class="config-form">
@@ -15,7 +19,9 @@
             <div class="control-line">
               <ElSwitch v-model="config.enabled" />
             </div>
-            <p class="rule-tip">关闭后系统不再派发开标待办，已派发未处理的自动关闭</p>
+            <p class="rule-tip"
+              >关闭后系统不再派发开标待办，已派发的待办保留，由投标负责人手动完成</p
+            >
           </div>
         </ElFormItem>
 
@@ -35,7 +41,7 @@
             </div>
             <p class="rule-tip">
               按项目基本信息中的开标时间，开标前该天数内给投标负责人派开标待办；立项审批未通过、已作废、已有开标结果的项目不提醒；
-              开标时间或投标负责人变更后，旧待办自动关闭并按新值重新提醒
+              开标时间或投标负责人变更后，仍在提醒期内的按新值另派一条；已派发的待办不自动关闭，由投标负责人手动完成
             </p>
           </div>
         </ElFormItem>
@@ -53,7 +59,7 @@
           </div>
         </ElFormItem>
 
-        <ElFormItem>
+        <ElFormItem v-if="can('edit')">
           <ElButton type="primary" :loading="configLoading" @click="handleSaveConfig"
             >保存配置</ElButton
           >
@@ -74,8 +80,13 @@
     type BiddingOpenRemindRule
   } from '@/api/biddingOpenRemind'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'BiddingOpenRemindRule' })
+
+  // 按钮权限：无保存权限时隐藏「保存配置」，表单仍可浏览，提交由接口守卫兜底
+  const { hasAuth } = useAuth()
+  const can = (action: string) => hasAuth(`system:bidding-open-remind-rule:${action}`)
 
   // 开标提醒规则（单例全局配置）
   const config = reactive<BiddingOpenRemindRule>({

@@ -7,8 +7,7 @@ import {
   formatClueRegion,
   sourceTypeMap,
   clueConvertStateOf,
-  type Clue,
-  type ClueConvertState
+  type Clue
 } from '@/api/clue'
 import { fetchAllPages } from '@/utils/http/pagination'
 import type { PlacementFieldItem } from '@/api/dictionary'
@@ -23,29 +22,10 @@ import { formatRefLabel } from '@/utils/businessCode'
 import { mergeExportColumns } from '@/utils/exportColumnMerge'
 import { getFileExt } from '@/utils/fileAsset'
 
-/** 线索列表筛选表单（与列表页 filterForm 同构） */
-export interface ClueFilterForm {
-  /** 线索编号（模糊匹配） */
-  code?: string
-  customerUnitName: string
-  contactName?: string
-  contactPhone?: string
-  contactAddress?: string
-  sourceType: number | undefined
-  /** 转化状态 */
-  convertState?: ClueConvertState
-  // 主列表恒为已分配，已移除分配状态筛选项、改用有效性筛选；导出跟随 validStatus
-  validStatus?: number | undefined
-  // 衍生视图（待分配/公海池）仍可按需传分配状态，保留可选兼容
-  assignStatus?: number | undefined
-  ownerId: number | undefined
-  /** 创建人姓名 */
-  creatorName?: string
-  /** 创建时间区间 [起, 止] */
-  dateRange?: [string, string]
-  /** 最近跟进时间区间 [起, 止] */
-  recentFollowDateRange?: [string, string]
-}
+import { buildClueListQuery, type ClueFilterForm } from './filterQuery'
+
+// 筛选表单类型已迁至 filterQuery.ts，此处转出以兼容既有引用
+export type { ClueFilterForm }
 
 // 导出格式化器：逐个对齐线索主列表 #col: 插槽的显示文本（链接列只取文本，tag 列只取文案）
 const clueSlotFormatters: ExportFormatterMap = {
@@ -134,7 +114,7 @@ export interface ClueListColumnsSource {
   rawSource?: boolean
 }
 
-// 主表导出列 getter：= 列表当前显示的列（编排调整/列显隐自动跟随）
+// 主表导出列 getter：= 列表全部列（含字段配置中隐藏的列与候选列，编排调整自动跟随）
 function buildListExportColumns(source: ClueListColumnsSource): () => ExportColumn[] {
   // 派生列在记录上没有同名属性（如关联商机读 convertedOpportunityId/Code/Name），
   // 衍生页（分配/公海池/审核）没有对应插槽时按原值导出会整列为空，故一律套用格式化器
@@ -181,21 +161,11 @@ export function useClueExport(
     fetchAll: () =>
       fetchAllPages((p) =>
         getClueList({
-          code: filterForm.code || undefined,
-          customerUnitName: filterForm.customerUnitName || undefined,
-          contactName: filterForm.contactName || undefined,
-          contactPhone: filterForm.contactPhone || undefined,
-          contactAddress: filterForm.contactAddress || undefined,
-          sourceType: filterForm.sourceType,
-          convertState: filterForm.convertState,
           // 有效性由列表页当前 Tab 决定（有效=1/作废=2），无 getter 时兼容旧口径读表单字段
-          validStatus: getValidStatus ? getValidStatus() : filterForm.validStatus,
-          ownerId: filterForm.ownerId,
-          creatorName: filterForm.creatorName || undefined,
-          startTime: filterForm.dateRange?.[0],
-          endTime: filterForm.dateRange?.[1],
-          recentFollowStartTime: filterForm.recentFollowDateRange?.[0],
-          recentFollowEndTime: filterForm.recentFollowDateRange?.[1],
+          ...buildClueListQuery(
+            filterForm,
+            getValidStatus ? getValidStatus() : filterForm.validStatus
+          ),
           ...p
         })
       ),

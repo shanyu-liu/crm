@@ -68,7 +68,7 @@
   /** 校验大小后记录文件名；超限则丢弃并恢复原文件 */
   function pick(file: UploadRawFile | undefined, name: string) {
     if (file && file.size > MAX_SIZE) {
-      ElMessage.error(`文件「${name}」超过 50MB，请重新选择`)
+      ElMessage.error(`文件「${name}」超过 50MB，已移除`)
       rebuild(props.modelValue)
       return
     }

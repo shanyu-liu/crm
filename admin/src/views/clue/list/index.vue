@@ -9,121 +9,38 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="线索编号">
-          <ElInput v-model="filterForm.code" placeholder="输入线索编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerUnitName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElSelect
-            v-model="filterForm.customerUnitName"
-            placeholder="请选择所属客户"
-            clearable
-            filterable
-            remote
-            :remote-method="filterCustomerUnits"
-          >
-            <ElOption v-for="name in customerUnitOptions" :key="name" :label="name" :value="name" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="联系人姓名"
-          ><ElInput v-model="filterForm.contactName" placeholder="输入联系人姓名" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人电话"
-          ><ElInput v-model="filterForm.contactPhone" placeholder="输入联系人电话" clearable
-        /></ElFormItem>
-        <ElFormItem label="联系人地址"
-          ><ElInput v-model="filterForm.contactAddress" placeholder="输入联系人地址" clearable
-        /></ElFormItem>
-        <ElFormItem label="线索来源">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.sourceType"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in CLUE_SOURCE_TYPE_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="转化状态">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.convertState"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="opt in CLUE_CONVERT_STATE_OPTIONS"
-              :key="opt.value"
-              :label="opt.label"
-              :value="opt.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="负责人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.ownerId"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建人">
-          <ElSelect
-            fit-input-width
-            v-model="filterForm.creatorName"
-            placeholder="请选择"
-            clearable
-            filterable
-          >
-            <ElOption v-for="name in creatorOptions" :key="name" :label="name" :value="name" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建时间">
-          <ElDatePicker
-            v-model="filterForm.dateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
-        <ElFormItem label="最近跟进时间">
-          <ElDatePicker
-            v-model="filterForm.recentFollowDateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
+        <!-- 筛选项拆至 ClueListFilterFields，负责人/创建人候选由组件自取 -->
+        <ClueListFilterFields :form="filterForm" />
       </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-toolbar">
-        <!-- 新增/导入仅有效 Tab 可用，作废 Tab 为归档只读视图 -->
-        <ElButton v-if="activeTab === 'active'" :icon="Upload" @click="importVisible = true"
+        <!-- 新增/导入仅有效 Tab 可用，作废 Tab 为归档只读视图；各按钮再按 clue:list:* 按钮权限显隐 -->
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('clue:list:import')"
+          :icon="Upload"
+          @click="importVisible = true"
           >批量导入</ElButton
         >
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="checkList" @reset="resetColumns" />
-        <ElButton v-if="activeTab === 'active'" type="primary" :icon="Plus" @click="openCreate"
+        <ElButton
+          v-if="hasAuth('clue:list:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('clue:list:field-config')"
+          v-model="checkList"
+          @reset="resetColumns"
+        />
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('clue:list:add')"
+          type="primary"
+          :icon="Plus"
+          @click="openCreate"
           >新增线索</ElButton
         >
       </div>
@@ -142,11 +59,16 @@
           :action-width="360"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 客户单位：链接跳详情 -->
+          <!-- 客户单位：有详情权限时为链接跳详情，否则纯文本 -->
           <template #col:customerUnitName="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">{{
-              row.customerUnitName || '-'
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('clue:list:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >{{ row.customerUnitName || '-' }}</ElButton
+            >
+            <span v-else>{{ row.customerUnitName || '-' }}</span>
           </template>
           <!-- 地区：由 regionPath 数组派生 -->
           <template #col:regionPath="{ row }">{{ formatClueRegion(row.regionPath) }}</template>
@@ -155,13 +77,14 @@
           <!-- 关联来源：合同到期→合同编号/名称，投标未中标→项目编号/名称，可点击跳转对应详情 -->
           <template #col:sourceRef="{ row }">
             <ElButton
-              v-if="(row.sourceType === 3 || row.sourceType === 4) && row.sourceRefId"
+              v-if="canViewSourceRef(row as Clue)"
               link
               type="primary"
               @click="handleViewSourceRef(row as Clue)"
               >{{ formatSourceRef(row as Clue) }}</ElButton
             >
-            <span v-else>-</span>
+            <!-- 无目标模块详情权限时降级为纯文本 -->
+            <span v-else>{{ formatSourceRef(row as Clue) }}</span>
           </template>
           <!-- 转化状态：已转商机 / 转商机审批中 / 转商机已驳回 / 未转化 -->
           <template #col:convertStatus="{ row }">
@@ -183,39 +106,45 @@
             >
             <span v-else>-</span>
           </template>
-          <!-- 操作列：有效 Tab 显示转商机/标记作废；作废 Tab 只留详情/恢复/日志 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Clue)">详情</ElButton>
+          <!-- 操作列：有效 Tab 显示转商机/作废；作废 Tab 只留详情/恢复/日志；当前 Tab 行内按钮全无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
             <ElButton
-              v-if="activeTab === 'active'"
+              v-if="hasAuth('clue:list:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Clue)"
+              >详情</ElButton
+            >
+            <ElButton
+              v-if="activeTab === 'active' && hasAuth('clue:list:convert')"
               link
               type="success"
-              :disabled="
-                row.converted ||
-                row.convertApprovalStatus === '审批中' ||
-                row.convertSubmittable === false
-              "
+              :disabled="clueConvertButtonState(row as Clue).disabled"
               :loading="convertingId === row.id"
               @click="handleConvert(row as Clue)"
-              >{{ convertButtonText(row as Clue) }}</ElButton
+              >{{ clueConvertButtonState(row as Clue).text }}</ElButton
             >
-            <!-- 作废 Tab 显示「恢复有效」，有效 Tab 显示「标记作废」（替代删除，已转商机不可作废） -->
+            <!-- 作废 Tab 显示「恢复有效」，有效 Tab 显示「作废」（替代删除，已转商机不可作废） -->
             <ElButton
-              v-if="activeTab === 'void'"
+              v-if="activeTab === 'void' && hasAuth('clue:list:restore')"
               link
               type="success"
               @click="handleRestore(row as Clue)"
               >恢复有效</ElButton
             >
             <ElButton
-              v-else
+              v-if="activeTab === 'active' && hasAuth('clue:list:void')"
               link
               type="danger"
-              :disabled="row.converted || row.convertApprovalStatus === '审批中'"
+              :disabled="row.converted || isClueConvertLocked(row)"
               @click="handleVoid(row as Clue)"
-              >标记作废</ElButton
+              >作废</ElButton
             >
-            <AuditLogButton entity-type="clue" :entity-id="(row as Clue).id" />
+            <AuditLogButton
+              v-if="hasAuth('clue:list:audit-log')"
+              entity-type="clue"
+              :entity-id="(row as Clue).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -253,7 +182,7 @@
     />
     <BiddingDetail v-model:open="biddingDetailVisible" :bidding-id="biddingDetailId" />
     <ContractDetail v-model:open="contractDetailVisible" :contract-id="contractDetailId" />
-    <!-- 标记作废抽屉：填写无效原因后作废线索（替代删除） -->
+    <!-- 作废抽屉：填写作废原因后作废线索（替代删除） -->
     <ClueVoidDrawer v-model="voidVisible" :clue-id="voidTargetId" @success="fetchList" />
     <!-- 批量导入对话框 -->
     <ImportDialog
@@ -275,28 +204,25 @@
   import { Plus, Download, Upload } from '@element-plus/icons-vue'
   import {
     getClueList,
-    getClueCreatorOptions,
     restoreClue,
     formatClueRegion,
     clueValidStatusMap,
     clueAssignStatusMap,
     clueAuditStatusMap,
     sourceTypeMap,
-    CLUE_SOURCE_TYPE_OPTIONS,
-    CLUE_CONVERT_STATE_OPTIONS,
     clueConvertStateOf,
-    type Clue,
-    type ClueConvertState
+    type Clue
   } from '@/api/clue'
+  import { isClueConvertLocked } from '@/utils/convertApproval'
   import { gradeTagMap } from '@/api/customer'
-  import { getUserList } from '@/api/organization'
-  import { fetchAllPages } from '@/utils/http/pagination'
   import { formatRefLabel } from '@/utils/businessCode'
   import { useClueExport } from './exportConfig'
-  import { useClueConvert } from './components/useClueConvert'
+  import { createClueFilterForm, buildClueListQuery } from './filterQuery'
+  import { clueConvertButtonState, useClueConvert } from './components/useClueConvert'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import ClueListFilterFields from './components/ClueListFilterFields.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
@@ -309,6 +235,7 @@
   import ClueSourceDetailDrawer from './components/ClueSourceDetailDrawer.vue'
   import ClueVoidDrawer from './components/ClueVoidDrawer.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
+  import { useAuth } from '@/composables/useAuth'
   import ImportDialog from '@/components/ImportDialog/index.vue'
   import { CLUE_IMPORT_FIELDS, preloadClueRefs, enrichClueRow, submitClueRow } from './importConfig'
 
@@ -328,11 +255,6 @@
   // 运行时隐藏的列 dictCode：未勾选项，传给 DynamicTable 过滤（配置列存在但用户选择不看）
   const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
-  interface UserOption {
-    id: number
-    name: string
-  }
-
   const router = useRouter()
   const route = useRoute()
 
@@ -341,49 +263,28 @@
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
   // 有效性 Tab：active=有效(validStatus=1) / void=已作废(validStatus=2)
   const activeTab = ref<'active' | 'void'>('active')
-  const filterForm = reactive({
-    code: '',
-    customerUnitName: '',
-    contactName: '',
-    contactPhone: '',
-    contactAddress: '',
-    sourceType: undefined as number | undefined,
-    convertState: undefined as ClueConvertState | undefined,
-    ownerId: undefined as number | undefined,
-    creatorName: undefined as string | undefined,
-    // 创建时间范围 [开始, 结束]，YYYY-MM-DD
-    dateRange: undefined as [string, string] | undefined,
-    // 最近跟进时间范围 [开始, 结束]，YYYY-MM-DD
-    recentFollowDateRange: undefined as [string, string] | undefined
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 clue:list:* 判定
+  const { hasAuth } = useAuth()
+
+  /** 当前 Tab 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() => {
+    const tabActions = activeTab.value === 'active' ? ['convert', 'void'] : ['restore']
+    return ['detail', 'audit-log', ...tabActions].some((a) => hasAuth(`clue:list:${a}`))
   })
+  // 筛选表单：初始值、重置、切 Tab 共用 createClueFilterForm，新增筛选项只改 filterQuery.ts 一处
+  const filterForm = reactive(createClueFilterForm())
+
+  /** 当前 Tab 对应的有效性：有效 Tab 传 1、作废 Tab 传 2 */
+  function currentValidStatus() {
+    return activeTab.value === 'void' ? 2 : 1
+  }
 
   /** 切换有效性 Tab：重置分页与筛选后按新有效性拉取 */
   function handleTabChange() {
-    Object.assign(filterForm, {
-      code: '',
-      customerUnitName: '',
-      contactName: '',
-      contactPhone: '',
-      contactAddress: '',
-      sourceType: undefined,
-      convertState: undefined,
-      ownerId: undefined,
-      creatorName: undefined,
-      dateRange: undefined,
-      recentFollowDateRange: undefined
-    })
+    Object.assign(filterForm, createClueFilterForm())
     pagination.page = 1
     fetchList()
-  }
-  const userOptions = ref<UserOption[]>([])
-  // 创建人筛选选项（从现有线索去重，含「系统爬虫」「系统」等非人员账户）
-  const creatorOptions = ref<string[]>([])
-  const customerUnitOptions = ref<string[]>([])
-  function filterCustomerUnits(query: string) {
-    const all = Array.from(
-      new Set(tableData.value.map((item) => item.customerUnitName).filter(Boolean))
-    )
-    customerUnitOptions.value = query ? all.filter((name) => name.includes(query)) : all
   }
 
   // 配置驱动表格标签配色：有效性状态(validStatus)列走 tagMaps
@@ -412,26 +313,6 @@
     fetchList()
   }
 
-  /** 加载负责人下拉选项 */
-  async function loadUsers() {
-    try {
-      const list = await fetchAllPages((p) => getUserList(p))
-      userOptions.value = list.map((u: any) => ({ id: u.id, name: u.name }))
-    } catch {
-      userOptions.value = []
-    }
-  }
-
-  /** 加载创建人筛选下拉选项（从现有线索去重） */
-  async function loadCreators() {
-    try {
-      const { data } = await getClueCreatorOptions()
-      creatorOptions.value = data || []
-    } catch {
-      creatorOptions.value = []
-    }
-  }
-
   /** 关联来源列展示文本：仅合同到期(3)/投标未中标(4)有溯源，其余来源类型无关联可展示 */
   function formatSourceRef(row: Clue) {
     if (row.sourceType !== 3 && row.sourceType !== 4) return '-'
@@ -441,9 +322,18 @@
     )
   }
 
+  /** 关联来源是否可点击：须有溯源 id，且有目标模块（合同/招投标）的详情权限 */
+  function canViewSourceRef(row: Clue) {
+    if (!row.sourceRefId) return false
+    if (row.sourceType === 3) return hasAuth('contract:list:detail')
+    if (row.sourceType === 4) return hasAuth('bidding:list:detail')
+    return false
+  }
+
   /** 在当前线索列表中打开关联合同或项目详情 */
   function handleViewSourceRef(row: Clue) {
-    if (!row.sourceRefId) return
+    // 无目标模块详情权限时兜底不打开
+    if (!canViewSourceRef(row)) return
     if (row.sourceType === 4) {
       biddingDetailId.value = row.sourceRefId
       biddingDetailVisible.value = true
@@ -477,28 +367,11 @@
     loading.value = true
     try {
       const { data } = await getClueList({
-        code: filterForm.code || undefined,
-        customerUnitName: filterForm.customerUnitName || undefined,
-        contactName: filterForm.contactName || undefined,
-        contactPhone: filterForm.contactPhone || undefined,
-        contactAddress: filterForm.contactAddress || undefined,
-        sourceType: filterForm.sourceType,
-        convertState: filterForm.convertState,
-        // Tab 决定有效性：有效 Tab 传 1、作废 Tab 传 2
-        validStatus: activeTab.value === 'void' ? 2 : 1,
-        ownerId: filterForm.ownerId,
-        creatorName: filterForm.creatorName || undefined,
-        startTime: filterForm.dateRange?.[0],
-        endTime: filterForm.dateRange?.[1],
-        recentFollowStartTime: filterForm.recentFollowDateRange?.[0],
-        recentFollowEndTime: filterForm.recentFollowDateRange?.[1],
+        ...buildClueListQuery(filterForm, currentValidStatus()),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
       tableData.value = data?.list || []
-      customerUnitOptions.value = Array.from(
-        new Set(tableData.value.map((item) => item.customerUnitName).filter(Boolean))
-      )
       pagination.total = data?.pagination?.total || 0
     } catch (error: any) {
       ElMessage.error(error.message || '获取线索列表失败')
@@ -507,10 +380,12 @@
     }
   }
 
-  // 导出：主表列与列表列一模一样（字段/顺序/表头/显隐）+ 跟进记录 Sheet，配置见 exportConfig.ts
+  // 导出：主表列为列表全部列（含字段配置中隐藏的列与候选列，顺序/表头同列表）+ 跟进记录 Sheet，配置见 exportConfig.ts
   const exportSource = { listColumns, hiddenCodes, tagMaps: listTagMaps }
-  const { exporting, progressText, handleExport } = useClueExport(filterForm, exportSource, () =>
-    activeTab.value === 'void' ? 2 : 1
+  const { exporting, progressText, handleExport } = useClueExport(
+    filterForm,
+    exportSource,
+    currentValidStatus
   )
 
   function handleSearch() {
@@ -519,19 +394,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      customerUnitName: '',
-      contactName: '',
-      contactPhone: '',
-      contactAddress: '',
-      sourceType: undefined,
-      convertState: undefined,
-      ownerId: undefined,
-      creatorName: undefined,
-      dateRange: undefined,
-      recentFollowDateRange: undefined
-    })
+    Object.assign(filterForm, createClueFilterForm())
     handleSearch()
   }
 
@@ -555,19 +418,11 @@
   const { dialogVisible, targetClue, convertingId, confirming, handleConvert, confirmConvert } =
     useClueConvert(fetchList)
 
-  /** 转商机按钮文案：随转化状态切换，驳回后可重新提交 */
-  function convertButtonText(row: Clue) {
-    if (row.converted) return '已转商机'
-    if (row.convertApprovalStatus === '审批中') return '审批中'
-    if (row.convertApprovalStatus === '已驳回') return '重新提交'
-    return '转商机'
-  }
-
-  // 标记作废抽屉：填无效原因作废线索（替代删除），表单逻辑在 ClueVoidDrawer 内
+  // 作废抽屉：填作废原因作废线索（替代删除），表单逻辑在 ClueVoidDrawer 内
   const voidVisible = ref(false)
   const voidTargetId = ref<number | null>(null)
 
-  /** 打开标记作废抽屉 */
+  /** 打开作废抽屉 */
   function handleVoid(row: Clue) {
     voidTargetId.value = row.id
     voidVisible.value = true
@@ -593,9 +448,8 @@
     }
   }
 
+  // 负责人/创建人候选由 ClueListFilterFields 自行加载
   onMounted(() => {
-    loadUsers()
-    loadCreators()
     fetchList()
   })
 

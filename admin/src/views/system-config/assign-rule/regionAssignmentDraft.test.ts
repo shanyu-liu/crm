@@ -131,7 +131,7 @@ test('保存前汇总：逐个地域列出停用或已删除人员，并标出�
     ),
     [
       { region: '北京市', names: ['周八'], noActive: false },
-      { region: '江苏省 / 南京市', names: ['周八', '用户 ID 9（已删除）'], noActive: true }
+      { region: '江苏省 / 南京市', names: ['周八', '人员档案编号 9（已删除）'], noActive: true }
     ]
   )
 })

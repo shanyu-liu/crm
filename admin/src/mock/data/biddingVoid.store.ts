@@ -49,9 +49,8 @@ export function getVoidTarget(targetType) {
  * 子记录作废状态：读取时按作废申请派生，不落记录本身（申请才是唯一真相）
  * 放在叶子里：bidding.ts 与 bidDocMaking.mock.ts 都要派生，避免后者反向 import 前者
  * - 有审批中 → 作废审批中
- * - 文件/标书/竞对：任一申请已通过 → 已作废（记录保留、只读留痕）
- * - 开标结果：通过即清空结果、项目退回已投标，之后重新登记的是新结果，
- *   故历史通过申请不参与派生，否则新登记的结果一出来就是「已作废」
+ * - 任一申请已通过 → 已作废（记录保留、只读留痕）
+ * - 开标结果作废后同样保留，但不再计入投标结果；重新登记的是新条目（新 id），不受历史申请影响
  */
 export function deriveVoidState(targetType, targetId) {
   const applies = mockVoidApplies.filter(
@@ -59,10 +58,8 @@ export function deriveVoidState(targetType, targetId) {
   )
   const pending = applies.find((a) => a.status === '审批中')
   if (pending) return { voidStatus: '作废审批中', voidReason: pending.reason }
-  if (targetType !== 'result') {
-    const approved = applies.find((a) => a.status === '已通过')
-    if (approved) return { voidStatus: '已作废', voidReason: approved.reason }
-  }
+  const approved = applies.find((a) => a.status === '已通过')
+  if (approved) return { voidStatus: '已作废', voidReason: approved.reason }
   return { voidStatus: '正常', voidReason: '' }
 }
 

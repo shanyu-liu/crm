@@ -2,7 +2,7 @@
 //
 // mock 全 @ts-nocheck，以下运行时关系只能实跑：
 //   1) 种子：交付负责人 id/姓名同指一个用户档案；有空白样本；市场负责人有演示值
-//   2) 列表按交付负责人、市场负责人模糊筛选
+//   2) 列表按投标/交付/市场负责人的人员档案编号精确筛选（D1）
 //   3) 写入：新增/编辑以 id 为准反查姓名（不采信回传姓名）、清空成对清、只传姓名被忽略；换人留日志
 
 import { boot } from './entry'
@@ -54,23 +54,47 @@ function probeSeed() {
   ok(all.filter((b) => b.marketOwner).length > all.length / 2, '种子｜市场负责人演示值过半')
 }
 
+// 人员筛选按人员档案编号精确匹配（D1），不再按姓名包含匹配
+const deliveryIdsOf = (b: any): number[] =>
+  b.deliveryOwnerIds ?? (b.deliveryOwnerId == null ? [] : [b.deliveryOwnerId])
+
 function probeFilter() {
   const all = list()
-  const sample = all.find((b) => b.deliveryOwnerName)
-  const hit = list({ deliveryOwnerName: sample.deliveryOwnerName })
+  // 交付负责人：多名交付负责人中任一编号命中即可
+  const sample = all.find((b) => b.deliveryOwnerId != null)
+  const wanted = sample.deliveryOwnerId
+  const hit = list({ deliveryOwnerId: wanted })
   ok(hit.length > 0 && hit.length < all.length, '筛选｜交付负责人收窄')
   ok(
-    hit.every((b) => b.deliveryOwnerName.includes(sample.deliveryOwnerName)),
+    hit.every((b) => deliveryIdsOf(b).includes(wanted)),
     '筛选｜交付命中'
   )
-  const m = all.find((b) => b.marketOwner).marketOwner
-  const mHit = list({ marketOwner: m.slice(0, 1) })
-  ok(mHit.length > 0, '筛选｜市场负责人命中')
+  // 投标负责人：编号相等
+  const oHit = list({ ownerId: all[0].ownerId })
+  ok(oHit.length > 0, '筛选｜投标负责人命中')
   ok(
-    mHit.every((b) => b.marketOwner.includes(m.slice(0, 1))),
-    '筛选｜市场负责人全部匹配'
+    oHit.every((b) => b.ownerId === all[0].ownerId),
+    '筛选｜投标负责人全部匹配'
   )
-  eq(list({ deliveryOwnerName: '不存在的人' }).length, 0, '筛选｜无匹配为空')
+  // 市场负责人：条目中任一编号命中即可，无编号的历史原文不命中
+  const mRef = all.flatMap((b) => b.marketOwners || []).find((r: any) => r.id != null)
+  ok(mRef != null, '种子｜市场负责人有编号样本')
+  if (mRef) {
+    const mHit = list({ marketOwnerId: mRef.id })
+    ok(mHit.length > 0, '筛选｜市场负责人命中')
+    ok(
+      mHit.every((b) => (b.marketOwners || []).some((r: any) => r.id === mRef.id)),
+      '筛选｜市场负责人全部匹配'
+    )
+  }
+  // 旧的姓名参数不再参与筛选；查无此编号为空；非法编号忽略
+  eq(
+    list({ deliveryOwnerName: sample.deliveryOwnerName }).length,
+    all.length,
+    '筛选｜姓名参数不再生效'
+  )
+  eq(list({ deliveryOwnerId: 999999 }).length, 0, '筛选｜无匹配为空')
+  eq(list({ deliveryOwnerId: 'abc' }).length, all.length, '筛选｜非法编号忽略')
 }
 
 function probeWrite() {
@@ -105,7 +129,7 @@ function probeWrite() {
   call('PUT', '/admin/crm/bidding/update', { data: { id, deliveryOwnerName: '旁路' } })
   eq(detail(id).deliveryOwnerName, userName(6), '编辑｜只传姓名被忽略')
   // 不带这两键：不动
-  call('PUT', '/admin/crm/bidding/update', { data: { id, region: '探针区' } })
+  call('PUT', '/admin/crm/bidding/update', { data: { id, region: ['江苏省', '南京市'] } })
   eq(detail(id).deliveryOwnerId, 6, '编辑｜无关字段不清交付负责人')
   // 悬空 id：拒绝且不落库
   const rejected = (fn: () => unknown) => {

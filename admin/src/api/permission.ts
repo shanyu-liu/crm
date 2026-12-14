@@ -103,12 +103,55 @@ export function getRoleMenus(id: number) {
 }
 
 /**
- * 设置角色菜单权限
+ * 设置角色菜单权限；失败不自动弹窗，由调用方（角色分配权限抽屉）按步骤统一提示
  */
 export function setRoleMenus(roleId: number, menuIds: number[]) {
   return request.post({
     url: '/admin/sys/role/setMenus',
-    data: { roleId, menuIds }
+    data: { roleId, menuIds },
+    showErrorMessage: false
+  })
+}
+
+/**
+ * 角色字段权限条目：某角色对某位置（菜单 / 子页面 / 子模块）内某字段的可见、可编辑。
+ * 只记录受限字段，未出现的字段默认可见可编辑；不可见必不可编辑
+ */
+export interface RoleFieldPerm {
+  menu: string
+  subPage: string
+  subModule: string
+  /** 字段编码；业务记录里的数据键按 fieldKey 映射 */
+  dictCode: string
+  /** 1 可见 / 0 不可见 */
+  visible: 0 | 1
+  /** 1 可编辑 / 0 只读 */
+  editable: 0 | 1
+}
+
+/**
+ * 获取角色字段权限（仅返回受限条目）
+ * GET /admin/sys/role/getFieldPerms/:id
+ * @param id 角色 id
+ */
+export function getRoleFieldPerms(id: number) {
+  return request.get<RoleFieldPerm[]>({
+    url: `/admin/sys/role/getFieldPerms/${id}`
+  })
+}
+
+/**
+ * 整体覆盖设置角色字段权限；可见且可编辑的条目等同默认值，可不传。
+ * 失败不自动弹窗，由调用方（角色分配权限抽屉）按步骤统一提示
+ * POST /admin/sys/role/setFieldPerms
+ * @param roleId 角色 id
+ * @param perms 字段权限条目
+ */
+export function setRoleFieldPerms(roleId: number, perms: RoleFieldPerm[]) {
+  return request.post({
+    url: '/admin/sys/role/setFieldPerms',
+    data: { roleId, perms },
+    showErrorMessage: false
   })
 }
 

@@ -9,113 +9,37 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="项目编号">
-          <ElInput v-model="filterForm.code" placeholder="输入项目编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="项目名称">
-          <ElInput v-model="filterForm.name" placeholder="输入项目名称" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="投标负责人">
-          <ElInput v-model="filterForm.ownerName" placeholder="输入投标负责人" clearable />
-        </ElFormItem>
-        <ElFormItem label="交付负责人">
-          <ElInput v-model="filterForm.deliveryOwnerName" placeholder="输入交付负责人" clearable />
-        </ElFormItem>
-        <ElFormItem label="市场负责人">
-          <ElInput v-model="filterForm.marketOwner" placeholder="输入市场负责人" clearable />
-        </ElFormItem>
-        <ElFormItem label="投标结果">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.status"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption
-              v-for="s in filterStatusOptions"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="项目状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.approvalStatus"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption v-for="s in INIT_APPROVAL_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="立项方式">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.createType"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption label="商机转化" value="商机转化" />
-            <ElOption label="独立新建" value="独立新建" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="创建方式">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.createMode"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption v-for="m in CREATE_MODE_OPTIONS" :key="m" :label="m" :value="m" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="标的性质">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.bidType"
-            placeholder="请选择"
-            clearable
-          >
-            <ElOption v-for="t in BID_TYPE_OPTIONS" :key="t" :label="t" :value="t" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="投标截止时间">
-          <ElDatePicker
-            v-model="filterForm.deadlineRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </ElFormItem>
+        <!-- 筛选项见 BiddingFilterFields -->
+        <BiddingFilterFields :form="filterForm" />
       </FilterBar>
     </ElCard>
 
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Download" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <span>
+        <ElButton
+          v-if="hasAuth('bidding:list:export')"
+          :icon="Download"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <span v-if="hasAuth('bidding:list:field-config')">
           <ColumnSettings v-model="checkList" @reset="resetColumns" />
         </span>
         <!-- 新增仅进行中 Tab 可用，作废 Tab 为归档只读视图 -->
         <!-- 快捷创建：跳过立项审批，创建即为已中标 -->
-        <ElButton v-if="activeTab === 'active'" :icon="Plus" @click="handleQuickAdd"
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('bidding:list:quick-add')"
+          :icon="Plus"
+          @click="handleQuickAdd"
           >快捷创建</ElButton
         >
-        <ElButton v-if="activeTab === 'active'" type="primary" :icon="Plus" @click="handleAdd"
+        <ElButton
+          v-if="activeTab === 'active' && hasAuth('bidding:list:add')"
+          type="primary"
+          :icon="Plus"
+          @click="handleAdd"
           >新增招投标</ElButton
         >
       </div>
@@ -143,17 +67,24 @@
           </template>
           <template #col:approvalStatus="{ row }">
             <ApprovalStatusBadge
-              v-if="row.status === '项目作废' || row.approvalStatus"
-              :status="row.status === '项目作废' ? '项目作废' : row.approvalStatus"
+              v-if="row.voided || row.approvalStatus"
+              :status="row.voided ? VOIDED_STATUS_LABEL : row.approvalStatus"
             />
             <span v-else>—</span>
           </template>
-          <!-- name 列：可点跳招投标详情（链接非配置可表达，走列插槽逃生舱） -->
+          <!-- name 列：有详情权限时可点跳招投标详情，否则纯文本（链接非配置可表达，走列插槽逃生舱） -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Bidding)">{{
-              row.name
-            }}</ElButton>
+            <ElButton
+              v-if="hasAuth('bidding:list:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Bidding)"
+              >{{ row.name }}</ElButton
+            >
+            <span v-else>{{ row.name }}</span>
           </template>
+          <!-- 所属地区列：省市数组显示为「省/市」 -->
+          <template #col:region="{ row }">{{ formatRegionText(row.region) }}</template>
           <!-- budget 列：0 也视为空显示「-」（业务特殊逻辑，区别于引擎 amount 的 0→"0"） -->
           <template #col:budget="{ row }">{{
             row.budget ? row.budget.toLocaleString() : '-'
@@ -165,12 +96,22 @@
               row.bidDeadline || '-'
             }}</span>
           </template>
-          <!-- 尾部操作列：详情、审批、恢复和操作日志，不参与编排 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="handleViewDetail(row as Bidding)">详情</ElButton>
+          <!-- 尾部操作列：详情、审批、恢复和操作日志，不参与编排；行内按钮全部无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton
+              v-if="hasAuth('bidding:list:detail')"
+              link
+              type="primary"
+              @click="handleViewDetail(row as Bidding)"
+              >详情</ElButton
+            >
             <!-- 提交审批：草稿或已驳回的项目可（重新）发起立项审批 -->
             <ElButton
-              v-if="activeTab === 'active' && canSubmitInit(row as Bidding)"
+              v-if="
+                activeTab === 'active' &&
+                hasAuth('bidding:list:submit') &&
+                canSubmitInit(row as Bidding)
+              "
               link
               type="primary"
               @click="handleSubmitInit(row as Bidding)"
@@ -178,13 +119,17 @@
             >
             <!-- 作废 Tab：恢复项目至作废前状态 -->
             <ElButton
-              v-if="activeTab === 'void'"
+              v-if="activeTab === 'void' && hasAuth('bidding:list:restore')"
               link
               type="success"
               @click="handleRestore(row as Bidding)"
               >恢复</ElButton
             >
-            <AuditLogButton entity-type="bidding" :entity-id="(row as Bidding).id" />
+            <AuditLogButton
+              v-if="hasAuth('bidding:list:audit-log')"
+              entity-type="bidding"
+              :entity-id="(row as Bidding).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -222,7 +167,10 @@
   import { Plus, Download } from '@element-plus/icons-vue'
   import { getBiddingList, restoreBidding, type Bidding } from '@/api/bidding'
   import FilterBar from '@/components/FilterBar/index.vue'
-  import { useBiddingExport } from './exportConfig'
+  import { formatRegionText } from '@/utils/constants/chinaRegion'
+  import { useBiddingExport, createBiddingFilterForm, buildBiddingQuery } from './exportConfig'
+  import BiddingFilterFields from './components/BiddingFilterFields.vue'
+  import { useAuth } from '@/composables/useAuth'
   import { getOpportunityDetail } from '@/api/opportunity'
   import { buildBiddingPrefill } from '@/views/bidding/shared/biddingPrefill'
   import BiddingForm from './components/BiddingForm.vue'
@@ -234,17 +182,22 @@
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
   import {
-    RESULT_STATUSES,
     statusTagMap,
-    BID_TYPE_OPTIONS,
-    CREATE_MODE_OPTIONS,
-    INIT_APPROVAL_STATUS_OPTIONS,
     INIT_SUBMITTABLE_STATUSES,
-    initApprovalTagMap
+    initApprovalTagMap,
+    VOIDED_STATUS_LABEL,
+    voidedTag
   } from './constants'
   import { submitBiddingInitApproval } from '@/api/biddingInitApproval'
 
   defineOptions({ name: 'BiddingList' })
+
+  // 按钮权限：超管恒有全部权限；当前 Tab 下行内按钮全部无权限时隐藏整个操作列
+  const { hasAuth } = useAuth()
+  const hasAnyRowAction = computed(() => {
+    const actions = ['detail', 'audit-log', activeTab.value === 'active' ? 'submit' : 'restore']
+    return actions.some((a) => hasAuth(`bidding:list:${a}`))
+  })
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
   const { checkList, syncColumns, reset: resetColumns } = useDynamicColumnSettings('bidding-list')
@@ -264,30 +217,15 @@
   // 投标结果与项目状态分别展示，内部流程状态不作为结果显示。
   const listTagMaps = {
     bidResult: statusTagMap,
-    approvalStatus: { ...initApprovalTagMap, 项目作废: statusTagMap.项目作废 }
+    approvalStatus: { ...initApprovalTagMap, [VOIDED_STATUS_LABEL]: voidedTag }
   }
 
   const loading = ref(false)
   const tableData = ref<Bidding[]>([])
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-  const filterForm = reactive({
-    code: '',
-    name: '',
-    customerName: '',
-    ownerName: '',
-    deliveryOwnerName: '',
-    marketOwner: '',
-    status: undefined as string | undefined,
-    approvalStatus: '',
-    createType: '',
-    createMode: '',
-    bidType: '',
-    deadlineRange: undefined as [string, string] | undefined
-  })
+  const filterForm = reactive(createBiddingFilterForm())
   // 状态 Tab：active=进行中（流程态+结果态），void=已作废（仅项目作废）
   const activeTab = ref<'active' | 'void'>('active')
-  // 投标结果筛选仅四项，作废项目专由「已作废」Tab 承载。
-  const filterStatusOptions = RESULT_STATUSES.map((value) => ({ label: value, value }))
 
   const route = useRoute()
   const router = useRouter()
@@ -309,6 +247,9 @@
     bidType?: string
     /** 预填原合同 ID：沿来源商机 → 线索 → 到期合同的溯源链带出 */
     originalContractId?: number | null
+    /** 投标负责人：立项分配指定的人，表单内锁定不可改 */
+    ownerId?: number | null
+    ownerName?: string
   }
   const biddingPrefill = ref<BiddingPrefill | null>(null)
 
@@ -322,22 +263,9 @@
   async function fetchList() {
     loading.value = true
     try {
-      // 作废 Tab 固定按「项目作废」拉取；进行中 Tab 沿用筛选状态（mock 默认排除项目作废）
+      // 作废 Tab 只拉已作废项目；进行中 Tab 不传，服务端默认排除已作废
       const { data } = await getBiddingList({
-        code: filterForm.code || undefined,
-        name: filterForm.name || undefined,
-        customerName: filterForm.customerName || undefined,
-        ownerName: filterForm.ownerName || undefined,
-        deliveryOwnerName: filterForm.deliveryOwnerName || undefined,
-        marketOwner: filterForm.marketOwner || undefined,
-        status: activeTab.value === 'void' ? '项目作废' : undefined,
-        bidResult: filterForm.status,
-        approvalStatus: filterForm.approvalStatus || undefined,
-        createType: filterForm.createType || undefined,
-        createMode: filterForm.createMode || undefined,
-        bidType: filterForm.bidType || undefined,
-        bidDeadlineStart: filterForm.deadlineRange?.[0] || undefined,
-        bidDeadlineEnd: filterForm.deadlineRange?.[1] || undefined,
+        ...buildBiddingQuery(filterForm, activeTab.value === 'void'),
         page: pagination.page,
         pageSize: pagination.pageSize
       })
@@ -365,20 +293,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, {
-      code: '',
-      name: '',
-      customerName: '',
-      ownerName: '',
-      deliveryOwnerName: '',
-      marketOwner: '',
-      status: undefined,
-      approvalStatus: '',
-      createType: '',
-      createMode: '',
-      bidType: '',
-      deadlineRange: undefined
-    })
+    Object.assign(filterForm, createBiddingFilterForm())
     handleSearch()
   }
 
@@ -389,11 +304,11 @@
     fetchList()
   }
 
-  // 恢复作废项目：二次确认后还原至作废前状态
+  // 恢复作废项目：二次确认后取消作废，项目状态与投标结果保持作废前的值
   async function handleRestore(row: Bidding) {
     try {
       await ElMessageBox.confirm(
-        `确认恢复项目「${row.name}」？将还原为作废前的状态。`,
+        `确认恢复项目「${row.name}」？项目状态与投标结果将保持作废前的值。`,
         '恢复确认',
         { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
       )
@@ -468,7 +383,7 @@
 
   /** 是否可（重新）提交立项审批：草稿与已驳回 */
   function canSubmitInit(row: Bidding) {
-    return row.status !== '项目作废' && INIT_SUBMITTABLE_STATUSES.includes(row.approvalStatus)
+    return !row.voided && INIT_SUBMITTABLE_STATUSES.includes(row.approvalStatus)
   }
 
   /** 提交立项审批：服务端按提交口径校验必填，缺项时提示去详情补全 */

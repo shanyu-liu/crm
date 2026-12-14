@@ -5,116 +5,8 @@
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="feeFilter" @search="searchFees" @reset="resetFeeFilter">
-        <ElFormItem label="费用申请ID">
-          <ElInput v-model="feeFilter.code" placeholder="输入费用申请ID" clearable />
-        </ElFormItem>
-        <ElFormItem label="项目名称">
-          <ElInput v-model="feeFilter.biddingName" placeholder="输入项目名称" clearable />
-        </ElFormItem>
-        <ElFormItem label="费用类型">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="feeFilter.feeType"
-            placeholder="全部"
-            clearable
-          >
-            <ElOption v-for="t in FEE_TYPES" :key="t" :label="t" :value="t" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="费用申请状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="feeFilter.applyStatus"
-            placeholder="全部"
-            clearable
-          >
-            <ElOption v-for="s in FEE_APPLY_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="出款状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="feeFilter.payoutStatus"
-            placeholder="全部"
-            clearable
-          >
-            <ElOption v-for="s in FEE_PAYOUT_STATUS_OPTIONS" :key="s" :label="s" :value="s" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="申请部门">
-          <ElTreeSelect
-            v-model="feeFilter.applyDeptId"
-            :data="deptTree"
-            :props="DEPT_PROPS"
-            node-key="id"
-            check-strictly
-            filterable
-            clearable
-            placeholder="全部"
-          />
-        </ElFormItem>
-        <ElFormItem label="发起人">
-          <ElInput v-model="feeFilter.applicant" placeholder="输入发起人" clearable />
-        </ElFormItem>
-        <ElFormItem label="行业线">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="feeFilter.industryLine"
-            placeholder="全部"
-            clearable
-          >
-            <ElOption v-for="t in OPPO_INDUSTRY_LINE_OPTIONS" :key="t" :label="t" :value="t" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="出款单位">
-          <ElInput v-model="feeFilter.payerUnit" placeholder="输入出款单位" clearable />
-        </ElFormItem>
-        <ElFormItem label="收款账户">
-          <ElInput v-model="feeFilter.payeeAccount" placeholder="输入收款帐户名" clearable />
-        </ElFormItem>
-        <ElFormItem label="是否作废">
-          <ElSelect fit-input-width v-model="feeFilter.voidStatus" placeholder="全部" clearable>
-            <ElOption label="否" value="正常" />
-            <ElOption label="作废审批中" value="作废审批中" />
-            <ElOption label="是" value="已作废" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="拆分类型">
-          <ElSelect fit-input-width v-model="feeFilter.splitType" placeholder="全部" clearable>
-            <ElOption v-for="t in FEE_SPLIT_TYPES" :key="t" :label="t" :value="t" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="申请时间">
-          <ElDatePicker
-            v-model="feeFilter.applyRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-          />
-        </ElFormItem>
-        <ElFormItem label="审核通过时间">
-          <ElDatePicker
-            v-model="feeFilter.approveRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-          />
-        </ElFormItem>
-        <ElFormItem label="预计回款时间">
-          <ElDatePicker
-            v-model="feeFilter.refundRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-          />
-        </ElFormItem>
+        <!-- 筛选项及申请部门树加载见 FeeFilterFields -->
+        <FeeFilterFields :form="feeFilter" />
       </FilterBar>
     </ElCard>
 
@@ -127,11 +19,26 @@
         <ElButton v-if="canViewBondReport" @click="openBondReport(undefined, 'extension')"
           >履约保证金延期汇总</ElButton
         >
-        <ElButton :icon="Document" :loading="feeExporting" @click="handleFeeExport">{{
-          feeExporting && feeProgressText ? feeProgressText : '导出 Excel'
-        }}</ElButton>
-        <ColumnSettings v-model="feeCheckList" @reset="resetFeeColumns" />
-        <ElButton type="primary" :icon="Plus" @click="openFeeApply">申请费用</ElButton>
+        <!-- 工具栏按钮按 bidding:fee:* 按钮权限显隐；保证金汇总仍由汇总访问权控制 -->
+        <ElButton
+          v-if="hasAuth('bidding:fee:export')"
+          :icon="Document"
+          :loading="feeExporting"
+          @click="handleFeeExport"
+          >{{ feeExporting && feeProgressText ? feeProgressText : '导出 Excel' }}</ElButton
+        >
+        <ColumnSettings
+          v-if="hasAuth('bidding:fee:field-config')"
+          v-model="feeCheckList"
+          @reset="resetFeeColumns"
+        />
+        <ElButton
+          v-if="hasAuth('bidding:fee:add')"
+          type="primary"
+          :icon="Plus"
+          @click="openFeeApply"
+          >申请费用</ElButton
+        >
       </div>
 
       <div class="table-container">
@@ -184,37 +91,52 @@
           </template>
           <template #col:relatedFeeCodes="{ row }">
             <template v-if="(row as BiddingFee).relatedFees?.length">
-              <ElButton
-                v-for="r in (row as BiddingFee).relatedFees"
-                :key="r.id"
-                link
-                type="primary"
-                @click="openDetail(r.id)"
-                >{{ r.code }}</ElButton
-              >
+              <template v-if="canDetail">
+                <ElButton
+                  v-for="r in (row as BiddingFee).relatedFees"
+                  :key="r.id"
+                  link
+                  type="primary"
+                  @click="openDetail(r.id)"
+                  >{{ r.code }}</ElButton
+                >
+              </template>
+              <span v-else>{{
+                (row as BiddingFee).relatedFees!.map((r) => r.code).join('、')
+              }}</span>
             </template>
             <span v-else>-</span>
           </template>
-          <!-- 费用申请ID：点击打开详情（含审批流程） -->
+          <!-- 费用申请ID：有详情权限时点击打开详情（含审批流程），否则纯文本 -->
           <template #col:code="{ row }">
-            <ElButton link type="primary" @click="openDetail((row as BiddingFee).id)">{{
-              row.code
-            }}</ElButton>
+            <ElButton
+              v-if="canDetail"
+              link
+              type="primary"
+              @click="openDetail((row as BiddingFee).id)"
+              >{{ row.code }}</ElButton
+            >
+            <span v-else>{{ row.code || '-' }}</span>
           </template>
-          <!-- 操作列：操作项按截图收进下拉菜单（提交后表单锁定）；已作废只读留痕，日志始终可看 -->
-          <template #actions="{ row }">
+          <!-- 操作列：操作项按截图收进下拉菜单（提交后表单锁定）；已作废只读留痕。
+               下拉项按 bidding:fee:* 逐项过滤，下拉与日志全无权限时整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
             <FeeRowActions
               :row="row as BiddingFee"
+              perm-prefix="bidding:fee"
               @edit="editFee"
-              @void-apply="openVoid($event, 'apply')"
-              @void-approve="openVoid($event, 'approve')"
+              @void-apply="openVoid"
               @extend="openExtension"
               @overdue="openOverdue"
               @repay="openRepay"
               @transfer-cost="openTransfer"
               @changed="fetchFees"
             />
-            <AuditLogButton entity-type="biddingFee" :entity-id="(row as BiddingFee).id" />
+            <AuditLogButton
+              v-if="hasAuth('bidding:fee:audit-log')"
+              entity-type="biddingFee"
+              :entity-id="(row as BiddingFee).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -247,11 +169,9 @@
     <FeeDetailDrawer v-model:open="detailVisible" :fee-id="detailId" @changed="fetchFees" />
     <VoidApprovalDialog
       v-model="voidVisible"
-      :mode="voidMode"
       target-type="fee"
       :target-id="voidTarget?.id ?? null"
       :target-label="voidTarget ? `${voidTarget.feeType}费用「${voidTarget.code}」` : ''"
-      :reason="voidTarget?.voidReason"
       @success="fetchFees"
     />
   </div>
@@ -262,27 +182,21 @@
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
   import { Plus, Document } from '@element-plus/icons-vue'
-  import {
-    getFeeList,
-    FEE_TYPE_OPTIONS as FEE_TYPES,
-    FEE_APPLY_STATUS_OPTIONS,
-    FEE_PAYOUT_STATUS_OPTIONS,
-    FEE_SPLIT_TYPES,
-    type BiddingFee
-  } from '@/api/biddingFee'
+  import { getFeeList, type BiddingFee } from '@/api/biddingFee'
   import { getBondOverdueReportAccess } from '@/api/bidBondOverdueReport'
   import VoidApprovalDialog from '@/views/bidding/list/components/VoidApprovalDialog.vue'
   import VoidStatusTag from '@/views/bidding/list/components/VoidStatusTag.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import FeeFilterFields from './components/FeeFilterFields.vue'
   import { useFeeExport, emptyFeeFilter, toFeeListParams, type FeeFilterForm } from './exportConfig'
-  import { getDepartmentTree } from '@/api/organization'
-  import { OPPO_INDUSTRY_LINE_OPTIONS } from '@/api/opportunity'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import FeeForm from './components/FeeForm.vue'
   import FeeRowActions from './components/FeeRowActions.vue'
+  import { FEE_ROW_PERM_ACTIONS } from './feeRowPerms'
+  import { useAuth } from '@/composables/useAuth'
   import ExtensionDialog from './components/ExtensionDialog.vue'
   import FeeDetailDrawer from './components/FeeDetailDrawer.vue'
   import RepayDialog from './components/RepayDialog.vue'
@@ -300,6 +214,17 @@
   defineOptions({ name: 'BiddingFee' })
 
   const route = useRoute()
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 bidding:fee:* 判定
+  const { hasAuth } = useAuth()
+  // 详情覆盖费用申请ID与关联费用链接
+  const canDetail = computed(() => hasAuth('bidding:fee:detail'))
+
+  /** 行内是否至少有一个按钮有权限（下拉项任一动作或操作日志）；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    [...FEE_ROW_PERM_ACTIONS, 'audit-log'].some((a) => hasAuth(`bidding:fee:${a}`))
+  )
+
   const canViewBondReport = ref(false)
   const bondReportVisible = ref(false)
   const bondReportPeriod = ref<string>()
@@ -347,19 +272,8 @@
   const feeLoading = ref(false)
   const feeList = ref<BiddingFee[]>([])
   const feePage = reactive({ page: 1, pageSize: 20, total: 0 })
+  // 筛选表单；申请部门树由 FeeFilterFields 自行加载
   const feeFilter = reactive<FeeFilterForm>(emptyFeeFilter())
-
-  // 申请部门筛选用部门树（与往来付款同口径）
-  const DEPT_PROPS = { label: 'name', children: 'children' }
-  const deptTree = ref<any[]>([])
-  async function loadDeptTree() {
-    try {
-      const { data } = await getDepartmentTree()
-      deptTree.value = (data as any[]) || []
-    } catch {
-      deptTree.value = []
-    }
-  }
 
   async function fetchFees() {
     feeLoading.value = true
@@ -421,13 +335,11 @@
     currentFee.value = null
     fetchFees()
   }
-  // 费用作废申请/审批弹窗（费用不提供删除）
+  // 费用作废申请弹窗（费用不提供删除；审批在工作台审批中心处理）
   const voidVisible = ref(false)
-  const voidMode = ref<'apply' | 'approve'>('apply')
   const voidTarget = ref<BiddingFee | null>(null)
-  function openVoid(row: BiddingFee, mode: 'apply' | 'approve') {
+  function openVoid(row: BiddingFee) {
     voidTarget.value = row
-    voidMode.value = mode
     voidVisible.value = true
   }
 
@@ -473,7 +385,6 @@
   onMounted(() => {
     void loadBondReportAccess().catch(() => {})
     fetchFees()
-    loadDeptTree()
   })
 </script>
 

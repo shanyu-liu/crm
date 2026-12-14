@@ -32,7 +32,10 @@ export default defineConfig({
     // 截获下载：探针按真实生成的 xlsx 回读核对（见 probe/stubs/file-saver.ts）
     alias: [
       { find: /^file-saver$/, replacement: path.resolve(__dirname, 'stubs/file-saver.ts') },
-      { find: /^@\/utils\/auditReport$/, replacement: path.resolve(__dirname, 'stubs/auditReport.ts') },
+      {
+        find: /^@\/utils\/auditReport$/,
+        replacement: path.resolve(__dirname, 'stubs/auditReport.ts')
+      },
       ...Object.entries(aliasMap()).map(([find, replacement]) => ({ find, replacement }))
     ]
   },

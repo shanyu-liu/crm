@@ -12,7 +12,11 @@ import {
 } from '@/components/DynamicForm/exportColumns'
 import type { ExportColumn } from '@/utils/exportExcel'
 import { mergeExportColumns } from '@/utils/exportColumnMerge'
-import { calcGrossProfitRate } from '@/config/contractRules'
+import {
+  calcGrossProfitRate,
+  contractDueDate,
+  getContractStatusDisplay
+} from '@/config/contractRules'
 
 // 筛选表单与查询参数映射抽到零依赖的 filterQuery.ts（探针可直接实跑），此处转出保持原导入路径可用
 import { buildContractQuery, type ContractFilterForm } from './filterQuery'
@@ -28,16 +32,18 @@ const contractParentColumns = [
   { prop: 'name', label: '合同名称' }
 ]
 
-// 导出格式化器：对齐列表 #col 插槽的显示口径
-const exportFormatters: ExportFormatterMap = {
-  // #col:status：状态标签后附在审标记（作废/终止审批在途），导出拼为「状态（在审流程）」
+// 导出格式化器：对齐列表 #col 插槽的显示口径（导出供探针核对同一份口径）
+export const contractExportFormatters: ExportFormatterMap = {
+  // #col:status：状态显示名同列表（扫描件已归档导出为「审批通过」），后附在审标记，导出拼为「状态（在审流程）」
   status: (v, row) => {
-    const status = String(v ?? '')
+    const status = getContractStatusDisplay(String(v ?? ''))
     return row.pendingAction ? `${status}（${row.pendingAction as string}）` : status
   },
   // 毛利率：记录不存该值，与详情 #detail:grossProfitRate 同口径按 毛利/总金额 计算
   grossProfitRate: (_, row) =>
-    calcGrossProfitRate(row.amount as number | null, row.grossProfit as number | null) || '-'
+    calcGrossProfitRate(row.amount as number | null, row.grossProfit as number | null) || '-',
+  // #col:expiryDate：到期日期取有效到期日（顺延审批通过后为顺延到期日期），与列表、筛选同口径
+  expiryDate: (_, row) => contractDueDate(row as Partial<Contract>) || '-'
 }
 
 /** 一对多子明细 Sheet：审批历史，以合同自身 id 为主键拉取 */
@@ -75,13 +81,13 @@ export function useContractExport(
   // 主表导出列 = 列表当前显示的列（字段/顺序/表头与列表一致，编排调整自动跟随）
   const buildExportColumns = (): ExportColumn[] =>
     mergeExportColumns(
-      listToExportColumns(listColumns.value, hiddenCodes.value, exportFormatters),
+      listToExportColumns(listColumns.value, hiddenCodes.value, contractExportFormatters),
       [
         { prop: 'code', label: '合同编号' },
         { prop: 'createTime', label: '创建时间' },
         { prop: 'updateTime', label: '更新时间' },
         { prop: 'customerCode', label: '客户编号' },
-        { prop: 'signSubjectCode', label: '签约主体编号' },
+        { prop: 'signSubjectCode', label: '我方主体编号' },
         { prop: 'biddingCode', label: '招投标项目编号' }
       ]
     )

@@ -15,6 +15,7 @@
         <ElOption label="已通过" value="已通过" />
         <ElOption label="待审核" value="待审核" />
         <ElOption label="已驳回" value="已驳回" />
+        <ElOption label="已撤回" value="已撤回" />
       </ElSelect>
       <ElInput
         v-model="filterName"
@@ -39,7 +40,7 @@
         :data="tableData as unknown as Record<string, unknown>[]"
         :data-loading="loading"
         height="100%"
-        :action-width="230"
+        :action-width="280"
         empty-text="暂无符合条件的审核记录"
       >
         <template #col:auditStatus="{ row }">
@@ -47,7 +48,8 @@
             {{ row.auditStatus }}
           </ElTag>
         </template>
-        <!-- 查看详情对所有状态开放；只有待审核记录显示通过/驳回操作 -->
+        <!-- 查看详情对所有状态开放；只有待审核记录显示通过/驳回；
+             已驳回、已撤回：上传人本人可编辑，删除对所有人开放（删除进回收站，与系统规则一致） -->
         <template #actions="{ row }">
           <ElButton link type="primary" @click="handleDetails(row as BiddingMaterial)">
             查看详情
@@ -60,6 +62,36 @@
               >驳回</ElButton
             >
           </template>
+          <!-- 上传人本人：待审核可撤回；已驳回、已撤回可重新提交（编号不变） -->
+          <ElButton
+            v-if="canSubmit && isMine(row as BiddingMaterial) && row.auditStatus === '待审核'"
+            link
+            type="warning"
+            @click="handleWithdraw(row as BiddingMaterial)"
+            >撤回</ElButton
+          >
+          <ElButton
+            v-if="canSubmit && isMine(row as BiddingMaterial) && isResubmittable(row.auditStatus)"
+            link
+            type="primary"
+            @click="handleResubmit(row as BiddingMaterial)"
+            >重新提交</ElButton
+          >
+          <!-- 编辑与重新提交同口径：仅上传人本人可改已驳回、已撤回材料 -->
+          <ElButton
+            v-if="canEdit && isMine(row as BiddingMaterial) && isResubmittable(row.auditStatus)"
+            link
+            type="primary"
+            @click="handleEdit(row as BiddingMaterial)"
+            >编辑</ElButton
+          >
+          <ElButton
+            v-if="canDelete && isResubmittable(row.auditStatus)"
+            link
+            type="danger"
+            @click="handleDelete(row as BiddingMaterial)"
+            >删除</ElButton
+          >
         </template>
       </DynamicTable>
     </div>
@@ -77,8 +109,10 @@
       />
     </div>
 
+    <!-- 上传材料详情：上传人本人可就地编辑已驳回、已撤回材料（名称/分类/说明），其余情况只读 -->
     <AssetDetailDrawer
       v-model="detailVisible"
+      v-model:edit-mode="detailEditMode"
       title="上传材料详情"
       :field-location="{
         menu: 'bidding',
@@ -87,33 +121,63 @@
       }"
       :entity="(detailTarget as unknown as Record<string, unknown>) || undefined"
       :attachments="detailAttachments"
+      :editable="
+        canEdit &&
+        !!detailTarget &&
+        isMine(detailTarget) &&
+        isResubmittable(detailTarget.auditStatus)
+      "
+      :saving="detailEditRef?.submitting"
+      @save="detailEditRef?.submit()"
     >
       <template #detail:categoryName="{ entity }">{{ entity.categoryName || '-' }}</template>
       <template #detail:fileSize="{ entity }">{{ entity.fileSize }}</template>
+      <template #edit>
+        <MaterialInfoEdit
+          v-if="detailEditMode"
+          ref="detailEditRef"
+          :material="detailTarget"
+          :categories="categories"
+          @success="handleEditSuccess"
+        />
+      </template>
     </AssetDetailDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed } from 'vue'
+  import { ref, reactive, computed, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Search } from '@element-plus/icons-vue'
   import {
     getAuditList,
     auditMaterial,
+    withdrawMaterialAudit,
+    resubmitMaterialAudit,
+    deleteMaterial,
+    getCategoryList,
     type BiddingMaterial,
-    type MaterialAuditStatus
+    type MaterialAuditStatus,
+    type MaterialCategory
   } from '@/api/biddingMaterial'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import AssetDetailDrawer, {
     type DetailAttachment
   } from '@/components/AssetDetailDrawer/index.vue'
+  import MaterialInfoEdit from './MaterialInfoEdit.vue'
   import { getMaterialFileNames } from './materialLibrary'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'MaterialAuditTab' })
 
-  // 材料审核按钮由角色权限控制，超管始终拥有权限
-  defineProps<{ canAudit: boolean }>()
+  // 按钮权限：撤回、重新提交与上传同口径（bidding:material:add），编辑、删除各按对应按钮判定
+  const { hasAuth } = useAuth()
+  const canSubmit = computed(() => hasAuth('bidding:material:add'))
+  const canEdit = computed(() => hasAuth('bidding:material:edit'))
+  const canDelete = computed(() => hasAuth('bidding:material:delete'))
+
+  // 材料审核按钮由角色权限控制，超管始终拥有权限；currentUserId 用于识别上传人本人（撤回、重新提交）
+  const props = defineProps<{ canAudit: boolean; currentUserId: number | null }>()
 
   const emit = defineEmits<{
     /** 审核动作完成后通知父组件刷新其他页签 */
@@ -139,12 +203,67 @@
   function auditStatusTagType(status: MaterialAuditStatus) {
     if (status === '已通过') return 'success'
     if (status === '已驳回') return 'danger'
+    if (status === '已撤回') return 'info'
     return 'warning'
   }
 
   function handleDetails(row: BiddingMaterial) {
     detailTarget.value = row
+    detailEditMode.value = false
     detailVisible.value = true
+  }
+
+  // 已驳回、已撤回材料编辑：复用知识库的材料编辑表单，分类选项打开时现取
+  const detailEditMode = ref(false)
+  const detailEditRef = ref<InstanceType<typeof MaterialInfoEdit>>()
+  const categories = ref<MaterialCategory[]>([])
+
+  /** 拉取材料分类（供编辑表单的所属分类下拉） */
+  async function loadCategories() {
+    try {
+      const { data } = await getCategoryList()
+      categories.value = data || []
+    } catch {
+      categories.value = []
+    }
+  }
+
+  // 抽屉自带的「编辑」按钮不经过 handleEdit，进入编辑态时分类还没取过就补取
+  watch(detailEditMode, (editing) => {
+    if (editing && !categories.value.length) loadCategories()
+  })
+
+  /** 打开已驳回、已撤回材料的详情并直接进入编辑态 */
+  async function handleEdit(row: BiddingMaterial) {
+    await loadCategories()
+    detailTarget.value = row
+    detailEditMode.value = true
+    detailVisible.value = true
+  }
+
+  /** 编辑保存成功：刷新详情、退出编辑态、刷新列表 */
+  function handleEditSuccess(updated: BiddingMaterial) {
+    detailTarget.value = updated
+    detailEditMode.value = false
+    fetchList()
+    emit('changed')
+  }
+
+  /** 删除已驳回/已撤回材料（软删除进回收站），确认文案与知识库删除一致 */
+  async function handleDelete(row: BiddingMaterial) {
+    try {
+      await ElMessageBox.confirm(
+        `确定删除材料「${row.materialName}」吗？删除后可在回收站恢复。`,
+        '提示',
+        { type: 'warning' }
+      )
+      await deleteMaterial(row.id)
+      ElMessage.success('已移入回收站')
+      fetchList()
+      emit('changed')
+    } catch (error: any) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '删除失败')
+    }
   }
 
   /** 拉取上传审核记录 */
@@ -174,7 +293,7 @@
   /** 审核通过 */
   async function handleApprove(row: BiddingMaterial) {
     try {
-      await ElMessageBox.confirm(`确定通过材料"${row.materialName}"吗？`, '审核通过', {
+      await ElMessageBox.confirm(`确定通过材料「${row.materialName}」吗？`, '审核通过', {
         type: 'success'
       })
       await auditMaterial(row.id, { pass: true })
@@ -186,13 +305,24 @@
     }
   }
 
-  /** 审核驳回（必须填写理由） */
+  /** 驳回理由长度上限，与审批意见一致 */
+  const REJECT_REMARK_MAX_LENGTH = 200
+
+  /** 驳回理由校验：必填，长度不超过上限 */
+  function validateRejectRemark(value: string | null) {
+    const text = value?.trim() || ''
+    if (!text) return '驳回理由不能为空'
+    if (text.length > REJECT_REMARK_MAX_LENGTH) return `不能超过 ${REJECT_REMARK_MAX_LENGTH} 字`
+    return true
+  }
+
+  /** 审核驳回（必须填写理由，不超过 200 字） */
   async function handleReject(row: BiddingMaterial) {
     try {
       const { value } = await ElMessageBox.prompt('请填写驳回理由', '驳回材料', {
         inputType: 'textarea',
         inputPlaceholder: '请输入驳回理由',
-        inputValidator: (v) => (v && v.trim() ? true : '驳回理由不能为空')
+        inputValidator: validateRejectRemark
       })
       await auditMaterial(row.id, { pass: false, auditRemark: value.trim() })
       ElMessage.success('已驳回')
@@ -200,6 +330,52 @@
       emit('changed')
     } catch (error: any) {
       if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '操作失败')
+    }
+  }
+
+  /** 已驳回、已撤回的材料可编辑后重新提交 */
+  function isResubmittable(status: unknown) {
+    return status === '已驳回' || status === '已撤回'
+  }
+
+  /** 是否上传人本人：只按人员档案编号认人，缺编号一律不算 */
+  function isMine(row: BiddingMaterial) {
+    return (
+      props.currentUserId != null &&
+      row.uploaderId != null &&
+      Number(row.uploaderId) === Number(props.currentUserId)
+    )
+  }
+
+  /** 上传人撤回待审核材料 */
+  async function handleWithdraw(row: BiddingMaterial) {
+    try {
+      await ElMessageBox.confirm(`确定撤回材料「${row.materialName}」的审核吗？`, '撤回审核', {
+        type: 'warning'
+      })
+      await withdrawMaterialAudit(row.id)
+      ElMessage.success('已撤回')
+      fetchList()
+      emit('changed')
+    } catch (error: any) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '撤回失败')
+    }
+  }
+
+  /** 上传人重新提交已驳回、已撤回材料（编号不变，重新进入审核） */
+  async function handleResubmit(row: BiddingMaterial) {
+    try {
+      await ElMessageBox.confirm(
+        `确定重新提交材料「${row.materialName}」吗？提交后审核完成前不可修改、删除。`,
+        '重新提交',
+        { type: 'info' }
+      )
+      await resubmitMaterialAudit(row.id)
+      ElMessage.success('已重新提交审核')
+      fetchList()
+      emit('changed')
+    } catch (error: any) {
+      if (error !== 'cancel' && error !== 'close') ElMessage.error(error.message || '提交失败')
     }
   }
 

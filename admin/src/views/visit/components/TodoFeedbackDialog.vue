@@ -41,7 +41,7 @@
             <FileUploadTip
               accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.zip,.rar"
               multiple
-              :max-size-mb="20"
+              :max-size-mb="UPLOAD_MAX_SIZE_MB"
               :max-count="5"
             />
           </template>
@@ -66,7 +66,7 @@
             ><FileUploadTip
               accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.zip,.rar"
               multiple
-              :max-size-mb="20"
+              :max-size-mb="UPLOAD_MAX_SIZE_MB"
               :max-count="5"
           /></template>
         </ElUpload>
@@ -85,9 +85,15 @@
   import { Upload } from '@element-plus/icons-vue'
   import DynamicFormRuntime from '@/components/DynamicForm/DynamicFormRuntime.vue'
   import FileUploadTip from '@/components/FileUploadTip/index.vue'
+  import {
+    isUploadOversize,
+    UPLOAD_MAX_SIZE_MB,
+    uploadOversizeMessage
+  } from '@/utils/uploadFormat'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { fieldKey } from '@/components/DynamicForm/fieldKey'
   import { submitVisitTodoFeedback, type VisitAttachment, type VisitTodo } from '@/api/visit'
+  import { errorText } from '@/utils/errorText'
 
   defineOptions({ name: 'TodoFeedbackDialog' })
 
@@ -104,8 +110,6 @@
     (e: 'update:open', value: boolean): void
     (e: 'success', saved: VisitTodo): void
   }>()
-
-  const MAX_FILE_SIZE = 20 * 1024 * 1024
 
   const submitting = ref(false)
   const uploadFileList = ref<UploadUserFile[]>([])
@@ -148,8 +152,8 @@
 
   /** 附件变更：仅记录文件名/格式/大小，不真实上传 */
   function handleFileChange(file: UploadFile, fileList: UploadUserFile[]) {
-    if (file.size && file.size > MAX_FILE_SIZE) {
-      ElMessage.error('单个附件不能超过 20MB')
+    if (isUploadOversize(file.size)) {
+      ElMessage.error(uploadOversizeMessage(file.name))
       uploadFileList.value = fileList.filter((f) => f.uid !== file.uid)
       syncAttachments()
       return
@@ -195,7 +199,8 @@
     try {
       if (!(await runtime.validate())) return
       submitting.value = true
-      const feedback = String(runtime.getModel().feedback ?? '')
+      // 读单个字段用 getValue：getModel 会剔除字段权限只读的键
+      const feedback = String(runtime.getValue('feedback') ?? '')
       const { data } = await submitVisitTodoFeedback({
         visitId: props.visitId,
         todoId: props.todoId,
@@ -205,8 +210,10 @@
       ElMessage.success('反馈已提交')
       emit('success', data as VisitTodo)
       emit('update:open', false)
-    } catch (error: any) {
-      if (error !== false && error?.message) ElMessage.error(error.message)
+    } catch (error: unknown) {
+      // 表单校验未通过（false）没有 message，不提示；仅服务端返回明确原因时提示
+      const message = errorText(error, '')
+      if (message) ElMessage.error(message)
     } finally {
       submitting.value = false
     }

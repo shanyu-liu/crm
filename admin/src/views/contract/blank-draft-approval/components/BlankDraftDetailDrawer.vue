@@ -21,7 +21,7 @@
             /></ElDescriptionsItem>
             <ElDescriptionsItem label="申请人">{{ detail.applicant || '-' }}</ElDescriptionsItem>
             <ElDescriptionsItem label="申请时间">{{ detail.applyTime || '-' }}</ElDescriptionsItem>
-            <ElDescriptionsItem label="预计签订时间">{{
+            <ElDescriptionsItem label="合同预计签订时间">{{
               detail.expectedSignDate || '-'
             }}</ElDescriptionsItem>
             <ElDescriptionsItem label="未签合同原因">{{

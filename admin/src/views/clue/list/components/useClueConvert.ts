@@ -6,6 +6,31 @@ import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { convertClueToOpportunity, getClueDetail, type Clue } from '@/api/clue'
 import { checkOpportunityDuplicate } from '@/api/opportunity'
+import { isClueConvertLocked } from '@/utils/convertApproval'
+
+/** 转商机按钮状态：列表与详情同一口径，按钮始终显示，不能转时置灰并用文案说明原因 */
+export interface ClueConvertButtonState {
+  text: string
+  disabled: boolean
+}
+
+/**
+ * 转商机按钮的文案与可用性（与服务端 assertClueConvertable 同口径）
+ * 不能转的条件：已转商机、转商机审批中、爬虫线索待审核或审核无效、无负责人、已作废、非负责人本人（且非超管）
+ * @param clue 线索记录（列表行或详情）
+ */
+export function clueConvertButtonState(clue: Clue): ClueConvertButtonState {
+  if (clue.converted) return { text: '已转商机', disabled: true }
+  if (isClueConvertLocked(clue)) return { text: '审批中', disabled: true }
+  const text = clue.convertApprovalStatus === '已驳回' ? '重新提交' : '转商机'
+  const blocked =
+    clue.auditStatus === 1 ||
+    clue.auditStatus === 3 ||
+    !clue.ownerId ||
+    clue.validStatus === 2 ||
+    clue.convertSubmittable === false
+  return { text, disabled: blocked }
+}
 
 /**
  * @param onSuccess 转化成功后的回调（如刷新列表/详情）
@@ -55,7 +80,7 @@ export function useClueConvert(onSuccess: () => void) {
           )
           .join('\n')
         await ElMessageBox.confirm(
-          `检测到相同所属客户和联系人姓名的商机：\n${details}\n\n当前已有上述人员在跟进，是否继续转商机？继续后仍需领导审批通过才会生成商机。`,
+          `检测到相同所属客户和联系人姓名的商机：\n${details}\n\n当前已有上述人员在跟进，是否继续转商机？继续后需线索转商机审批通过才会生成商机。`,
           '商机重复提示',
           { type: 'warning', confirmButtonText: '继续转商机', cancelButtonText: '取消' }
         )

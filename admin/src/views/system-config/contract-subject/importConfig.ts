@@ -45,10 +45,12 @@ export function loadSubjectImportFields(): Promise<ImportFieldDef[]> {
   )
 }
 
-/** 行富化：启用状态中文文案反查为数值（默认启用） */
+/**
+ * 行富化：启用状态为枚举列，校验阶段已按选项把中文转成 1/0（落在 statusText 上），
+ * 这里改写回 status 并补缺省（未填为启用）。不能再按中文「停用」判断——拿到的已是数值
+ */
 export function enrichSubjectRow(payload: Record<string, unknown>, _raw: ParsedRow): string[] {
-  const statusText = String(payload.statusText ?? '').trim()
-  payload.status = statusText === '停用' ? 0 : 1
+  payload.status = payload.statusText === 0 ? 0 : 1
   delete payload.statusText
   return []
 }

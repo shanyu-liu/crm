@@ -115,14 +115,8 @@ export function validateRuleConfig(
   return null
 }
 
-/** 把异常转成可展示的提示；请求层抛出的对象也可能带 message */
-export function errorText(error: unknown, fallback: string): string {
-  if (typeof error === 'object' && error && 'message' in error) {
-    const { message } = error as { message?: unknown }
-    if (typeof message === 'string' && message) return message
-  }
-  return fallback
-}
+// 异常转提示文案已统一到全局工具，此处转出以兼容分配规则页面现有引用
+export { errorText } from '@/utils/errorText'
 
 /** 单项即时保存：同一时刻只允许一次提交 */
 export function useRegionRuleSave(options: RegionRuleSaveOptions) {

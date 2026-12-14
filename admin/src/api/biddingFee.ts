@@ -92,11 +92,13 @@ export interface BiddingFee {
   refundVoucher: string
   /** 申请人 */
   applicant: string
+  /** 申请人的人员档案编号（种子按唯一姓名回填，同名多人或查无此人为 null） */
+  applicantId?: number | null
   createTime: string
   /** 最后更新时间 */
   updateTime: string
-  /** 关联项目投标状态（读取时按 biddingId 实时反查）：转化规则按是否中标启用 */
-  biddingStatus?: string
+  /** 关联项目投标结果（读取时按 biddingId 实时反查）：转化规则按是否中标启用 */
+  biddingResult?: string
   /** 由费用转化生成时的源费用 ID（源费用转招标代理费/履约保证金审批通过后生成） */
   sourceFeeId?: number | null
   /** 生成本费用的转化单 ID（转化拆出的费用随该转化单审批） */
@@ -170,7 +172,10 @@ export const FEE_EXTENSION_CC_ROLES = [
   { key: 'market', label: '市场' }
 ] as const
 
-export type FeeExtensionCcRecipients = Record<(typeof FEE_EXTENSION_CC_ROLES)[number]['key'], number[]>
+export type FeeExtensionCcRecipients = Record<
+  (typeof FEE_EXTENSION_CC_ROLES)[number]['key'],
+  number[]
+>
 
 /** 费用延期申请 */
 export interface FeeExtension {
@@ -192,12 +197,14 @@ export interface FeeExtension {
   attachments?: { name: string; size: number }[]
   /** 履约保证金延期通过后，按申请单上的人员名单抄送 */
   ccRecipients?: FeeExtensionCcRecipients
-  /** 申请状态：待审核/通过/驳回 */
+  /** 申请状态：待审核/已通过/已驳回/已撤回（D29） */
   status: string
   reviewer: string
   reviewTime: string | null
   reviewComment: string
   applicant: string
+  /** 申请人的人员档案编号（种子按唯一姓名回填，同名多人或查无此人为 null） */
+  applicantId?: number | null
   applyTime: string
 }
 
@@ -243,8 +250,8 @@ export interface FeeListParams {
   applyDeptId?: number
   /** 行业线（精确匹配，按关联项目实时值） */
   industryLine?: string
-  /** 发起人（模糊匹配） */
-  applicant?: string
+  /** 发起人：所选人员的人员档案编号（精确匹配，缺编号的历史记录不命中；D83） */
+  applicantId?: number
   /** 出款单位（模糊匹配） */
   payerUnit?: string
   /** 收款账户：账号清单帐户名（模糊匹配） */
@@ -298,7 +305,7 @@ export function updateFee(data: FeeSaveData & { id: number }) {
   return request.put({ url: '/admin/crm/bidding/fee/update', data })
 }
 
-// 费用记录不提供删除：统一走 @/api/bidding 的 applyVoid/approveVoid（targetType='fee'）
+// 费用记录不提供删除：统一走 @/api/bidding 的 applyVoid 发起作废申请（targetType='fee'），审批在工作台审批中心处理
 
 /**
  * 获取指定费用的延期申请记录
@@ -384,13 +391,28 @@ export interface FeeOverdueFeedback {
   /** 下次提醒时间（YYYY-MM-DD HH:mm） */
   nextRemindTime: string
   attachments: { name: string; size: number }[]
-  /** 待审核 / 通过 / 驳回 */
+  /** 存储值：待审核 / 通过 / 驳回 / 已撤回；显示用 overdueFeedbackStatusText 转换 */
   status: string
   reviewer: string
   reviewTime: string | null
   reviewComment: string
   applicant: string
   applyTime: string
+  /** 审批通过后抄送的交付 / 市场人员（人员档案编号） */
+  ccRecipients?: FeeExtensionCcRecipients
+}
+
+/** 超期反馈状态显示文案（D63）：与延期申请同口径，显示为 待审核 / 已通过 / 已驳回 / 已撤回，存储值不变 */
+const OVERDUE_FEEDBACK_STATUS_TEXT: Record<string, string> = { 通过: '已通过', 驳回: '已驳回' }
+
+/**
+ * 超期反馈状态的显示文案（反馈记录、费用详情、导出共用）
+ * @param status 存储的状态值
+ * @returns 显示文案；未登记的值原样返回
+ */
+export function overdueFeedbackStatusText(status: unknown): string {
+  const value = String(status ?? '')
+  return OVERDUE_FEEDBACK_STATUS_TEXT[value] ?? value
 }
 
 /**
@@ -405,7 +427,7 @@ export function getOverdueFeedbackList(feeId: number) {
 
 /**
  * 提交超期反馈（仅超期的投标保证金 / 履约保证金，同一费用同时只能有一条在审）：
- * 审批通过后关闭当前超期待办，到下次提醒时间再给申请人派跟进待办
+ * 审批通过后关闭当前超期待办，到下次提醒时间再给申请人派跟进待办，并抄送所选交付 / 市场人员
  * POST /admin/crm/bidding/fee/overdue/add
  */
 export function addOverdueFeedback(data: {
@@ -413,6 +435,7 @@ export function addOverdueFeedback(data: {
   reason: string
   nextRemindTime: string
   attachments?: { name: string; size: number }[]
+  ccRecipients: FeeExtensionCcRecipients
 }) {
   return request.post({ url: '/admin/crm/bidding/fee/overdue/add', data })
 }
@@ -460,8 +483,8 @@ export const TRANSFER_DELIVERY_CATEGORY: Record<string, string> = {
   '紧密型项目（下游承担）': '紧密型'
 }
 
-/** 投标状态：中标（招标文件费转招标代理费 / 转项目成本须中标） */
-export const BID_WON_STATUS = '已中标'
+/** 投标结果：已中标（招标文件费转招标代理费 / 转项目成本须项目未作废且已中标） */
+export const BID_WON_RESULT = '已中标'
 
 /** 出款状态：转化生成的费用不实际出款 / 终止支付审批通过 */
 export const PAYOUT_NO_PAY = '无需出款'
@@ -768,10 +791,4 @@ export function repayableOf(fee: Pick<BiddingFee, 'unconfirmedAmount' | 'confirm
   )
 }
 
-/**
- * 审批延期申请：通过后费用预计回款时间更新为新日期，并给发起人派回款提醒待办
- * POST /admin/crm/bidding/fee/extension/review
- */
-export function reviewExtension(data: { id: number; pass: boolean; comment?: string }) {
-  return request.post({ url: '/admin/crm/bidding/fee/extension/review', data })
-}
+// 延期审批不在前端单独调用：由审批人在工作台审批中心处理（统一审批接口 → 适配层 handleFeeTask）

@@ -12,7 +12,6 @@ const creditLicense = loc('bidding', 'bidding_credit', 'credit_license_detail')
 const materialDetail = loc('bidding', 'bidding_material', 'material_detail')
 const customerDemand = loc('customer', 'customer_detail', 'demand_info')
 const biddingResult = loc('bidding', 'bidding_detail', 'result')
-const resultAttribution = loc('bidding', 'bidding_detail', 'result_attribution')
 const clueDetail = loc('clue', 'clue_list', 'clue_detail')
 const timestamp = '2026-11-20 09:00:00'
 
@@ -43,6 +42,8 @@ export const detailBackfillFields = [
   // 企业资信库 / 证照详情
   def(2702, creditLicense, 'subjectCode', '归属主体编号', 'text'),
   def(2703, creditLicense, 'uploader', '上传人', 'text'),
+  // 负责人姓名：服务端按 ownerId 从人员档案取，详情只读展示
+  def(83010, creditLicense, 'ownerName', '负责人', 'text'),
   def(2704, creditLicense, 'createTime', '创建时间', 'datetime'),
   def(2705, creditLicense, 'updater', '最后更新人', 'text'),
   def(2706, creditLicense, 'updateTime', '更新时间', 'datetime'),
@@ -81,11 +82,6 @@ export const detailBackfillFields = [
     dataKey: 'updateTime'
   },
   def(2730, biddingResult, 'resultRemark', '结果说明', 'textarea'),
-
-  // 招投标详情 / 未中标·废标归因（录入端：归因类型多选组，原因与建议多行文本）
-  def(2731, resultAttribution, 'attrTypes', '归因类型', 'checkbox'),
-  def(2732, resultAttribution, 'attrReason', '详细原因', 'textarea'),
-  def(2733, resultAttribution, 'attrSuggestion', '改进建议', 'textarea'),
 
   // 线索列表 / 线索详情（sourceRef、convertedOpportunity 为插槽派生的展示字段）
   def(2734, clueDetail, 'customerUnitCode', '客户单位编号', 'text'),

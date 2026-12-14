@@ -20,7 +20,8 @@ export interface VisitFilterForm {
   /** 拜访编号（模糊匹配，大小写不敏感） */
   code?: string
   customerName: string
-  applicant: string
+  /** 申请人的人员档案编号（按编号精确匹配）；未选为 null */
+  applicantId?: number | null
   visitMethod: string
   dateRange: string[]
   /** 创建时间范围（YYYY-MM-DD） */
@@ -42,7 +43,7 @@ export function buildVisitListFilters(
   return {
     code: form.code || undefined,
     customerName: form.customerName || undefined,
-    applicant: form.applicant || undefined,
+    applicantId: form.applicantId ?? undefined,
     applicantDept: form.applicantDept || undefined,
     visitMethod: form.visitMethod || undefined,
     customerGrade: form.customerGrade,
@@ -56,19 +57,31 @@ export function buildVisitListFilters(
   }
 }
 
-// 导出格式化器：对齐列表 #col 插槽的显示口径
-const exportFormatters: ExportFormatterMap = {
+/** 导出格式化器：对齐列表 #col 插槽的显示口径（导出供探针核对） */
+export const exportFormatters: ExportFormatterMap = {
   // 客户等级：有值取等级文案（未命中显原值），空值「-」
   customerGrade: (v) => (v ? gradeTagMap[v as string]?.label || String(v) : '-'),
   visibility: getVisitVisibilityLabel,
   // 附件 / 待办：计数派生
   attachments: (v) => `${Array.isArray(v) ? v.length : 0} 个`,
-  todoList: (v) => `${Array.isArray(v) ? v.length : 0} 项`
+  todoList: (v) => `${Array.isArray(v) ? v.length : 0} 项`,
+  // 超时状态：与列表列同文案（超时显示「已超时」，否则「否」），不导出 TRUE/FALSE
+  overdue: (v) => (v === true ? '已超时' : '否')
 }
-// 明细表统一的主记录关联列：拜访编号 + 客户名称
+
+/**
+ * 附件大小：PC 端存字节数，导出换算成 KB，保留 1 位小数（与附件大小展示 formatSize 的 KB 档同口径，
+ * 如 245760 字节 → 240，250000 字节 → 244.1）；空值或非数字导出「-」
+ */
+export function formatVisitAttachmentKb(size: unknown): string | number {
+  const bytes = Number(size)
+  if (size == null || size === '' || !Number.isFinite(bytes)) return '-'
+  return Math.round((bytes / 1024) * 10) / 10
+}
+// 明细表统一的主记录关联列：拜访编号 + 所属客户（与列表列同名）
 const visitParentColumns = [
   { prop: 'code', label: '拜访编号' },
-  { prop: 'customerName', label: '客户名称' }
+  { prop: 'customerName', label: '所属客户' }
 ]
 
 /**
@@ -126,7 +139,7 @@ export function useVisitExport(
         columns: [
           { prop: 'name', label: '文件名' },
           { prop: 'format', label: '格式' },
-          { prop: 'size', label: '大小(KB)' }
+          { prop: 'size', label: '大小(KB)', formatter: formatVisitAttachmentKb }
         ]
       },
       {
@@ -137,7 +150,7 @@ export function useVisitExport(
         columns: [
           { prop: 'content', label: '待办内容' },
           { prop: 'assignee', label: '负责人' },
-          { prop: 'dueDate', label: '截止日期' },
+          { prop: 'dueDate', label: '截止时间' },
           {
             prop: 'status',
             label: '处理状态',

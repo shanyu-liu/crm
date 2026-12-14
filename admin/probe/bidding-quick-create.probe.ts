@@ -72,7 +72,7 @@ function probeSeed() {
   )
   eq(list({ createMode: '快捷创建' }).length, 8, '按快捷创建筛选命中 8 条种子')
   ok(
-    quickSeeds.every((b) => b.status === '已中标' && b.approvalStatus === '审批通过'),
+    quickSeeds.every((b) => b.bidResult === '已中标' && b.approvalStatus === '审批通过'),
     '快捷种子全部已中标 + 审批通过'
   )
   const seed = detail(50)
@@ -108,7 +108,7 @@ function probeQuickCreate() {
   ok(!('submitMode' in q), 'submitMode 不落库')
   const d = detail(q.id)
   eq(d.createMode, '快捷创建', '快捷创建 createMode')
-  eq(d.status, '已中标', '快捷创建投标状态=已中标')
+  eq(d.bidResult, '已中标', '快捷创建投标结果=已中标')
   eq(d.approvalStatus, '审批通过', '快捷创建项目状态=审批通过')
   eq(d.createType, '独立新建', '立项方式维度不受影响')
   eq(d.openResult?.resultStatus, '已中标', '快捷创建落最小开标结果明细')
@@ -134,7 +134,7 @@ function probeQuickCreate() {
   const draft = add({ submitMode: 'draft', name: '探针常规草稿' })
   eq(detail(draft.id).createMode, '常规创建', '草稿 createMode=常规创建')
   eq(detail(draft.id).openResult ?? null, null, '常规创建无开标结果明细')
-  eq(detail(draft.id).status, '待审核', '草稿投标状态仍为待审核')
+  eq(detail(draft.id).bidResult, '', '草稿无投标结果')
   const sub = add({ submitMode: 'submit', ...FULL, name: '探针常规提交' })
   eq(detail(sub.id).createMode, '常规创建', '提交审批 createMode=常规创建')
   eq(detail(sub.id).approvalStatus, '已提交', '提交审批项目状态=已提交')

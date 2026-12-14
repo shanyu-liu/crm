@@ -5,6 +5,7 @@
  */
 
 import { recordAudit, recordUpdate, diffFields, getAuditOperator } from './auditLog'
+import { registerAuditReadGuard } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
@@ -18,10 +19,11 @@ import {
   backfillPersonIdsByUniqueName,
   backfillHandlerIdsByUniqueName,
   getDepartmentNameByIdMock,
-  getUserIdByNameMock,
   getUserNameByIdMock,
   uniqueUserIdByName
 } from './organization'
+// 按人筛选：人员档案编号参数解析与精确匹配（D83）
+import { parsePersonIdParam, samePersonId } from './personFilter'
 // 报销表单清洗/校验：仅依赖 organization 的叶子模块
 import { assertReimburseExpense, normalizeReimburseExpense } from './data/reimburseForm'
 // 承诺发票提醒待办：reminder 只依赖 organization/日志模块，无循环依赖
@@ -29,6 +31,7 @@ import {
   addReminderMock,
   findReminderBySourceMock,
   completeReminderBySourceMock,
+  markFeeRefundRemindersReplacedMock,
   registerReminderCustomerResolver,
   relativeDateTime,
   isCurrentUserFeeRefundCc
@@ -666,7 +669,7 @@ const mockExtensions = [
     feeId: 1,
     newDueDate: '2026-12-20',
     reason: '项目开标时间延后，保证金需相应延期至新开标日后。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-06-25 16:00:00',
@@ -679,7 +682,7 @@ const mockExtensions = [
     feeId: 5,
     newDueDate: '2026-08-16',
     reason: '地铁项目开标推迟，招标方要求保证金有效期顺延一个月。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-10 09:20:00',
@@ -704,7 +707,7 @@ const mockExtensions = [
     feeId: 13,
     newDueDate: '2026-09-12',
     reason: '拟申请延长履约保证金退还期限。',
-    status: '驳回',
+    status: '已驳回',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-09 15:00:00',
@@ -717,7 +720,7 @@ const mockExtensions = [
     feeId: 17,
     newDueDate: '2026-08-13',
     reason: '安徽配网项目开标后评标周期延长，保证金需顺延至评标结束。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-05 10:00:00',
@@ -742,7 +745,7 @@ const mockExtensions = [
     feeId: 20,
     newDueDate: '2026-08-23',
     reason: '华电湖北项目未中标，保证金退还流程延后，申请延长记录有效期。',
-    status: '驳回',
+    status: '已驳回',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-06 15:00:00',
@@ -755,7 +758,7 @@ const mockExtensions = [
     feeId: 25,
     newDueDate: '2026-07-31',
     reason: '三峡风电已中标，保证金转履约保证金手续办理中，申请延期退还。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-06-25 09:00:00',
@@ -780,7 +783,7 @@ const mockExtensions = [
     feeId: 11,
     newDueDate: '2028-06-10',
     reason: '扬州港项目二期启动，申请延长履约保证金期限。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-02 16:00:00',
@@ -805,7 +808,7 @@ const mockExtensions = [
     feeId: 26,
     newDueDate: '2027-09-18',
     reason: '国电投光伏运维合同履约期调整，履约保证金申请延期。',
-    status: '驳回',
+    status: '已驳回',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-01 15:00:00',
@@ -818,7 +821,7 @@ const mockExtensions = [
     feeId: 29,
     newDueDate: '2028-06-30',
     reason: '苏州安防项目进入运维延续期，履约保证金申请延期。',
-    status: '通过',
+    status: '已通过',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-03 10:00:00',
@@ -843,7 +846,7 @@ const mockExtensions = [
     feeId: 13,
     newDueDate: '2026-10-12',
     reason: '再次申请延长履约保证金退还期限，配合项目验收。',
-    status: '驳回',
+    status: '已驳回',
     reviewer: SUPER_ADMIN_NAME,
     handlerId: SUPER_ADMIN_ID,
     reviewTime: '2026-07-10 10:00:00',
@@ -1229,7 +1232,7 @@ for (const fee of mockFees) {
       reason,
       contractId: fee.contractId,
       contractName: fee.contractName,
-      status: '通过',
+      status: '已通过',
       reviewer: SUPER_ADMIN_NAME,
       handlerId: SUPER_ADMIN_ID,
       reviewTime,
@@ -1400,8 +1403,8 @@ function withFeeRefCodes(f) {
     contractCode: getContractCodeByIdMock(f.contractId),
     // 投标负责人部门按关联项目实时反查（改派负责人/部门改名即时跟随），项目已删回退存量值
     businessSegment: findBiddingSafe(f.biddingId)?.ownerDeptName ?? f.businessSegment ?? '',
-    // 投标状态实时反查：转化菜单按是否中标启用（开标结果可改，不落快照）
-    biddingStatus: biddingStatusOf(f.biddingId),
+    // 投标结果实时反查：转化菜单按是否中标启用（开标结果可改，不落快照）
+    biddingResult: biddingResultOf(f.biddingId),
     // 申请部门名称按 id 实时反查（部门改名即时跟随）；收款账户由账号清单帐户名拼接
     applyDeptName: getDepartmentNameByIdMock(f.applyDeptId),
     payeeAccount: (f.accounts || [])
@@ -1446,7 +1449,8 @@ function remindPromisedInvoice(fee) {
     project: feeBiddingName(fee),
     deadline: `${fee.promisedInvoiceDate} 18:00`,
     assigner: '系统提醒',
-    assigneeId: getUserIdByNameMock(fee.applicant),
+    // 认人只按编号：费用记录的申请人编号；只记了姓名的存量按唯一姓名回填，重名不猜人
+    assigneeId: fee.applicantId ?? uniqueUserIdByName(fee.applicant),
     assigneeName: fee.applicant,
     priority: 'medium',
     path: '/bidding/fee',
@@ -1482,9 +1486,9 @@ function findBiddingSafe(id) {
   }
 }
 
-/** 关联项目当前投标状态（项目已删返回空串） */
-function biddingStatusOf(id) {
-  return findBiddingSafe(id)?.status || ''
+/** 关联项目当前投标结果（未登记或项目已删返回空串） */
+function biddingResultOf(id) {
+  return findBiddingSafe(id)?.bidResult || ''
 }
 
 /**
@@ -1679,7 +1683,7 @@ export function getFeeListMock(params = {}) {
     payoutStatus,
     applyDeptId,
     industryLine,
-    applicant,
+    applicantId,
     payerUnit,
     payeeAccount,
     voidStatus,
@@ -1719,7 +1723,11 @@ export function getFeeListMock(params = {}) {
   if (applyDeptId) list = list.filter((f) => Number(f.applyDeptId) === Number(applyDeptId))
   // 行业线 / 出款单位按列表展示值（申请保存时取自关联项目落库）筛选，保证所见即所筛
   if (industryLine) list = list.filter((f) => f.industryLine === industryLine)
-  if (applicant) list = list.filter((f) => String(f.applicant || '').includes(applicant))
+  // 发起人按所选人员的人员档案编号精确匹配（D83），缺编号的历史记录不命中，非法编号按未选处理
+  const wantedApplicant = parsePersonIdParam(applicantId)
+  if (wantedApplicant != null) {
+    list = list.filter((f) => samePersonId(f.applicantId, wantedApplicant))
+  }
   if (payerUnit) list = list.filter((f) => String(f.payerUnit || '').includes(payerUnit))
   // 收款账户按账号清单的帐户名模糊匹配（列表「收款账户」即各帐户名拼接）
   if (payeeAccount) {
@@ -1766,15 +1774,15 @@ function assertNotRejected(fee) {
   if (fee.applyStatus === FEE_REJECTED) throw new Error('该费用转化申请已驳回，不可操作')
 }
 
-/** 转化 / 报销 / 结转 / 延期的前置：费用申请审批通过且出款成功（还款走 assertRepayable） */
+/** 转化 / 报销 / 结转的前置：费用申请审批通过且出款成功（还款、延期走 assertRepayable） */
 function assertPaidOut(fee) {
   if (fee.applyStatus !== '审批通过' || fee.payoutStatus !== '出款成功')
     throw new Error('费用申请审批通过且出款成功后才能操作')
 }
 
 /**
- * 还款前置：同 assertPaidOut，另放行由投标保证金转化来的履约保证金（无需出款）——
- * 款项已随原投标保证金付出，审批通过即可还款
+ * 还款 / 延期前置：同 assertPaidOut，另放行由投标保证金转化来的履约保证金（无需出款）——
+ * 款项已随原投标保证金付出，审批通过即可还款、申请延期（与 biddingFeeOverdue 超期判定 paidOut 同口径）
  */
 function assertRepayable(fee) {
   if (
@@ -1877,7 +1885,7 @@ function assertFeeDataAccess(fee) {
 }
 
 /**
- * 费用详情及子记录的只读访问：费用回款待办的抄送人可在数据范围外查看，其余沿用项目负责人的数据范围。
+ * 费用详情及子记录的只读访问：费用回款待办、超期反馈抄送通知的抄送人可在数据范围外查看，其余沿用项目负责人的数据范围。
  * 仅用于读取接口；审批、还款、延期等写操作仍走 assertFeeDataAccess，抄送人不会被放开。
  */
 function assertFeeReadAccess(fee) {
@@ -1890,11 +1898,26 @@ function assertFeeReadAccess(fee) {
 /** 号段：费用申请 620000、延期申请 630000（避开往来付款 600000 / 立项 700000 / 客户 800000） */
 export const FEE_APPLY_FLOW_ID_BASE = 620000
 export const FEE_EXT_FLOW_ID_BASE = 630000
-const EXT_TO_FLOW = { 待审核: '审批中', 通过: '审批通过', 驳回: '已退回', 已撤回: '已撤回' }
-const EXT_TO_RESULT = { 待审核: '审批中', 通过: '通过', 驳回: '退回', 已撤回: '撤回' }
+// 延期申请状态为 已通过/已驳回（D29），还款/结转/转化仍为 通过/驳回，两套写法共用同一映射
+const EXT_TO_FLOW = {
+  待审核: '审批中',
+  通过: '审批通过',
+  已通过: '审批通过',
+  驳回: '已退回',
+  已驳回: '已退回',
+  已撤回: '已撤回'
+}
+const EXT_TO_RESULT = {
+  待审核: '审批中',
+  通过: '通过',
+  已通过: '通过',
+  驳回: '退回',
+  已驳回: '退回',
+  已撤回: '撤回'
+}
 
 /**
- * 某条费用的审批流：费用申请（提交后生成）+ 各次延期申请（可在审批记录里就地审批）
+ * 某条费用的审批流：费用申请（提交后生成）+ 各次延期申请（handleable 供工作台审批中心判定；费用详情侧由 approvalFlow 置为只读）
  * 作废审批由 approvalFlow 按作废申请记录统一派生
  */
 export function getBiddingFeeApprovalFlows(feeId, { internal = false } = {}) {
@@ -1956,6 +1979,7 @@ export function getBiddingFeeApprovalFlows(feeId, { internal = false } = {}) {
       ]
     })
   }
+  const extApprover = getNodeApprover('feeExtension', '延期审批')
   mockExtensions
     .filter((e) => e.feeId === f.id)
     .forEach((e) => {
@@ -1977,8 +2001,9 @@ export function getBiddingFeeApprovalFlows(feeId, { internal = false } = {}) {
         initiatorId: e.applicantId ?? null,
         initiateTime: e.applyTime,
         subject: `预计回款时间 ${e.oldDueDate || '-'} → ${e.newDueDate}`,
-        // 待审核的延期可在审批记录里就地处理（演示环境审批人为超级管理员）
-        approverId: 1,
+        // 审批人取审批流程配置（费用延期审批）；工作台按 approverName 是否为空决定是否只放行超管
+        approverId: extApprover.id,
+        approverName: extApprover.name,
         handleable: e.status === '待审核',
         nodes: [
           {
@@ -2105,7 +2130,10 @@ export function getFeeFlowApplicationMock(flowId) {
   return result
 }
 
-/** 通用审批处理入口（approval-flow/handle 按号段分发到这里）：延期 / 还款 / 结转可就地审批 */
+/**
+ * 费用类审批处理入口：approval-flow/handle（详情就地：申请 / 还款 / 转出 / 结转 / 超期反馈）
+ * 与审批中心 handleFeeTask 共用；延期分支只由审批中心进入，通用路由已拦截 630000 段
+ */
 export function handleFeeExtensionFlowMock(flowId, data = {}) {
   const id = Number(flowId)
   const pass = data.result === '通过'
@@ -2145,15 +2173,24 @@ export function getRepayListMock(feeId, { internal = false } = {}) {
     .sort((a, b) => (a.applyTime < b.applyTime ? 1 : -1))
 }
 
+/**
+ * 未确认金额归 0 时联动关闭费用回款待办。
+ * 投标保证金与履约保证金同一口径，不分费用类型：还款、结转、转化、终止任一途径归 0 都关闭。
+ * 回款待办只在延期审批通过时派给保证金，其他费用没有这类待办，命中不到即无操作。
+ */
+function closeRefundReminderIfSettled(fee) {
+  if ((Number(fee.unconfirmedAmount) || 0) === 0) {
+    completeReminderBySourceMock('biddingFeeRefund', fee.id)
+  }
+}
+
 /** 还款通过：计入还款金额、冲减未确认 */
 function applyRepayPass(fee, amount, at) {
   // 字段差异由 reviewRepayMock 的审批日志统一带出，此处不单独记
   fee.repaidAmount = round2((Number(fee.repaidAmount) || 0) + amount)
   fee.unconfirmedAmount = round2(Math.max(0, (Number(fee.unconfirmedAmount) || 0) - amount))
   fee.lastRepayTime = at
-  if (fee.feeType === '履约保证金' && fee.unconfirmedAmount === 0) {
-    completeReminderBySourceMock('biddingFeeRefund', fee.id)
-  }
+  closeRefundReminderIfSettled(fee)
 }
 
 /**
@@ -2310,7 +2347,7 @@ const TRANSFER_KIND = {
   '紧密型项目（下游承担）': 'general'
 }
 
-/** 投标状态：中标（招标文件费转招标代理费 / 转项目成本须中标） */
+/** 投标结果：已中标（招标文件费转招标代理费 / 转项目成本须项目未作废且已中标） */
 const BID_WON = '已中标'
 
 /**
@@ -2335,9 +2372,14 @@ function cashUsedOf(projectId) {
   )
 }
 
-/** 招标文件费转项目成本 / 转招标代理费的前提：关联项目已中标 */
+/**
+ * 招标文件费转项目成本 / 转招标代理费的前提：关联项目未作废且投标结果为已中标
+ * 作废必须显式拦截：作废项目仍保留「已中标」结果，只看结果会放行
+ */
 function assertBidWonForDocFee(fee, action) {
-  if (fee.feeType === '招标文件费' && biddingStatusOf(fee.biddingId) !== BID_WON)
+  if (fee.feeType !== '招标文件费') return
+  if (findBiddingSafe(fee.biddingId)?.voided) throw new Error(`项目已作废，招标文件费不能${action}`)
+  if (biddingResultOf(fee.biddingId) !== BID_WON)
     throw new Error(`招标文件费须项目中标后才能${action}`)
 }
 /** 结转草稿：key = 费用ID|项目类型；提交成功后清掉 */
@@ -2597,9 +2639,7 @@ export function reviewTransferMock(data = {}) {
     fee.unconfirmedAmount = round2(Math.max(0, (Number(fee.unconfirmedAmount) || 0) - r.amount))
     fee.transferFeeType = `项目成本（${r.projectType}）`
     fee.lastTransferTime = r.reviewTime
-    if (fee.feeType === '履约保证金' && fee.unconfirmedAmount === 0) {
-      completeReminderBySourceMock('biddingFeeRefund', fee.id)
-    }
+    closeRefundReminderIfSettled(fee)
   }
   logFeeAction(
     fee,
@@ -3056,6 +3096,8 @@ export function reviewConversionMock(data = {}) {
   } else if (r.kind === 'fee') {
     settleConvertedFees(r, false)
   }
+  // 终止清零、转经营费用/转化扣减后归 0，同样联动关闭回款待办
+  if (pass) closeRefundReminderIfSettled(fee)
   const category = KIND_META[r.kind].category
   logFeeAction(
     fee,
@@ -3243,8 +3285,9 @@ registerVoidTarget('fee', {
   auditIdOf: (r) => r.id,
   auditNameOf: (r) => feeAuditName(r),
   notFound: '费用记录不存在',
+  // 投标/履约保证金同口径：作废通过即关闭回款待办
   onApproved: (r) => {
-    if (r.feeType === '履约保证金') completeReminderBySourceMock('biddingFeeRefund', r.id)
+    completeReminderBySourceMock('biddingFeeRefund', r.id)
   },
   // 作废只对未提交的申请开放：提交后进入审批/出款流程，不走作废（申请与审批两处都校验）
   guard: (r) => {
@@ -3302,7 +3345,8 @@ export function addExtensionMock(data = {}) {
   assertFeeNotVoided(feeId)
   if (!isBondFeeType(target.feeType)) throw new Error('仅履约保证金、投标保证金可申请延期')
   assertNotRejected(target)
-  assertPaidOut(target)
+  // 与超期判定同口径：投标保证金转来的履约保证金（无需出款）也视为已付出，可申请延期
+  assertRepayable(target)
   if (mockExtensions.some((e) => e.feeId === feeId && e.status === '待审核'))
     throw new Error('已有延期申请在审批中')
   const newDueDate = String(data.newDueDate || '')
@@ -3381,7 +3425,7 @@ export function addExtensionMock(data = {}) {
 
 /**
  * 审批延期申请：通过后费用预计回款时间（及当前到期日）更新为新日期，
- * 并给发起人派「到期预警」回款提醒待办（截止为新日期 18:00）；驳回须填意见
+ * 并给发起人派「到期预警」回款提醒待办（截止为新日期当日 23:59）；驳回须填意见
  */
 export function reviewExtensionMock(data = {}) {
   const ext = mockExtensions.find((e) => e.id === Number(data.id))
@@ -3390,14 +3434,19 @@ export function reviewExtensionMock(data = {}) {
   const fee = mockFees.find((f) => f.id === ext.feeId)
   if (!fee) throw new Error('费用记录不存在')
   assertFeeDataAccess(fee)
+  // 与超期反馈审批同口径：所属招投标项目已作废或立项审批在途时不可审批
+  assertBiddingWritable(fee.biddingId)
   assertFeeNotVoided(fee.id)
   const pass = data.pass === true
   const comment = String(data.comment || '').trim()
   if (!pass && !comment) throw new Error('驳回时请填写审批意见')
+  // 按审批流程配置校验审批人，申请人不能审批自己的延期
+  const reviewer = assertApprover(getNodeApprover('feeExtension', '延期审批'))
   const beforeStatus = ext.status
   Object.assign(ext, {
-    status: pass ? '通过' : '驳回',
-    reviewer: getAuditOperator() || '超级管理员',
+    // 延期申请状态叫法：待审核/已通过/已驳回/已撤回（D29）
+    status: pass ? '已通过' : '已驳回',
+    reviewer,
     handlerId: currentUser().id,
     reviewTime: nowDateTime(),
     reviewComment: comment
@@ -3413,9 +3462,10 @@ export function reviewExtensionMock(data = {}) {
       fee.contractName = ext.contractName
     }
     fee.updateTime = ext.reviewTime
-    // 旧日期的回款提醒作废，按新日期重新派发
+    // 旧日期的回款提醒标记为已被替换（抄送人历史中不再显示）后关闭，按新日期重新派发
+    markFeeRefundRemindersReplacedMock(fee.id)
     completeReminderBySourceMock('biddingFeeRefund', fee.id)
-    const assigneeId = ext.applicantUserId ?? getUserIdByNameMock(ext.applicant)
+    const assigneeId = ext.applicantUserId ?? uniqueUserIdByName(ext.applicant)
     // 只按当前抄送角色取人：改口径前提交的在途单据里残留的已下线角色（如财务）不再派发
     const ccIds = [
       ...new Set(FEE_EXTENSION_CC_ROLES.flatMap(({ key }) => ext.ccRecipients?.[key] ?? []))
@@ -3427,7 +3477,7 @@ export function reviewExtensionMock(data = {}) {
         ? `${fee.feeType}「${fee.code}」预计回款日由 ${ext.oldDueDate || '-'} 改为 ${ext.newDueDate}，未确认金额 ${Number(fee.unconfirmedAmount || 0).toLocaleString('zh-CN')} 元`
         : content,
       project: feeBiddingName(fee),
-      deadline: `${ext.newDueDate} 18:00`,
+      deadline: `${ext.newDueDate} 23:59`,
       assigner: '系统提醒',
       assigneeId,
       assigneeName: ext.applicant,
@@ -3601,6 +3651,19 @@ function deriveFeeHistory(f) {
   return acts
 }
 
+// 操作日志读取守卫（3.5.1 通用规则）：与费用详情同口径（投标负责人数据范围 + 回款待办 / 超期反馈抄送人只读）；
+// 费用只作废不物理删除，记录总能查到
+registerAuditReadGuard('biddingFee', (id) => {
+  const fee = mockFees.find((f) => f.id === Number(id))
+  if (!fee) return false
+  try {
+    assertFeeReadAccess(fee)
+    return true
+  } catch {
+    return false
+  }
+})
+
 registerAuditBaseline('biddingFee', {
   records: () => mockFees,
   id: (f) => f.id,
@@ -3727,6 +3790,9 @@ function seedSplitOnce(src, [target, result, ratio, applyTime]) {
     src.unconfirmedAmount = round2(Math.max(0, (Number(src.unconfirmedAmount) || 0) - amount))
     src.transferFeeType = target
     src.lastTransferTime = reviewTime
+    // 不在此联动关闭回款待办：本段只用本模块状态（见段首说明）。加载期没有任何回款待办
+    // 指向拆分源费用：回款待办只在运行期延期审批通过时派发，种子回款待办只挂在履约保证金 11 / 13 上，
+    // 而拆分源只取投标保证金。运行期的转化审批走 reviewConversionMock，那里已联动关闭
   } else if (result === '驳回') {
     Object.assign(child, { applyStatus: FEE_REJECTED, updateTime: reviewTime })
   } else {

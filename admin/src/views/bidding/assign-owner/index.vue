@@ -1,44 +1,33 @@
-<!-- 招投标立项分配页面：商机转招投标后进入本列表，商机负责人指定下属为投标负责人去创建招投标项目，操作日志留存 -->
+<!-- 招投标立项分配页面：商机转招投标后进入本列表，由拥有立项分配权限的招投标中心人员指定投标负责人，投标负责人据此创建招投标项目，操作日志留存 -->
 <template>
   <div class="assign-owner">
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="商机编号">
-          <ElInput v-model="filterForm.code" placeholder="输入商机编号" clearable />
-        </ElFormItem>
-        <ElFormItem label="商机名称">
-          <ElInput v-model="filterForm.name" placeholder="输入商机名称" clearable />
-        </ElFormItem>
-        <ElFormItem label="所属客户">
-          <ElInput v-model="filterForm.customerName" placeholder="输入所属客户" clearable />
-        </ElFormItem>
-        <ElFormItem label="分配状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.biddingAssignStatus"
-            placeholder="全部"
-            clearable
-            style="width: 140px"
-          >
-            <ElOption label="待分配" value="待分配" />
-            <ElOption label="已分配" value="已分配" />
-            <ElOption label="已立项" value="已立项" />
-          </ElSelect>
-        </ElFormItem>
+        <!-- 筛选项见 AssignOwnerFilterFields -->
+        <AssignOwnerFilterFields :form="filterForm" />
       </FilterBar>
     </ElCard>
     <!-- 表格卡片 -->
     <ElCard shadow="never" class="table-card">
       <div class="table-header">
-        <ElButton :icon="Document" :loading="exporting" @click="handleExport">{{
-          exporting && progressText ? progressText : '导出 Excel'
-        }}</ElButton>
-        <span>
+        <!-- 工具栏按钮按 bidding:assign-owner:* 按钮权限显隐 -->
+        <ElButton
+          v-if="hasAuth('bidding:assign-owner:export')"
+          :icon="Document"
+          :loading="exporting"
+          @click="handleExport"
+          >{{ exporting && progressText ? progressText : '导出 Excel' }}</ElButton
+        >
+        <span v-if="hasAuth('bidding:assign-owner:field-config')">
           <ColumnSettings v-model="checkList" @reset="resetColumns" />
         </span>
-        <ElButton type="primary" :disabled="selectedRows.length === 0" @click="openBatchAssign">
+        <ElButton
+          v-if="canBatchAssign"
+          type="primary"
+          :disabled="selectedRows.length === 0"
+          @click="openBatchAssign"
+        >
           批量指定{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
         </ElButton>
       </div>
@@ -56,16 +45,17 @@
           height="100%"
           empty-text="暂无待分配的商机转招投标记录"
           :action-width="250"
-          selection
+          :selection="canBatchAssign"
           :selectable="isRowSelectable"
           @selection-change="handleSelectionChange"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 商机名称：点击打开与商机管理页一致的详情抽屉 -->
+          <!-- 商机名称：有详情权限时点击打开与商机管理页一致的详情抽屉，否则纯文本 -->
           <template #col:name="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as Opportunity)">
+            <ElButton v-if="canDetail" link type="primary" @click="openDetail(row as Opportunity)">
               {{ row.name || '-' }}
             </ElButton>
+            <span v-else>{{ row.name || '-' }}</span>
           </template>
           <!-- 分配状态：待分配 warning，已分配 primary，已立项 success -->
           <template #col:biddingAssignStatus="{ row }">
@@ -86,28 +76,65 @@
           <!-- 立项名称：已立项行显示可点击项目名，点击就地弹出该项目详情抽屉；未立项显示 - -->
           <template #col:biddingName="{ row }">
             <ElButton
-              v-if="row.biddingId != null"
+              v-if="row.biddingId != null && canDetail"
               link
               type="primary"
               @click="viewBidding(row as Opportunity)"
               >{{ row.biddingName || '查看项目' }}</ElButton
             >
+            <span v-else-if="row.biddingId != null">{{ row.biddingName || '-' }}</span>
             <span v-else>-</span>
           </template>
-          <!-- 操作列：已立项为终态，只给「查看项目」；待分配/已分配给「指定立项人/改派」 -->
-          <template #actions="{ row }">
-            <ElButton link type="primary" @click="openDetail(row as Opportunity)">详情</ElButton>
+          <!-- 候选列「商机来源」（数据键 source）：码值转中文名 -->
+          <template #col:source="{ row }">{{ sourceMap[row.source as number] || '-' }}</template>
+          <!-- 候选列「项目类型」：多值枚举拼接为中文名 -->
+          <template #col:businessTypes="{ row }">{{
+            mapMultiLabels(BUSINESS_TYPE_OPTIONS, row.businessTypes as number[])
+          }}</template>
+          <!-- 候选列「项目服务/施工地点」：无同名数据键，从支撑型/紧密型两组地点派生 -->
+          <template #col:businessRegions="{ row }">{{
+            formatRegionsText(row as Opportunity)
+          }}</template>
+          <!-- 候选列「招投标项目」：显示关联招投标项目名称，可打开项目详情；不显示招标公示链接 -->
+          <template #col:relatedTenderUrl="{ row }">
             <ElButton
-              v-if="(row.biddingAssignStatus || '待分配') === '已立项'"
+              v-if="row.biddingId != null && canDetail"
               link
               type="primary"
               @click="viewBidding(row as Opportunity)"
-              >查看项目</ElButton
+              >{{ row.biddingName || '查看项目' }}</ElButton
             >
-            <ElButton v-else link type="primary" @click="openAssign(row as Opportunity)">
+            <span v-else-if="row.biddingId != null">{{ row.biddingName || '-' }}</span>
+            <span v-else>-</span>
+          </template>
+          <!-- 操作列：已立项为终态，只给「查看项目」（按 detail）；待分配/已分配给「指定立项人/改派」（按 assign）。
+               行内按钮全无权限时不提供插槽，整列隐藏 -->
+          <template v-if="hasAnyRowAction" #actions="{ row }">
+            <ElButton v-if="canDetail" link type="primary" @click="openDetail(row as Opportunity)"
+              >详情</ElButton
+            >
+            <template v-if="(row.biddingAssignStatus || '待分配') === '已立项'">
+              <ElButton
+                v-if="canDetail"
+                link
+                type="primary"
+                @click="viewBidding(row as Opportunity)"
+                >查看项目</ElButton
+              >
+            </template>
+            <ElButton
+              v-else-if="hasAuth('bidding:assign-owner:assign')"
+              link
+              type="primary"
+              @click="openAssign(row as Opportunity)"
+            >
               {{ (row.biddingAssignStatus || '待分配') === '已分配' ? '改派' : '指定立项人' }}
             </ElButton>
-            <AuditLogButton entity-type="opportunity" :entity-id="(row as Opportunity).id" />
+            <AuditLogButton
+              v-if="hasAuth('bidding:assign-owner:audit-log')"
+              entity-type="opportunity"
+              :entity-id="(row as Opportunity).id"
+            />
           </template>
         </DynamicTable>
       </div>
@@ -137,7 +164,12 @@
             placeholder="请选择投标负责人"
             style="width: 100%"
           >
-            <ElOption v-for="u in userOptions" :key="u.id" :label="u.name" :value="u.id" />
+            <ElOption
+              v-for="u in userOptions"
+              :key="u.id"
+              :label="personOptionLabel(u)"
+              :value="u.id"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="分配说明">
@@ -180,24 +212,26 @@
     getBiddingAssignList,
     assignBiddingOwner,
     batchAssignBiddingOwner,
-    getBiddingAssignHistory,
     stageTagMap,
     leadLevelTagMap,
     assignStatusMap,
+    sourceMap,
+    mapMultiLabels,
+    formatRegionsText,
+    BUSINESS_TYPE_OPTIONS,
     type Opportunity
   } from '@/api/opportunity'
   import FilterBar from '@/components/FilterBar/index.vue'
+  import AssignOwnerFilterFields from './components/AssignOwnerFilterFields.vue'
+  import { createAssignOwnerFilterForm, buildAssignOwnerQuery } from './filterQuery'
+  import { useAuth } from '@/composables/useAuth'
   import { getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { personOptionLabel } from '@/utils/importPerson'
   import OpportunityDetail from '@/views/opportunity/list/components/OpportunityDetail.vue'
   import BiddingDetail from '@/views/bidding/list/components/BiddingDetail.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
-  import {
-    buildAssignExportFormatters,
-    assignParentColumns
-  } from '@/views/bidding/shared/assignExportColumns'
-  import { useExcelExport } from '@/composables/useExcelExport'
-  import { listToExportColumns } from '@/components/DynamicForm/exportColumns'
+  import { useAssignOwnerExport } from './useAssignOwnerExport'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
@@ -233,15 +267,28 @@
 
   const loading = ref(false)
   const tableData = ref<Opportunity[]>([])
-  const filterForm = reactive({ code: '', name: '', customerName: '', biddingAssignStatus: '' })
+  // 筛选表单：字段定义、初始值与查询参数组装见 filterQuery.ts
+  const filterForm = reactive(createAssignOwnerFilterForm())
+
+  // 按钮权限：超管恒有全部权限，其余按登录人角色授权的 bidding:assign-owner:* 判定
+  const { hasAuth } = useAuth()
+  // 详情覆盖商机详情、「查看项目」与项目名称链接
+  const canDetail = computed(() => hasAuth('bidding:assign-owner:detail'))
+  // 无批量指定权限时同时隐藏多选列
+  const canBatchAssign = computed(() => hasAuth('bidding:assign-owner:batch-assign'))
+
+  /** 行内是否至少有一个按钮有权限；全无时不提供操作列插槽，整列隐藏 */
+  const hasAnyRowAction = computed(() =>
+    ['detail', 'assign', 'audit-log'].some((a) => hasAuth(`bidding:assign-owner:${a}`))
+  )
 
   // 投标负责人候选：只列启用人员（停用人员不能被指定，服务端同样校验）
-  const userOptions = ref<Array<{ id: number; name: string }>>([])
+  const userOptions = ref<Array<{ id: number; name: string; code?: string }>>([])
 
   async function loadUsers() {
     try {
       const users = await fetchAllPages((p) => getUserList({ status: 1, ...p }))
-      userOptions.value = users.map((u: any) => ({ id: u.id, name: u.name }))
+      userOptions.value = users.map((u: any) => ({ id: u.id, name: u.name, code: u.code || '' }))
     } catch {
       userOptions.value = []
     }
@@ -250,14 +297,7 @@
   const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
 
   /** 筛选条件：列表查询与导出共用，空值不传 */
-  function buildQuery() {
-    return {
-      code: filterForm.code || undefined,
-      name: filterForm.name || undefined,
-      customerName: filterForm.customerName || undefined,
-      biddingAssignStatus: filterForm.biddingAssignStatus || undefined
-    }
-  }
+  const buildQuery = () => buildAssignOwnerQuery(filterForm)
 
   async function fetchList() {
     loading.value = true
@@ -291,7 +331,7 @@
   }
 
   function handleReset() {
-    Object.assign(filterForm, { code: '', name: '', customerName: '', biddingAssignStatus: '' })
+    Object.assign(filterForm, createAssignOwnerFilterForm())
     handleSearch()
   }
 
@@ -300,30 +340,12 @@
     fetchList()
   }
 
-  // 导出：主表列 = 列表当前显示的列（formatter 对齐本页插槽，空状态兜底「待分配」）；接口分页，按当前筛选翻页拉全量
-  const exportFormatters = buildAssignExportFormatters('待分配')
-  const { exporting, progressText, handleExport } = useExcelExport<Opportunity>({
-    fetchAll: () => fetchAllPages((p) => getBiddingAssignList({ ...buildQuery(), ...p })),
-    columns: () =>
-      listToExportColumns(listColumns.value, hiddenCodes.value, exportFormatters, listTagMaps),
-    fileName: '招投标立项分配',
-    mainSheetName: '立项分配',
-    detailSheets: [
-      {
-        name: '立项分配历史',
-        fetch: async (row) => {
-          const { data } = await getBiddingAssignHistory(row.id)
-          return (data || []) as unknown as Record<string, unknown>[]
-        },
-        parentColumns: assignParentColumns,
-        columns: [
-          { prop: 'assigneeName', label: '投标负责人' },
-          { prop: 'remark', label: '分配说明' },
-          { prop: 'operator', label: '操作人' },
-          { prop: 'createTime', label: '分配时间' }
-        ]
-      }
-    ]
+  // 导出：列与明细表定义见 useAssignOwnerExport.ts，按当前筛选与列表显示列导出
+  const { exporting, progressText, handleExport } = useAssignOwnerExport({
+    query: buildQuery,
+    columns: () => listColumns.value,
+    hiddenCodes: () => hiddenCodes.value,
+    tagMaps: listTagMaps
   })
   // 分配/改派弹窗
   const assignVisible = ref(false)
@@ -448,39 +470,13 @@
 </script>
 
 <style lang="scss" scoped>
+  @use '@/assets/styles/mixin.scss' as *;
+
   .assign-owner {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-
-    .filter-card {
-      flex-shrink: 0;
-      border: none !important;
-      box-shadow: none !important;
-      border-radius: 12px;
-
-      :deep(.el-card__body) {
-        padding: 12px 20px;
-      }
-    }
+    // 卡片框架与表格区撑满见公共 mixin；本页另有工具栏与 .pagination-wrap 分页容器
+    @include listPageLayout;
 
     .table-card {
-      flex: 1;
-      border: none !important;
-      box-shadow: none !important;
-      border-radius: 12px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-
-      :deep(.el-card__body) {
-        padding: 20px;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-      }
-
       .table-header {
         flex-shrink: 0;
         margin-bottom: 16px;

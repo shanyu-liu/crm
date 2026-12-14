@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { loc } from '../placementCatalog'
+import { CUSTOMER_CONTACT_PHONE_PATTERN } from '../../../config/customerRules'
 
 export const customerFields = [
   // ===== 客户基本信息：真实业务字段（dictCode 取真实 model key，供配置驱动运行时映射）=====
@@ -147,7 +148,7 @@ export const customerFields = [
     fieldType: 'member',
     placeholder: '添加人员或部门',
     status: 1,
-    remark: '主客户经理之外可再归属多个人员或部门，选部门即该部门及下级的在职人员都算客户经理',
+    remark: '主客户经理之外可再归属多个人员或部门，选部门即该部门及下级的已启用人员都算客户经理',
     createTime: '2026-11-06 09:00:00',
     updateTime: '2026-11-06 09:00:00'
   },
@@ -491,7 +492,8 @@ export const customerFields = [
     ...loc('customer', 'customer_detail', 'key_person'),
     fieldType: 'text',
     placeholder: '请输入手机号或座机',
-    validation: { regexPreset: 'custom', regexCustom: '^(1\\d{10}|0\\d{2,3}-?\\d{7,8})$' },
+    // 与经营单元联系电话同一条规则（config/customerRules）
+    validation: { regexPreset: 'custom', regexCustom: CUSTOMER_CONTACT_PHONE_PATTERN },
     status: 1,
     remark: '关键人联系电话（手机或座机）',
     createTime: '2024-01-05 09:00:00',

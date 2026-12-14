@@ -135,7 +135,7 @@
       return true
     })
     if (oversized.length) {
-      ElMessage.error(`文件「${oversized.join('、')}」超过50MB，已忽略`)
+      ElMessage.error(`文件「${oversized.join('、')}」超过 50MB，已移除`)
       // 从受控列表中剔除超限文件
       fileList.value = kept
     }

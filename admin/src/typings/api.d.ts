@@ -70,8 +70,16 @@ declare namespace Api {
       departmentId: number | null
       department: Department | null
       userRoles: UserRole[]
-      /** 按钮权限码（可选） */
+      /** 权限标识（页面 …:view 与按钮），mock 按档案启用角色的授权实时计算 */
       buttons?: string[]
+      /** 生效中的角色 id（已排除停用角色） */
+      roleIds?: number[]
+      /** 可访问的页面路径（含隐藏子页） */
+      menuPaths?: string[]
+      /** 是否超级管理员（恒有全部权限） */
+      isSuperAdmin?: boolean
+      /** 绑定的人员档案编号 */
+      personId?: number
     }
 
     /** 登录响应 */

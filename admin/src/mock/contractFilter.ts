@@ -90,8 +90,12 @@ export function applyRawContractFilters(list, p = {}) {
       (c) => VOIDED_STATUS_SET.includes(c.status) && Number(c.voidReason) === voidReason
     )
   }
+  // 到期日期按有效到期日筛选：顺延审批通过的顺延到期日期优先（与列表列、导出、详情、到期线索同口径，
+  // 同 config/contractRules.ts 的 contractDueDate；本文件保持零 import，两处须同步）
   if (p.expiryStart || p.expiryEnd) {
-    out = out.filter((c) => inDateRange(c.expiryDate, p.expiryStart, p.expiryEnd))
+    out = out.filter((c) =>
+      inDateRange(c.extendedExpiryDate || c.expiryDate, p.expiryStart, p.expiryEnd)
+    )
   }
   return out
 }

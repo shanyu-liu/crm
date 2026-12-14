@@ -1,13 +1,9 @@
-/** 校验并归一化爬虫平台导入行的抓取时间。 */
+import { isValidCrawlerUrl } from '@/utils/crawlerPlatform'
+
+/** 校验并归一化爬虫平台导入行的平台URL与抓取时间（平台URL与页面表单、服务端同口径）。 */
 export function enrichCrawlerImportRow(payload: Record<string, unknown>): string[] {
   const errors: string[] = []
-  const urlValue = String(payload.url ?? '').trim()
-  try {
-    const url = new URL(urlValue)
-    if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error('invalid url')
-  } catch {
-    errors.push('请输入合法的URL地址')
-  }
+  if (!isValidCrawlerUrl(payload.url)) errors.push('请输入合法的URL地址')
 
   const raw = String(payload.crawlTimes ?? '').trim()
   const times = raw

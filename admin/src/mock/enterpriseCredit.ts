@@ -11,11 +11,11 @@ import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
 import { registerEntityFields } from './auditFieldLabels'
 import { nowDateTime, todayDate } from '@/utils/dataprocess/format'
 // 登录人：仅在函数体内调用
-import { currentUser as loginUser } from './currentUser'
-// 证照借阅权限：仅在函数体内调用（模块顶层不访问），与 biddingMaterial 的双向 import 不触发 TDZ
-import { canAccessLicense } from './biddingMaterial'
+import { currentUser as loginUser, assertActiveUser } from './currentUser'
+// 证照借阅权限与借阅作废：仅在函数体内调用（模块顶层不访问），与 biddingMaterial 的双向 import 不触发 TDZ
+import { canAccessLicense, voidPendingLicenseBorrowsMock } from './biddingMaterial'
 // 以下三个模块均不 import 本模块，顶层调用其注册函数无循环依赖
-import { alignPersonIdsByName } from './organization'
+import { alignPersonIdsByName, getUserCodeByIdMock, getUserNameByIdMock } from './organization'
 import { registerDictItemUsageCounter } from './dict/itemMappingCrud'
 import {
   LICENSE_TYPE_DICT,
@@ -41,7 +41,7 @@ const CREDIT_ENTITY = {
 // 企业资信各子模块审计字段中文名（字段为六类并集，diffFields 只遍历提交字段，全集安全）
 const CREDIT_FIELD_LABELS = {
   // 企业基础信息
-  companyName: '企业名称',
+  companyName: '公司名称',
   creditCode: '统一社会信用代码',
   legalPerson: '法定代表人',
   registerAddress: '注册地址',
@@ -56,8 +56,8 @@ const CREDIT_FIELD_LABELS = {
   licenseName: '证照名称',
   licenseNo: '证照编号',
   issuer: '发证机关',
-  validStart: '有效期起',
-  validEnd: '有效期止'
+  validStart: '有效期起始',
+  validEnd: '有效期截止'
 }
 
 // 各子模块各自注册同一份字段标签
@@ -76,7 +76,9 @@ registerEntityFields(CREDIT_ENTITY.basic, {
 registerEntityFields(CREDIT_ENTITY.license, {
   subjectName: '归属主体',
   issueDate: '发证日期',
-  licenseFile: '证照扫描件'
+  licenseFile: '证照扫描件',
+  // 负责人同归属主体：只登记名称侧，ownerId 登记了只会显示裸数字
+  ownerName: '负责人'
 })
 
 // ==================== 企业基础信息（投标主体）====================
@@ -1284,7 +1286,7 @@ mockCreditLicenses.push(
 // 业务编号补齐（XY-年月-流水-校验位）
 stampBizCode(mockCreditBasics, 'credit')
 
-// 创建人 ID：种子只记了上传人姓名，按用户档案对齐（到期待办派给创建人）
+// 创建人 ID：种子只记了上传人姓名，按用户档案对齐（到期待办派给创建人；种子负责人留空）
 alignPersonIdsByName(mockCreditLicenses, [['creatorId', 'uploader']])
 
 // 证照类型字典项的引用数 = 用到该类型或其下级类型的证照条数
@@ -1301,6 +1303,11 @@ registerDictItemUsageCounter(
 bindLicenseExpirySource(() =>
   mockCreditLicenses.map((l) => ({ ...l, subjectName: subjectNameOf(l.subjectId) }))
 )
+
+/** 负责人姓名按 ownerId 实时取档案（人员改名后跟随）；档案查不到时用保存时的姓名兜底 */
+function ownerNameOf(l) {
+  return l.ownerId ? getUserNameByIdMock(l.ownerId) || l.ownerName || '' : ''
+}
 
 /** 证照对外形态：类型编码派生显示名称，审计日志与列表都显示名称而非编码 */
 function withLicenseTypeName(l) {
@@ -1325,12 +1332,13 @@ const LICENSE_REQUIRED = [
   ['licenseNo', '请输入证照编号'],
   ['issuer', '请输入发证机关'],
   ['subjectId', '请选择归属主体'],
-  ['validStart', '请选择有效期起'],
-  ['validEnd', '请选择有效期止'],
+  ['issueDate', '请选择发证日期'],
+  ['validStart', '请选择有效期起始'],
+  ['validEnd', '请选择有效期截止'],
   ['licenseFile', '请上传证照扫描件']
 ]
 
-/** 证照必填校验（校验合并后的完整记录），归属主体必须是存在的投标主体 */
+/** 证照必填校验（校验合并后的完整记录），归属主体必须是存在的投标主体，有效期截止不早于起始 */
 function assertLicenseFields(l) {
   LICENSE_REQUIRED.forEach(([key, msg]) => {
     if (l[key] === null || l[key] === undefined || String(l[key]).trim() === '')
@@ -1338,12 +1346,65 @@ function assertLicenseFields(l) {
   })
   if (!mockCreditBasics.some((b) => b.id === Number(l.subjectId)))
     throw new Error('归属主体不存在，请重新选择')
+  // 只比日期部分（YYYY-MM-DD 可直接按字符串比较）；截止早于起始会让状态直接判为「已过期」
+  if (String(l.validEnd).slice(0, 10) < String(l.validStart).slice(0, 10))
+    throw new Error('有效期截止不能早于有效期起始')
 }
 
-/** 审计用快照：证照类型记名称，日志里不出现编码 */
+/**
+ * 解析证照负责人：为空存 null（只派创建人）；非空须为启用人员，姓名按档案取，不采信前端回传的姓名
+ * @param ownerId 提交的负责人编号
+ */
+function resolveLicenseOwner(ownerId) {
+  if (ownerId === null || ownerId === undefined || ownerId === '') return { id: null, name: '' }
+  assertOwnerIdFormat(ownerId)
+  return { id: Number(ownerId), name: assertActiveUser(ownerId, '负责人') }
+}
+
+/**
+ * 负责人编号格式校验：只认正整数（number 或纯数字串）
+ * Number(true)、Number([12])、'0x0C' 之类都会被转成看似合法的编号，新增、编辑共用同一口径
+ * @param ownerId 非空的负责人编号
+ */
+function assertOwnerIdFormat(ownerId) {
+  const valid =
+    (typeof ownerId === 'number' && Number.isInteger(ownerId) && ownerId > 0) ||
+    (typeof ownerId === 'string' && /^[1-9]\d*$/.test(ownerId))
+  if (!valid) throw new Error('负责人编号格式不正确')
+}
+
+/**
+ * 编辑时处理负责人：没变就从补丁里去掉（沿用原值，原负责人已停用也保留）；
+ * 换人时校验新负责人已启用，并按档案补上姓名，审计日志记「负责人：旧 → 新」
+ * @param patch 编辑补丁（就地修改）
+ * @param current 改动前的证照
+ */
+function applyLicenseOwnerPatch(patch, current) {
+  const empty = (v) => v === null || v === undefined || v === ''
+  // 先校验格式再比较：否则 true、'0x01' 会被 Number() 判成「没变」而绕过校验
+  if (!empty(patch.ownerId)) assertOwnerIdFormat(patch.ownerId)
+  const unchanged = empty(patch.ownerId)
+    ? empty(current.ownerId)
+    : Number(patch.ownerId) === Number(current.ownerId)
+  if (unchanged) {
+    delete patch.ownerId
+    return
+  }
+  const owner = resolveLicenseOwner(patch.ownerId)
+  patch.ownerId = owner.id
+  patch.ownerName = owner.name
+}
+
+/** 审计用快照：证照类型记名称，日志里不出现编码；负责人记「姓名（工号）」 */
 function licenseAuditView(l) {
   // 只转换已有的键：编辑 diff 只遍历提交的键，凭空补出 licenseType 会多记一条「改为空」
-  return 'licenseType' in l ? { ...l, licenseType: getLicenseTypePathName(l.licenseType) } : l
+  let view = 'licenseType' in l ? { ...l, licenseType: getLicenseTypePathName(l.licenseType) } : l
+  // 负责人带工号：两人同名时换负责人，日志也能看出换了人（认人按档案编号，不按姓名）
+  if ('ownerName' in view && view.ownerId) {
+    const code = getUserCodeByIdMock(view.ownerId)
+    if (code) view = { ...view, ownerName: `${view.ownerName}（${code}）` }
+  }
+  return view
 }
 
 let nextBasicId = 105
@@ -1398,6 +1459,31 @@ function assertBranches(branches) {
   if (invalid) throw new Error('请完善分支机构的公司名称与所属省份')
 }
 
+// 投标主体必填与长度（与表单编排 credit_basic 同口径）：[键, 必填提示, 最小长度, 最大长度, 长度提示]
+const BASIC_RULES = [
+  // 公司名称沿用表单通用提示，长度不足与超长分两条提示
+  ['companyName', '请填写公司名称', 2, 100, ['至少2个字符', '至多100个字符']],
+  ['creditCode', '请输入统一社会信用代码', 18, 18, '统一社会信用代码须为 18 位'],
+  ['legalPerson', '请输入法定代表人', 0, 50, '法定代表人不能超过 50 个字'],
+  ['registerAddress', '请输入注册地址', 0, 200, '注册地址不能超过 200 个字'],
+  ['businessScope', '请输入经营范围', 0, 2000, '经营范围不能超过 2000 个字'],
+  ['licenseFile', '请上传营业执照', 0, 0, '']
+]
+
+/** 投标主体必填与长度校验（校验合并后的完整记录）；信用代码按查重同一口径去空白后计位数 */
+function assertBasicFields(b) {
+  BASIC_RULES.forEach(([key, requiredMsg, min, max, lengthMsg]) => {
+    const text =
+      key === 'creditCode' ? normalizeCreditCode(b?.[key]) : String(b?.[key] ?? '').trim()
+    if (!text) throw new Error(requiredMsg)
+    if (!max) return
+    // 长度提示可为单条，或 [不足提示, 超长提示] 两条
+    const [shortMsg, longMsg] = Array.isArray(lengthMsg) ? lengthMsg : [lengthMsg, lengthMsg]
+    if (text.length < min) throw new Error(shortMsg)
+    if (text.length > max) throw new Error(longMsg)
+  })
+}
+
 // ==================== 企业基础信息 ====================
 export function getBasicListMock(params = {}) {
   let list = [...mockCreditBasics]
@@ -1408,6 +1494,7 @@ export function getBasicListMock(params = {}) {
   return paginate(list, params)
 }
 export function addBasicMock(data) {
+  assertBasicFields(data)
   assertBranches(data?.branches)
   const code = normalizeCreditCode(data?.creditCode)
   if (code && mockCreditBasics.some((b) => normalizeCreditCode(b.creditCode) === code))
@@ -1436,6 +1523,8 @@ export function addBasicMock(data) {
 export function updateBasicMock(id, data) {
   const i = mockCreditBasics.findIndex((b) => b.id === id)
   if (i === -1) throw new Error('企业基础信息不存在')
+  // 必填按合并后的记录校验：未提交的字段沿用原值
+  assertBasicFields({ ...mockCreditBasics[i], ...data })
   assertBranches(data?.branches)
   // 编辑同样查重（排除自身），与新增同一归一口径；未提交该字段时不查
   const code = normalizeCreditCode(data?.creditCode)
@@ -1500,6 +1589,7 @@ export function getLicenseListMock(params = {}) {
   paged.list = paged.list.map((l) => ({
     ...withLicenseTypeName(l),
     subjectCode: mockCreditBasics.find((b) => b.id === Number(l.subjectId))?.code || '',
+    ownerName: ownerNameOf(l),
     // 下载权限按当前用户借阅状态读取时派生（借阅状态/期限随时变化，不落种子）；预览不受限
     canDownload: canAccessLicense(l.id)
   }))
@@ -1529,10 +1619,12 @@ export function addLicenseMock(data) {
     canDownload,
     creatorId,
     creatorName,
+    ownerName,
     ...rest
   } = data || {}
   assertLicenseType(rest.licenseType)
   assertLicenseFields(rest)
+  const owner = resolveLicenseOwner(rest.ownerId)
   const actor = loginUser()
   const item = {
     ...rest,
@@ -1541,6 +1633,8 @@ export function addLicenseMock(data) {
     id: nextLicenseId++,
     creatorId: actor.id,
     uploader: actor.name,
+    ownerId: owner.id,
+    ownerName: owner.name,
     updater: actor.name,
     createTime: now(),
     updateTime: now()
@@ -1572,10 +1666,12 @@ export function updateLicenseMock(id, data) {
     creatorId,
     creatorName,
     uploader,
+    ownerName,
     ...patch
   } = data || {}
   const current = mockCreditLicenses[i]
   if ('licenseType' in patch) assertLicenseType(patch.licenseType, current.licenseType)
+  if ('ownerId' in patch) applyLicenseOwnerPatch(patch, current)
   // 必填按合并后的记录校验：未提交的字段沿用原值
   assertLicenseFields({ ...current, ...patch })
   // 主体名称由服务端按编号取，不采用前端传来的名称
@@ -1593,9 +1689,10 @@ export function updateLicenseMock(id, data) {
     licenseAuditView({ ...before, subjectName: subjectNameOf(before.subjectId) }),
     licenseAuditView(patch)
   )
-  // 仍在窗口内才保留同截止日的待办；改了类型落到窗口外（或类型不提醒）也要关
+  // 仍在窗口内才保留当前创建人、负责人同截止日的待办（换了负责人时旧负责人的待办随之关闭）；
+  // 改了类型落到窗口外（或类型不提醒）全部关闭
   const saved = mockCreditLicenses[i]
-  closeLicenseExpiryRemindersMock(id, isLicenseInExpiryWindow(saved) ? saved.validEnd : undefined)
+  closeLicenseExpiryRemindersMock(id, isLicenseInExpiryWindow(saved) ? saved : undefined)
   scanLicenseExpiryMock()
   return withLicenseTypeName(mockCreditLicenses[i])
 }
@@ -1615,6 +1712,8 @@ export function deleteLicenseMock(id) {
   })
   // 证照没了，未处理的到期待办一并关闭
   closeLicenseExpiryRemindersMock(id)
+  // 待审批的借阅申请一并作废：审批通过后已无文件可下载，审批中心不能再处理
+  voidPendingLicenseBorrowsMock(id)
   return true
 }
 /** 证照详情（工作台到期待办「查看详情」用），口径与列表行一致 */
@@ -1627,6 +1726,7 @@ export function getLicenseDetailMock(id) {
     updater: l.updater || l.uploader,
     licenseStatus: calcLicenseStatus(l.validEnd),
     subjectCode: mockCreditBasics.find((b) => b.id === Number(l.subjectId))?.code || '',
+    ownerName: ownerNameOf(l),
     canDownload: canAccessLicense(l.id)
   }
 }

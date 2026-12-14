@@ -15,10 +15,22 @@ test('商机创建负责人始终取当前创建人，不读取自动分配规�
   )
 })
 
-test('商机转化状态按已转招投标、审批中、已驳回和未发起派生', () => {
+test('创建人无人员档案时商机无负责人，分配状态为待分配', () => {
+  assert.deepEqual(resolveOpportunityOwnerOnCreate({}, null, '市场专员'), {
+    ownerId: null,
+    ownerName: '',
+    assignStatus: 1
+  })
+})
+
+test('商机转化状态按已转招投标、审批中、已驳回、已撤回和未发起派生', () => {
   assert.equal(opportunityConvertStateOf({ stage: 4 }), 'converted')
   assert.equal(opportunityConvertStateOf({ stage: 3, convertApprovalStatus: '审批中' }), 'pending')
   assert.equal(opportunityConvertStateOf({ stage: 3, convertApprovalStatus: '已驳回' }), 'rejected')
+  assert.equal(
+    opportunityConvertStateOf({ stage: 3, convertApprovalStatus: '已撤回' }),
+    'withdrawn'
+  )
   assert.equal(opportunityConvertStateOf({ stage: 3 }), 'none')
 })
 

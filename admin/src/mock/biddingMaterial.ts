@@ -7,7 +7,7 @@
  * - 列表统一返回 { list, pagination: { page, pageSize, total } }
  */
 
-import { recordAudit, getAuditOperator } from './auditLog'
+import { recordAudit, getAuditOperator, SYSTEM_OPERATOR } from './auditLog'
 import type { AuditFieldChange } from './auditLog'
 import { registerAuditBaseline } from './auditBaseline'
 import { stampBizCode, nextBizCode, matchBizCode } from './bizCode'
@@ -363,6 +363,12 @@ backfillHandlerIdsByUniqueName(
 )
 // 业务编号补齐（CL-年月-流水-校验位）：材料无 createTime，年月取自 uploadTime
 stampBizCode(mockMaterials, 'material', { timeField: 'uploadTime', codeField: 'materialCode' })
+// 种子审核结果快照：操作日志基线的 derive 只反映种子初始事实，运行时撤回、重新提交、审核由 recordAudit 记录，
+// 否则重新提交后派生的驳回记录会消失、再审核通过又与运行时日志重复
+mockMaterials.forEach((m) => {
+  m.seedAuditStatus = m.auditStatus
+  m.seedAuditor = m.auditor
+})
 
 // 自增起点取现有最大 id 之后：补全种子占到 21，写死 20 会撞号
 let nextMaterialId = Math.max(0, ...mockMaterials.map((m) => m.id)) + 1
@@ -645,13 +651,14 @@ export function getCategoryListMock() {
 }
 
 /**
- * 分类名称校验（与页面同口径）：必填、去首尾空格，同一上级下不重名
+ * 分类名称校验（与页面同口径）：必填、去首尾空格、不超过 50 个字，同一上级下不重名
  * @param exceptId 编辑时排除自身
  * @returns 去空格后的名称
  */
 function assertCategoryName(name, parentId, exceptId) {
   const trimmed = String(name ?? '').trim()
   if (!trimmed) throw new Error('分类名称不能为空')
+  if (trimmed.length > 50) throw new Error('分类名称不能超过 50 个字')
   const dup = mockCategories.some(
     (c) => c.id !== exceptId && (c.parentId ?? null) === (parentId ?? null) && c.name === trimmed
   )
@@ -737,7 +744,7 @@ export function deleteCategoryMock(id) {
 
 // ==================== 材料 ====================
 
-/** 正式材料库列表（仅已通过、未删除；按分类可含子级筛选） */
+/** 知识库列表（仅已通过、未删除；按分类可含子级筛选） */
 export function getMaterialListMock(params = {}) {
   const { categoryId, name, page = 1, pageSize = 20 } = params || {}
   let list = mockMaterials.filter((m) => !m.deleted && m.auditStatus === AUDIT_APPROVED)
@@ -810,10 +817,10 @@ export function uploadMaterialMock(data) {
   return withCategoryName(newMaterial)
 }
 
-/** 上传审核记录（待审核、已通过、已驳回；已通过记录只读查看） */
+/** 上传审核记录（待审核、已通过、已驳回、已撤回，未删除；已驳回、已撤回的可删除进回收站） */
 export function getAuditListMock(params = {}) {
   const { auditStatus, name, page = 1, pageSize = 20 } = params || {}
-  let list = mockMaterials.filter((m) => !m.deleted && m.auditStatus !== '已撤回')
+  let list = mockMaterials.filter((m) => !m.deleted)
   if (auditStatus) list = list.filter((m) => m.auditStatus === auditStatus)
   if (String(name ?? '').trim()) list = list.filter((m) => textHit(m.materialName, name))
   list.sort(byUploadTimeDesc)
@@ -838,6 +845,8 @@ export function auditMaterialMock(id, data) {
   const pass = !!data?.pass
   const remark = String(data?.auditRemark ?? '').trim()
   if (!pass && !remark) throw new Error('驳回理由不能为空')
+  // 驳回理由长度上限与前端驳回弹窗一致
+  if (!pass && remark.length > 200) throw new Error('驳回理由不能超过 200 字')
   // 改写前拷贝：日志出审核状态/审核人/审核时间/审核意见前后值
   const before = { ...material }
   material.auditStatus = pass ? AUDIT_APPROVED : AUDIT_REJECTED
@@ -852,7 +861,7 @@ export function auditMaterialMock(id, data) {
     entityName: material.materialName,
     action: 'status',
     summary: pass
-      ? `材料上传审核通过：「${material.materialName}」进入正式材料库`
+      ? `材料上传审核通过：「${material.materialName}」进入知识库`
       : `材料上传审核驳回：「${material.materialName}」，驳回理由：${material.auditRemark}`,
     before,
     after: material
@@ -861,7 +870,7 @@ export function auditMaterialMock(id, data) {
 }
 
 /** 申请人撤回尚未审核的材料上传，撤回后材料不再进入审核队列。 */
-export function withdrawMaterialAuditMock(id, _operatorId) {
+export function withdrawMaterialAuditMock(id, _operatorId?) {
   const material = mockMaterials.find((m) => m.id === Number(id))
   if (!material || material.deleted) throw new Error('材料不存在')
   if (material.auditStatus !== AUDIT_PENDING) throw new Error('仅待审核材料可撤回')
@@ -873,7 +882,7 @@ export function withdrawMaterialAuditMock(id, _operatorId) {
     me.id == null ||
     Number(material.uploaderId) !== Number(me.id)
   ) {
-    throw new Error('仅申请人本人可撤回')
+    throw new Error('仅上传人本人可撤回')
   }
   const before = { ...material }
   material.auditStatus = '已撤回'
@@ -894,14 +903,64 @@ export function withdrawMaterialAuditMock(id, _operatorId) {
 }
 
 /**
+ * 上传人重新提交已驳回、已撤回的材料审核：材料编号不变，重新进入审核队列
+ * （修改内容走编辑接口，先改后提交）
+ */
+export function resubmitMaterialAuditMock(id) {
+  const material = mockMaterials.find((m) => m.id === Number(id))
+  if (!material || material.deleted) throw new Error('材料不存在')
+  if (material.auditStatus !== AUDIT_REJECTED && material.auditStatus !== '已撤回') {
+    throw new Error('仅已驳回、已撤回的材料可重新提交')
+  }
+  const me = viewer()
+  // 与撤回同口径：只按上传人编号认人，缺编号一律拒绝
+  if (
+    material.uploaderId == null ||
+    me.id == null ||
+    Number(material.uploaderId) !== Number(me.id)
+  ) {
+    throw new Error('仅上传人本人可重新提交')
+  }
+  const before = { ...material }
+  material.auditStatus = AUDIT_PENDING
+  material.auditor = ''
+  material.auditorId = null
+  material.auditTime = ''
+  material.auditRemark = ''
+  // 审批中心按此显示提交时间；上传时间保持首次上传
+  material.submitTime = nowDateTime()
+  recordAudit({
+    entityType: 'biddingMaterial',
+    entityId: material.id,
+    entityName: material.materialName,
+    action: 'status',
+    summary: `重新提交材料审核：「${material.materialName}」`,
+    before,
+    after: material
+  })
+  return withCategoryName(material)
+}
+
+/**
  * 编辑材料元信息（仅材料名称、所属分类、材料说明可改；
  * 文件格式/大小/上传人/上传时间等派生字段不可改，审核状态保持不变）
  */
 export function updateMaterialMock(id, data) {
   const material = mockMaterials.find((m) => m.id === Number(id))
   if (!material) throw new Error('材料不存在')
-  // 上传审核在途：审核人看的是实时材料，改了就不是提交时那份（前端编辑入口只对已通过材料开放，此处兜底）
+  // 上传审核在途：审核人看的是实时材料，改了就不是提交时那份（前端编辑入口只对已通过、已驳回、已撤回材料开放，此处兜底）
   if (material.auditStatus === AUDIT_PENDING) throw new Error('材料审核中，审核完成前不可修改')
+  // 已驳回、已撤回的材料只允许上传人本人修改：与重新提交同口径，只按上传人编号认人，缺编号一律拒绝
+  if (material.auditStatus === AUDIT_REJECTED || material.auditStatus === '已撤回') {
+    const me = viewer()
+    if (
+      material.uploaderId == null ||
+      me.id == null ||
+      Number(material.uploaderId) !== Number(me.id)
+    ) {
+      throw new Error('仅上传人本人可修改已驳回、已撤回的材料')
+    }
+  }
   // 变更前快照，用于字段级差异比对
   const before = { ...material }
   // 校验合并后的值：未提交的字段沿用原值，名称/分类/说明与上传同口径
@@ -1156,11 +1215,10 @@ function canDownloadBorrow(b, user = viewer(), today = todayDateStr()) {
 
 /**
  * 借阅记录是否在当前查看人的数据范围内：本人看自己的，上级（所在部门或上级部门负责人）看下属的，超管看全部
- * 按人员编号匹配；申请人编号缺失的存量记录按姓名认本人
+ * 认人只按人员编号；申请人编号缺失的存量记录（重名或档案查无此人）只有超级管理员可见
  */
 function inBorrowScope(b, user = viewer()) {
-  // 兼容缺少人员编号的历史数据：只允许按姓名认本人，无法据此推断上下级。
-  if (b.applicantId == null) return user.isAdmin || (!!b.applicant && b.applicant === user.name)
+  if (b.applicantId == null) return user.isAdmin
   return canAccessUserData(
     { id: user.id, isSuperAdmin: user.isAdmin },
     b.applicantId,
@@ -1253,6 +1311,40 @@ export function withdrawBorrowMock(id, _operatorId) {
   return true
 }
 
+/** 证照删除导致借阅申请作废时记录的驳回理由（借阅记录「驳回理由」列与审批中心审批记录展示） */
+export const BORROW_VOID_REMARK = '借阅证照已删除，申请自动作废'
+
+/**
+ * 证照删除时作废其名下「待审批」的借阅申请：状态落「已驳回」（工作台叫法同名），
+ * 审批人记「系统」、不记处理人编号，审批中心与借阅审批接口均按「该审批已被处理」拦截。
+ * 由 deleteLicenseMock 在证照移除后调用（函数体内调用，双向 import 不触发 TDZ）
+ * @returns 作废的申请条数
+ */
+export function voidPendingLicenseBorrowsMock(licenseId) {
+  const pending = mockBorrows.filter(
+    (b) => Number(b.materialId) === Number(licenseId) && b.status === BORROW_PENDING
+  )
+  pending.forEach((borrow) => {
+    const before = borrowLogView(borrow)
+    borrow.status = BORROW_REJECTED
+    borrow.approver = SYSTEM_OPERATOR
+    borrow.handlerId = null
+    borrow.approveTime = nowDateTime()
+    borrow.approveRemark = BORROW_VOID_REMARK
+    recordAudit({
+      entityType: 'creditLicense',
+      entityId: borrow.materialId,
+      entityName: borrow.licenseName,
+      action: 'action',
+      operator: SYSTEM_OPERATOR,
+      summary: `证照已删除，借阅申请自动作废：「${borrow.licenseName}」，申请人：${borrow.applicant}`,
+      before,
+      after: borrowLogView(borrow)
+    })
+  })
+  return pending.length
+}
+
 // ==================== 操作日志基线登记 ====================
 registerAuditBaseline('biddingMaterial', {
   records: () => mockMaterials,
@@ -1265,15 +1357,17 @@ registerAuditBaseline('biddingMaterial', {
   // 材料 auditStatus：待审核 → 已通过 / 已驳回；deleted 为软删除（回收站）
   derive: (m) => {
     const acts = []
-    // 审核有真实 auditor 字段，直接用它当操作人（不继承上传人）
-    const auditor = m.auditor || '超级管理员'
-    if (m.auditStatus === AUDIT_APPROVED) {
+    // 审核有真实 auditor 字段，直接用它当操作人（不继承上传人）；
+    // 种子读加载期快照（运行时撤回、重新提交、审核由 recordAudit 记录），运行时上传的材料有新增日志、基线让位
+    const auditStatus = m.seedAuditStatus ?? m.auditStatus
+    const auditor = (m.seedAuditStatus != null ? m.seedAuditor : m.auditor) || '超级管理员'
+    if (auditStatus === AUDIT_APPROVED) {
       acts.push({
         action: 'action',
         operator: auditor,
         summary: `审核通过标书材料「${m.materialName}」`
       })
-    } else if (m.auditStatus === AUDIT_REJECTED) {
+    } else if (auditStatus === AUDIT_REJECTED) {
       acts.push({
         action: 'action',
         operator: auditor,
@@ -1291,7 +1385,15 @@ registerAuditBaseline('biddingMaterial', {
     return acts
   },
   // 审核结果由 derive 的审核动作承载；上传时的材料只有待审核状态，不该在快照里就显示审核意见
-  snapshotExclude: ['auditStatus', 'auditor', 'auditTime', 'auditRemark']
+  // seedAuditStatus / seedAuditor 是加载期内部快照，不属于材料字段
+  snapshotExclude: [
+    'auditStatus',
+    'auditor',
+    'auditTime',
+    'auditRemark',
+    'seedAuditStatus',
+    'seedAuditor'
+  ]
 })
 
 registerAuditBaseline('biddingMaterialCategory', {
