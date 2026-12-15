@@ -171,7 +171,7 @@
         <mxCell id="n_s5_effective" value="合同生效" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="flow_root">
           <mxGeometry x="3155" y="1030" width="150" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="n_s5_maintain" value="续签/顺延/变更/作废/终止&lt;br&gt;原件与扫描件归档审批" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="flow_root">
+        <mxCell id="n_s5_maintain" value="续签/顺延/变更/作废/终止&lt;br&gt;原件与扫描件归档" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="flow_root">
           <mxGeometry x="3340" y="802" width="200" height="46" as="geometry" />
         </mxCell>
         <!-- 节点：⑥再生线索 -->

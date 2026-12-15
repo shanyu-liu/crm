@@ -83,7 +83,7 @@
         <mxCell id="t22" value="22. 进入财务审批人“待我审批”（审批节点按审批流程配置）" style="text;html=1;align=center;verticalAlign=bottom;whiteSpace=wrap;fontSize=11;" vertex="1" parent="1"><mxGeometry x="390" y="1562" width="220" height="56" as="geometry"/></mxCell>
         <!-- 三、超期反馈审批 -->
         <mxCell id="f3" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=22;fontSize=11;fontStyle=1;fillColor=none;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="20" y="1650" width="1740" height="670" as="geometry"/></mxCell>
-        <mxCell id="g3" value="[审批通过：在审批中心或费用详情“审批流程”分区处理]" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;" vertex="1" parent="1"><mxGeometry x="80" y="1652" width="900" height="20" as="geometry"/></mxCell>
+        <mxCell id="g3" value="[审批通过：在工作台审批中心处理，费用详情“审批流程”分区只能查看]" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;" vertex="1" parent="1"><mxGeometry x="80" y="1652" width="900" height="20" as="geometry"/></mxCell>
         <mxCell id="m23" style="endArrow=block;endFill=1;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="380" y="1720" as="sourcePoint"/><mxPoint x="620" y="1720" as="targetPoint"/></mxGeometry></mxCell>
         <mxCell id="t23" value="23. 审批通过" style="text;html=1;align=center;verticalAlign=bottom;whiteSpace=wrap;fontSize=11;" vertex="1" parent="1"><mxGeometry x="390" y="1676" width="220" height="42" as="geometry"/></mxCell>
         <mxCell id="m24" style="endArrow=block;endFill=1;html=1;" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="620" y="1770" as="sourcePoint"/><mxPoint x="1340" y="1770" as="targetPoint"/></mxGeometry></mxCell>
