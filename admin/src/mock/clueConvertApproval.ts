@@ -11,7 +11,7 @@
  * 依赖方向：clue.ts → 本文件（registerClueConvertTarget 注册适配器），本文件不 import clue.ts，
  * 反向 import 会成环并撞 mockClues 的 TDZ（见 crm-mock-reverse-import-tdz）。
  */
-import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
+import { recordAudit } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { isClueConvertLocked } from '@/utils/convertApproval'
 // 审批人取配置、处理人校验走统一底座；两者只在函数体内调用 organization，不在顶层求值
@@ -182,12 +182,14 @@ export function submitClueConvertMock(id, data = {}) {
     adapter?.findDuplicates?.(unit.customerId, opportunityFields.contactName) || []
   const resubmit = clue.convertApprovalStatus === '已驳回'
   const before = { ...clue }
+  // 提交人姓名与编号同取 currentUser()，编号为人员档案编号（撤回按它认人），不存登录账号编号
+  const me = currentUser()
   const req = createRequest(
     clue,
     { ...unit, opportunityFields },
-    getAuditOperator(),
+    me.name,
     nowDateTime(),
-    getAuditOperatorId(),
+    me.id,
     duplicateMatches
   )
   clue.convertApprovalStatus = '审批中'

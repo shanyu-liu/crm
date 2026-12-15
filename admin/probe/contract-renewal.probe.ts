@@ -1,7 +1,7 @@
 // 合同续签/顺延/送审完整性/详情审批流可见 探针
 //
 // 覆盖 2026-11 一批修复：顺延接入「合同顺延」审批（通过回写顺延到期日期、驳回不改、审批结束可再发起）；
-// 续签改为由原合同起拟一份新合同（renewSourceId，同一原合同只能有一份未失效续签）；
+// 续签改为由原合同起拟一份新合同（renewSourceId，同一原合同可多次续签）；
 // 提交审批按编排+联动规则核对必填；合同详情「审批流程」可见审批/作废/终止/顺延全部审批单。
 // mock 全 @ts-nocheck，上述行为四种静态检查都查不出，必须实跑。
 
@@ -265,11 +265,9 @@ function checkRenew() {
   const row = renewals(src).find((r: any) => r.renewType === '续签')
   eq(row?.renewContractId, draft, '原合同续签 Tab 出现续签合同行')
   eq(row?.status, '未提交', '续签行状态取续签合同状态')
-  throws(
-    () => create({ name: '重复续签', renewSourceId: src }),
-    '同一原合同不能重复续签',
-    '不能重复发起'
-  )
+  // 同一原合同可多次续签：已有未失效续签合同时仍可再起拟一份
+  const second = create({ name: '第二份续签', renewSourceId: src })
+  ok(Number(second) > 0, '同一原合同可多次续签')
   // 编辑不能改关联
   call('PUT', '/admin/crm/contract/update', { data: { ...detail(draft), renewSourceId: 99999 } })
   eq(detail(draft).renewSourceId, src, '编辑不能改续签关联')
@@ -277,7 +275,8 @@ function checkRenew() {
   POST(`/admin/crm/contract/submit-approval/${draft}`)
   eq(current(draft)?.flowType, '合同审批', '续签合同送合同审批')
   runApproval(draft, '通过')
-  const renewRow = renewals(src).find((r: any) => r.renewType === '续签')
+  // 多份续签并存，按续签合同 id 取本条行
+  const renewRow = renewals(src).find((r: any) => r.renewContractId === draft)
   eq(renewRow?.status, '审批通过', '续签行随合同审批通过')
   // 续签合同作废后可再续签
   POST(`/admin/crm/contract/apply-void/${draft}`, { voidReason: 1, voidReasonDesc: '探针作废' })

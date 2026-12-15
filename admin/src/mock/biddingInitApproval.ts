@@ -13,7 +13,7 @@
  * 依赖方向：bidding.ts → 本文件（registerInitApprovalTarget 注册适配器），本文件只 import auditLog。
  * 反向 import bidding.ts 会成环并撞 mockBiddings 的 TDZ（见 crm-mock-reverse-import-tdz）。
  */
-import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
+import { recordAudit } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
 // 审批人取配置、处理人校验走统一底座；两者只在函数体内调用 organization，不在顶层求值
 import { getNodeApprover } from './approverConfig'
@@ -158,7 +158,9 @@ export function submitInitApproval(record) {
   const resubmit = record.approvalStatus === '已驳回'
   // 改写前拷贝：日志出「项目状态：待提交/已驳回 → 已提交」
   const before = { ...record }
-  const req = createRequest(record, getAuditOperator(), nowText(), getAuditOperatorId())
+  // 提交人姓名与编号同取 currentUser()，编号为人员档案编号（撤回按它认人），不存登录账号编号：两套编号不同源
+  const me = currentUser()
+  const req = createRequest(record, me.name, nowText(), me.id)
   record.approvalStatus = '已提交'
   const first = req.nodes[0]
   recordAudit({

@@ -22,6 +22,7 @@
       joinNames(entity.deliveryDeptNames)
     }}</template>
     <template #detail:marketUserId="{ entity }">{{ entity.marketUserName || '-' }}</template>
+    <template #detail:archivistId="{ entity }">{{ entity.archivistName || '-' }}</template>
     <template #detail:performanceBond="{ entity }">{{
       formatYuan(entity.performanceBond)
     }}</template>

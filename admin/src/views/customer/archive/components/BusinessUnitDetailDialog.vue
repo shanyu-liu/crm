@@ -70,6 +70,41 @@
               row.name
             }}</ElButton>
           </template>
+          <!-- 合同状态列：与合同列表同口径（扫描件已归档显示为审批通过，配色一致，后附在审标记） -->
+          <template #col:status="{ row }">
+            <div class="contract-status-tags">
+              <ElTag
+                :type="contractStatusTagMap[getContractStatusDisplay(row.status)]"
+                :style="contractStatusTagStyle(row.status)"
+                size="small"
+                disable-transitions
+                >{{ getContractStatusDisplay(row.status) }}</ElTag
+              >
+              <ApprovalStatusBadge v-if="row.pendingAction" :status="row.pendingAction" />
+            </div>
+          </template>
+          <!-- 归档状态列：与合同列表同口径，扫描件/原件归档各一个标签，都没有时显示「未归档」 -->
+          <template #col:archiveStatus="{ row }">
+            <div class="contract-status-tags">
+              <ElTag
+                v-for="label in getContractArchiveLabels(row)"
+                :key="label"
+                type="success"
+                size="small"
+                disable-transitions
+              >
+                {{ label }}
+              </ElTag>
+              <ElTag
+                v-if="!getContractArchiveLabels(row).length"
+                type="info"
+                size="small"
+                disable-transitions
+              >
+                未归档
+              </ElTag>
+            </div>
+          </template>
         </DynamicTable>
       </DetailSection>
 
@@ -127,7 +162,15 @@
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ApprovalFlow from '@/components/business/ApprovalFlow/index.vue'
+  import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
   import type { ApprovalFlowInstance } from '@/api/approvalFlow'
+  // 合同状态/归档状态展示口径与合同列表共用
+  import {
+    CONTRACT_STATUS_TAG as contractStatusTagMap,
+    contractStatusTagStyle,
+    getContractStatusDisplay,
+    getContractArchiveLabels
+  } from '@/config/contractRules'
   import ApprovalStatusTag from './ApprovalStatusTag.vue'
   import { getBusinessUnitApprovalFlows } from './keyPersonApproval'
 
@@ -205,5 +248,13 @@
 
     // 业务量分组：一组一块，组内指标同行横向对照。
     // 分组语义由组标题承担，卡片不再上色——四套色标签会让九项指标同时抢视线。
+  }
+
+  // 合同状态标签与在审标记、扫描件/原件归档标签上下排列，与合同列表同样式
+  .contract-status-tags {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
   }
 </style>

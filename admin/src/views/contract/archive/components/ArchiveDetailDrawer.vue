@@ -1,4 +1,4 @@
-<!-- 归档记录详情抽屉：只读展示归档申请、归档结果与作废/恢复信息，头部提供该归档记录自身的操作日志 -->
+<!-- 归档记录详情抽屉：只读展示归档信息（提交即归档，不走审批），原件展示登记字段、扫描件展示附件；头部提供该归档记录自身的操作日志 -->
 <template>
   <ElDrawer
     :model-value="open"
@@ -9,21 +9,14 @@
     @update:model-value="(v: boolean) => emit('update:open', v)"
   >
     <div v-if="detail" class="detail-wrap">
-      <!-- 申请信息：状态标签与列表同口径（见 ../constants.ts） -->
-      <DetailSection title="申请信息">
-        <template #tag>
-          <ElTag :type="archiveStatusTagType(detail.status)" size="small" disable-transitions>{{
-            detail.status
-          }}</ElTag>
-          <ElTag
-            :type="detail.voidStatus === '已作废' ? 'danger' : 'success'"
-            size="small"
-            disable-transitions
-            >{{ detail.voidStatus === '已作废' ? '已作废' : '有效' }}</ElTag
-          >
-        </template>
+      <DetailSection title="归档信息">
         <template #actions>
-          <AuditLogButton entity-type="contractArchive" :entity-id="detail.id" />
+          <!-- 与列表行内「操作日志」同一权限判断，无权限时不显示 -->
+          <AuditLogButton
+            v-if="hasAuth('contract:archive:audit-log')"
+            entity-type="contractArchive"
+            :entity-id="detail.id"
+          />
         </template>
         <ElDescriptions :column="3" border>
           <ElDescriptionsItem label="合同编号">{{ detail.contractCode || '-' }}</ElDescriptionsItem>
@@ -31,45 +24,27 @@
           <ElDescriptionsItem label="所属客户">{{ detail.customerName || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="客户编号">{{ detail.customerCode || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="归档类型">{{ detail.archiveType || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="档案管理员">{{ detail.archivist || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="纸质份数">{{ detail.paperCount ?? '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="申请人">{{ detail.applicant || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="申请时间">{{ detail.applyTime || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="审批状态" :span="3">{{
-            detail.status || '-'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="归档说明" :span="3">{{
-            detail.applyNote || '-'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detail.archiveType === '扫描件'" label="扫描件附件" :span="3">{{
-            detail.attachments?.length ? detail.attachments.join('、') : '-'
-          }}</ElDescriptionsItem>
-        </ElDescriptions>
-      </DetailSection>
-      <!-- 归档结果：档案编号、接收份数等在审批通过后才产生，审批前显示占位 -->
-      <DetailSection title="归档结果">
-        <ElDescriptions :column="3" border>
-          <ElDescriptionsItem label="档案编号">{{ detail.archiveNo || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="实际接收份数">{{
-            detail.receivedCount ?? '-'
-          }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="存放位置">{{ detail.location || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="归档人">{{ detail.archivistName || '-' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="归档时间">{{ detail.archiveTime || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="归档备注" :span="2">{{
-            detail.archiveNote || '-'
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="操作人">{{ detail.applicant || '-' }}</ElDescriptionsItem>
         </ElDescriptions>
       </DetailSection>
-      <DetailSection title="作废与恢复">
+      <!-- 原件登记：仅原件记录展示；归档编号只有原件有，扫描件没有该字段 -->
+      <DetailSection v-if="detail.archiveType === '原件'" title="原件信息">
         <ElDescriptions :column="3" border>
-          <ElDescriptionsItem label="作废审批状态">{{
-            detail.voidApprovalStatus || '无'
+          <ElDescriptionsItem label="归档编号">{{ detail.archiveNo || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="存放位置">{{ detail.location || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="原件数量">{{ detail.paperCount ?? '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="是否复印件">{{ detail.copyFlag || '-' }}</ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.copyFlag === '否'" label="未复印原因" :span="3">{{
+            detail.copyReason || '-'
           }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="作废时间">{{ detail.voidedAt || '-' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="恢复有效审批状态">{{
-            detail.restoreStatus || '无'
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="备注" :span="3">{{ detail.remark || '-' }}</ElDescriptionsItem>
         </ElDescriptions>
+      </DetailSection>
+      <!-- 扫描件附件：可预览、下载（归档人对名下合同同样可查看下载） -->
+      <DetailSection v-else title="扫描件附件">
+        <AttachmentListView :model-value="attachmentItems" />
       </DetailSection>
     </div>
     <ElSkeleton v-else-if="loading" :rows="8" animated />
@@ -77,14 +52,18 @@
   </ElDrawer>
 </template>
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { getArchiveDetail, type ArchiveRecord } from '@/api/contractFlow'
   import DetailSection from '@/components/business/DetailSection/index.vue'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
-  import { archiveStatusTagType } from '../constants'
+  import AttachmentListView from '@/components/AttachmentListView/index.vue'
+  import { useAuth } from '@/composables/useAuth'
 
   defineOptions({ name: 'ArchiveDetailDrawer' })
+
+  // 按钮权限：头部「操作日志」与列表行内同口径
+  const { hasAuth } = useAuth()
 
   const props = defineProps<{
     open: boolean
@@ -95,6 +74,10 @@
   const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 
   const detail = ref<ArchiveRecord | null>(null)
+  // 归档记录的附件是文件名数组，转成附件组件所需的 { name } 结构
+  const attachmentItems = computed(() =>
+    (detail.value?.attachments || []).filter(Boolean).map((name) => ({ name }))
+  )
   const loading = ref(false)
   // 取数失败态：详情为空时给出界面兜底，避免只剩一个空抽屉
   const loadFailed = ref(false)

@@ -69,7 +69,8 @@ import {
   getUserNameByIdMock,
   getUserDepartmentMock,
   getDepartmentNameByIdMock,
-  alignPersonIdsByName
+  alignPersonIdsByName,
+  isUserActiveMock
 } from './organization'
 // 只引种子文件（其自身只 import bizCode），不引 customerBusinessUnit.ts——
 // 那个模块反过来 import 本模块，顶层盖印时会撞 TDZ 拿到 undefined
@@ -177,6 +178,7 @@ registerEntityFields(
     deliveryDeptNames: '交付部门',
     projectManager: '项目经理/负责人',
     marketUserName: '市场人员',
+    archivistName: '归档人',
     partyAContractNo: '甲方合同编号',
     customerContact: '客户经办人',
     customerPhone: '客户联系电话',
@@ -1558,6 +1560,8 @@ mockContracts.forEach((c) => {
 
 // 市场人员轮换池（系统用户 id：赵六/吴强峰/郑晓阳 市场部，郑十/赵敏敏 销售部）
 const MARKET_USER_POOL = [5, 18, 19, 12, 15]
+// 归档人轮换池（系统用户 id，复用已核实存在的人员；与市场人员错位，避免同一人身兼两职）
+const ARCHIVIST_POOL = [12, 15, 18, 5, 19]
 // 经办部门 / 交付部门轮换池（组织架构部门 id）
 const HANDLER_DEPT_POOL = [[22], [33], [22, 33], [2], [3]]
 const DELIVERY_DEPT_POOL = [[21], [23], [21, 41], [41], [23, 24]]
@@ -1581,6 +1585,8 @@ mockContracts.forEach((c, i) => {
   }
   const marketUserId = c.marketUserId ?? MARKET_USER_POOL[i % MARKET_USER_POOL.length]
   c.marketUserId = marketUserId
+  // 归档人编排必填：存量种子按人员池轮换补齐
+  c.archivistId = c.archivistId ?? ARCHIVIST_POOL[i % ARCHIVIST_POOL.length]
   c.handlerDeptIds = c.handlerDeptIds ?? HANDLER_DEPT_POOL[i % HANDLER_DEPT_POOL.length]
   c.deliveryDeptIds = c.deliveryDeptIds ?? DELIVERY_DEPT_POOL[i % DELIVERY_DEPT_POOL.length]
   c.projectManager = c.projectManager ?? (i % 4 === 3 ? '' : PM_POOL[i % PM_POOL.length])
@@ -2089,7 +2095,23 @@ export const mockInvoices = [
     (contract) =>
       ['审批通过', '扫描件已归档'].includes(contract.status) && contract.renewSourceId == null
   )
-  const renewalTemplate = mockContracts.find((contract) => contract.contractType === '子合同')
+  // 续签期限：从原合同有效到期日（含顺延）次日起顺推一年；原合同缺到期日时沿用原日期
+  const renewalTerm = (source) => {
+    const due = source.extendedExpiryDate || source.expiryDate
+    const base = due ? new Date(`${due}T00:00:00Z`) : null
+    if (!base || Number.isNaN(base.getTime())) {
+      return { effectiveDate: source.effectiveDate, expiryDate: source.expiryDate }
+    }
+    const start = new Date(base.getTime() + 86400000)
+    const end = new Date(start)
+    end.setUTCFullYear(end.getUTCFullYear() + 1)
+    end.setUTCDate(end.getUTCDate() - 1)
+    const fmt = (d) => d.toISOString().slice(0, 10)
+    return { effectiveDate: fmt(start), expiryDate: fmt(end) }
+  }
+  // 续签演示合同以原合同为底：合同类型、上级合同、经办人、客户、甲方经营单元沿用原合同，
+  // 期限接在原合同之后；甲方合同编号、附件与流程/归档/作废/线索等状态字段重置
+  // （原先照抄子合同模板，会显示成子合同并挂到无关的上级合同）
   let renewalIndex = 0
   for (const status of ['未提交', '审批中', '审批通过']) {
     for (let index = 0; index < 10; index++) {
@@ -2097,20 +2119,28 @@ export const mockInvoices = [
       if (!source) break
       const id = nextId++
       mockContracts.push({
-        ...renewalTemplate,
+        ...source,
         id,
         code: '',
         name: `${source.name}（续签合同${index + 1}）`,
-        customerId: source.customerId,
-        customerName: source.customerName,
-        opportunityId: source.opportunityId ?? null,
+        ...renewalTerm(source),
+        partyAContractNo: '',
+        // contractNo 只有部分样本带，原合同没有时不额外落键，免得编辑时比出伪变更
+        ...(source.contractNo != null ? { contractNo: '' } : {}),
+        attachments: [],
         biddingId: null,
         renewSourceId: source.id,
         renewFlag: '续签',
         status,
-        archiveStatus: status === '审批通过' ? '待归档' : '待归档',
-        effectiveDate: source.effectiveDate,
-        expiryDate: source.expiryDate,
+        pendingAction: null,
+        archiveStatus: '待归档',
+        archiveOriginal: '否',
+        archiveScan: '否',
+        voidReason: null,
+        voidReasonDesc: '',
+        terminateReason: '',
+        clueGenerated: false,
+        extendedExpiryDate: null,
         createTime: `2026-10-${String(index + 1).padStart(2, '0')} 12:00:00`,
         updateTime: `2026-10-${String(index + 1).padStart(2, '0')} 12:00:00`
       })
@@ -2141,7 +2171,8 @@ mockContracts.forEach((c) => {
 // 落这份名称不会让界面读到过期值——三条读路径（列表/详情/按客户聚合）全过
 // withContractRefCodes，它无条件用 businessUnitId 重算 businessUnitName 覆盖掉。
 mockContracts.forEach((c) => {
-  c.businessUnitId = CONTRACT_UNIT_SEED[c.id] ?? null
+  // 续签演示种子 id 不在映射表内，沿用原合同的甲方经营单元
+  c.businessUnitId = CONTRACT_UNIT_SEED[c.id] ?? CONTRACT_UNIT_SEED[c.renewSourceId] ?? null
   c.businessUnitName = businessUnitNameOf(c.businessUnitId)
 })
 
@@ -2213,6 +2244,8 @@ function withContractRefCodes(c) {
   return {
     ...c,
     ...refNamesOf(c),
+    // 仅凭归档人身份可见（不在经办人数据范围内）：只读，前端据此隐藏一切写操作入口
+    viewOnly: !currentUserCanAccessData(c.ownerId),
     // 客户名称：与 customerId 成对，按 id 实时反查客户档案（客户可改名），反查不到才回落快照
     customerName: customerNameOf(c),
     // 上级合同编号/名称：上级合同可改名，实时反查
@@ -2255,7 +2288,9 @@ function refNamesOf(c) {
     deliveryDeptNames: (c.deliveryDeptIds || []).map((id) => getDepartmentNameByIdMock(id)),
     marketUserName: c.marketUserId ? getUserNameByIdMock(c.marketUserId) : '',
     marketDeptId: marketDept?.id ?? null,
-    marketDeptName: marketDept?.name || ''
+    marketDeptName: marketDept?.name || '',
+    // 归档人姓名：按 archivistId 从人员档案实时反查
+    archivistName: c.archivistId ? getUserNameByIdMock(c.archivistId) : ''
   }
 }
 
@@ -2364,6 +2399,17 @@ function paginate(list, page = 1, pageSize = 20) {
 
 // ==================== 合同 Mock 函数 ====================
 
+/**
+ * 当前登录人能否查看该合同：在经办人数据范围内（本人、所有层级下属、超管），或本人是该合同的归档人。
+ * 只管查看（列表/导出/详情/操作日志/归档记录）；编辑、变更、作废、终止等写操作仍只认经办人数据范围
+ * @param c 合同记录（需含 ownerId、archivistId）
+ */
+export function canViewContractMock(c) {
+  if (!c) return false
+  if (currentUserCanAccessData(c.ownerId)) return true
+  return c.archivistId != null && samePersonId(c.archivistId, currentUser().id)
+}
+
 export function getContractListMock(params = {}) {
   // 到期线索检查改由系统定时检查统一入口执行（scheduledChecks），列表读取前已跑过
   const {
@@ -2381,7 +2427,8 @@ export function getContractListMock(params = {}) {
     page = 1,
     pageSize = 20
   } = params || {}
-  let list = mockContracts.filter((c) => currentUserCanAccessData(c.ownerId))
+  // 查看口径：经办人数据范围 + 归档人本人（导出与列表同口径）
+  let list = mockContracts.filter(canViewContractMock)
   // 失效终态（流程作废/合同作废/合同终止）默认保留在列表里按状态筛选；下拉类调用显式排除
   if (excludeDead === true || excludeDead === 'true') {
     list = list.filter((c) => !DEAD_STATUSES.includes(c.status))
@@ -2405,6 +2452,11 @@ export function getContractListMock(params = {}) {
   // 合同经办人按人员档案编号精确匹配（D1），非法编号视为未筛选
   const wantedOwner = parsePersonIdParam(ownerId)
   if (wantedOwner != null) list = list.filter((c) => samePersonId(c.ownerId, wantedOwner))
+  // 归档人同口径：按人员档案编号精确匹配，非法编号视为未筛选
+  const wantedArchivist = parsePersonIdParam(params?.archivistId)
+  if (wantedArchivist != null) {
+    list = list.filter((c) => samePersonId(c.archivistId, wantedArchivist))
+  }
   // 创建时间范围过滤：含起止当日；存量值可能是斜杠格式，先归一为 YYYY-MM-DD 再比
   if (startTime) list = list.filter((c) => toDateKey(c.createTime) >= toDateKey(startTime))
   if (endTime) list = list.filter((c) => toDateKey(c.createTime) <= toDateKey(endTime))
@@ -2428,7 +2480,8 @@ export function getContractRowsForMockAudit() {
 export function getContractDetailMock(id) {
   const contract = mockContracts.find((c) => c.id === id)
   if (!contract) throw new Error('合同不存在')
-  assertCurrentUserCanAccessData(contract.ownerId, '合同')
+  // 查看口径含归档人；写操作接口仍按经办人数据范围拦截
+  if (!canViewContractMock(contract)) throw new Error('无权访问该合同')
   return withContractRefCodes(contract)
 }
 
@@ -2507,6 +2560,7 @@ const WRITABLE_KEYS = [
   'deliveryDeptIds',
   'projectManager',
   'marketUserId',
+  'archivistId',
   'partyAContractNo',
   'terms',
   'customerContact',
@@ -2542,27 +2596,28 @@ function normalizeBiddingId(v) {
   return n
 }
 
-/** 原合同下未失效的续签合同（流程作废/合同作废/合同终止之外的都算在办） */
-export function findLiveRenewalOfMock(sourceId) {
-  return (
-    mockContracts.find(
-      (c) => c.renewSourceId === Number(sourceId) && !DEAD_STATUSES.includes(c.status)
-    ) || null
-  )
+/** 归档人必填单选：须为组织管理中存在且已启用的人员（新建、编辑、变更、导入共用） */
+function assertArchivist(id) {
+  if (id == null || id === '') throw new Error('请选择归档人')
+  if (!isUserActiveMock(id)) throw new Error('归档人不存在或未启用，请重新选择')
 }
 
-/** 发起续签守卫：原合同须已生效；同一原合同同时只能有一份未失效的续签合同 */
+/**
+ * 发起续签守卫：原合同须已生效，且没有作废、终止、变更、顺延审批在途；
+ * 同一原合同可多次续签，不限未失效续签合同份数
+ */
 export function assertCanRenewFromMock(sourceId) {
   const source = findContractMock(sourceId)
   if (!source) throw new Error('原合同不存在')
+  // 与顺延同口径：按经办人数据范围拦截，仅凭归档人身份可见的合同不能续签
+  assertCurrentUserCanAccessData(source.ownerId, '合同')
   if (!EFFECTIVE_STATUSES.includes(source.status)) {
     throw new Error(`原合同当前为「${source.status}」，仅审批通过的合同可发起续签`)
   }
-  const live = findLiveRenewalOfMock(source.id)
-  if (live) {
-    throw new Error(
-      `原合同已有续签合同「${live.code} ${live.name}」（${live.status}），不能重复发起`
-    )
+  // 在途审批都挂 pendingAction（如「作废审批中」），不经 contractFlow 判断以免循环依赖
+  if (source.pendingAction) {
+    const flowType = `合同${String(source.pendingAction).replace('审批中', '')}`
+    throw new Error(`该合同有审批中的${flowType}，审批结束后才能发起续签`)
   }
   return source
 }
@@ -2603,6 +2658,7 @@ export function addContractMock(data) {
   assertRenewMonths(input.renewMode, input.renewMonths)
   assertBiddingWon(input.biddingId ?? null)
   assertUnitOfCustomer(input.businessUnitId ?? null, input.customerId)
+  assertArchivist(input.archivistId)
   // 字典页开启唯一性的字段：提交时对已有合同查重
   assertUniqueFields(CONTRACT_FORM_LOC, input, mockContracts)
   // 续签：从原合同详情「发起续签」起拟，只在新建时落关联（不入 WRITABLE_KEYS，编辑不可改）
@@ -2638,6 +2694,7 @@ export function addContractMock(data) {
     deliveryDeptIds: input.deliveryDeptIds || [],
     projectManager: input.projectManager || '',
     marketUserId: input.marketUserId ?? null,
+    archivistId: input.archivistId ?? null,
     partyAContractNo: input.partyAContractNo || '',
     customerContact: input.customerContact || '',
     customerPhone: input.customerPhone || '',
@@ -2728,6 +2785,14 @@ function buildContractUpdate(current, input) {
   if ('biddingId' in input && Number(input.biddingId) !== Number(current.biddingId)) {
     assertBiddingWon(input.biddingId ?? null)
   }
+  // 提交了归档人才校验：必填；改了归档人才校验启用状态，存量合同的停用归档人不改不拦
+  if ('archivistId' in input) {
+    const archivistChanged =
+      input.archivistId == null ||
+      input.archivistId === '' ||
+      !samePersonId(input.archivistId, current.archivistId)
+    if (archivistChanged) assertArchivist(input.archivistId)
+  }
   // 改了客户或单元才校验归属：只改其他字段时不因存量挂靠被拦
   const unitChanged =
     'businessUnitId' in input &&
@@ -2809,6 +2874,7 @@ const CHANGE_ID_TO_NAME = {
   customerId: 'customerName',
   signSubjectId: 'signSubjectName',
   marketUserId: 'marketUserName',
+  archivistId: 'archivistName',
   handlerDeptIds: 'handlerDeptNames',
   deliveryDeptIds: 'deliveryDeptNames'
 }
@@ -2818,6 +2884,7 @@ const CHANGE_FALLBACK_LABELS = {
   handlerDeptIds: '合同经办部门',
   deliveryDeptIds: '交付部门',
   marketUserId: '市场人员',
+  archivistId: '归档人',
   signSubjectId: '我方合同主体',
   customerId: '客户名称',
   biddingId: '关联招投标项目',
@@ -3212,9 +3279,9 @@ registerAuditBaseline('contract', {
   ]
 })
 
-// 操作日志读取守卫（3.5.1 通用规则）：与合同详情同口径，按合同经办人的数据范围判定；
+// 操作日志读取守卫（3.5.1 通用规则）：与合同详情同口径（经办人数据范围 + 归档人本人）；
 // 合同只作废不物理删除，记录总能查到
 registerAuditReadGuard('contract', (id) => {
   const contract = mockContracts.find((c) => c.id === Number(id))
-  return !!contract && currentUserCanAccessData(contract.ownerId)
+  return canViewContractMock(contract)
 })

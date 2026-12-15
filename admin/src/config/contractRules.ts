@@ -136,23 +136,28 @@ export const CONTRACT_STATUS_COLOR: Record<string, string> = {
   合同终止: '#e67e22'
 }
 
+// 配色表未收录的状态兜底为中性灰，避免 color-mix 拼出 undefined 导致样式失效
+const CONTRACT_STATUS_FALLBACK_COLOR = '#909399'
+
 /**
- * 作废/终止/变更/顺延/归档流程在审标记（流程审批期间合同状态不变）
- * 「归档审批中」覆盖原件归档、扫描件归档、归档作废、恢复归档有效四类归档审批
+ * 合同状态标签的内联配色（文字/边框/底色），与合同列表同口径：
+ * 先按显示名取色，未收录的状态走中性灰兜底；模板里只需调用一次
  */
-export const PENDING_ACTIONS = [
-  '作废审批中',
-  '终止审批中',
-  '变更审批中',
-  '顺延审批中',
-  '归档审批中'
-] as const
+export function contractStatusTagStyle(status?: string | null): Record<string, string> {
+  const color =
+    CONTRACT_STATUS_COLOR[getContractStatusDisplay(status)] || CONTRACT_STATUS_FALLBACK_COLOR
+  return {
+    color,
+    borderColor: `color-mix(in srgb, ${color} 28%, white)`,
+    backgroundColor: `color-mix(in srgb, ${color} 10%, white)`
+  }
+}
+
+/** 作废/终止/变更/顺延流程在审标记（流程审批期间合同状态不变；归档提交即生效，不挂标记） */
+export const PENDING_ACTIONS = ['作废审批中', '终止审批中', '变更审批中', '顺延审批中'] as const
 export type PendingAction = (typeof PENDING_ACTIONS)[number]
 
-/** 归档类审批在途标记（合同归档/归档作废/恢复归档有效共用） */
-export const ARCHIVE_PENDING_ACTION: PendingAction = '归档审批中'
-
-/** 在审标记的不可操作提示：挂着标记时作废、终止、顺延、编辑均不可用 */
+/** 在审标记的不可操作提示：挂着标记时作废、终止、顺延、续签、编辑、发起归档均不可用 */
 export function pendingActionHint(pendingAction?: string | null): string {
   return pendingAction ? `合同${pendingAction}，审批完成前不可操作` : ''
 }
@@ -184,7 +189,7 @@ export const EFFECTIVE_STATUSES: string[] = ['审批通过', '扫描件已归档
  * 作废态（流程作废、合同作废）视同合同不存在，不归档（用户 2026-12-08 确认）
  */
 export const ARCHIVABLE_STATUSES: string[] = [...EFFECTIVE_STATUSES, '合同终止']
-/** 归档申请扫描件附件数量上限（页面上传控件与服务端同口径） */
+/** 发起归档扫描件附件数量上限（页面上传控件与服务端同口径） */
 export const ARCHIVE_SCAN_MAX_COUNT = 20
 /** 扫描件附件超过数量上限时的提示 */
 export const ARCHIVE_SCAN_EXCEED_MESSAGE = `扫描件附件最多上传 ${ARCHIVE_SCAN_MAX_COUNT} 个`

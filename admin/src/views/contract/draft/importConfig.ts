@@ -1,7 +1,7 @@
 /**
  * 合同批量起拟导入配置：字段定义（对齐起拟表单基础信息）+ 关联反查 + 提交
  * 必填与表单编排一致：合同类型、合同名称、合同新续、我方合同主体、经办部门、交付部门、
- *   关联招投标项目（须为「已中标」，不关联填「无」）、所属客户、客户经办人及电话、市场人员、合同总金额、毛利、
+ *   关联招投标项目（须为「已中标」，不关联填「无」）、所属客户、客户经办人及电话、市场人员、归档人、合同总金额、毛利、
  *   续签方式、开始/结束日期、交付类别、合同内容技术标准服务要求
  * 条件必填：非独立签订类型（子合同/订单/备忘录/附件/增补）须填上级合同编号，按挂靠表校验；
  *   续签方式为「自动顺延一次」时须填顺延月数
@@ -32,6 +32,31 @@ import {
 
 /** 可导入的合同类型：全部类型，挂靠类须同时填上级合同编号 */
 const CONTRACT_TYPE_OPTIONS = CONTRACT_TYPES.map((t) => ({ label: t, value: t }))
+
+// 交付信息列的通用填写说明
+const DELIVERY_HINT = '按交付类别填写对应字段；另一类别的字段留空。条件必填项按表单联动规则填写。'
+// 附件类交付信息列（垫资确权方式、法务报审意见）：导入时填写附件文件名（SRS 3.5.6.1 批量起拟）
+const DELIVERY_FILE_PROPS = ['advanceConfirmFile', 'legalOpinionFile']
+
+/** 交付信息列填写说明：附件类列另注明填写附件文件名 */
+function deliveryHint(prop: string): string {
+  const isFile = DELIVERY_FILE_PROPS.some((key) => prop.endsWith(`_${key}`))
+  return isFile ? `${DELIVERY_HINT}本列填写附件文件名。` : DELIVERY_HINT
+}
+
+/**
+ * 填入枚举可选项，并把可选值写进填写说明：字段已有 hint 时说明页不再自动列出可选值，
+ * 多选列又无单元格下拉，不写进说明用户无从得知可填值
+ */
+function withEnumOptions(
+  field: ImportFieldDef,
+  options: ImportFieldDef['options'] = []
+): ImportFieldDef {
+  const labels = options.map((o) => o.label).join(' / ')
+  const kind = field.type === 'multiEnum' ? '多选，多个用逗号分隔' : '单选'
+  const optionHint = labels ? `${kind}，仅可填：${labels}` : ''
+  return { ...field, options, hint: [field.hint, optionHint].filter(Boolean).join('') }
+}
 
 /** 合同导入字段定义 */
 const CONTRACT_BASE_FIELDS: ImportFieldDef[] = [
@@ -135,6 +160,14 @@ const CONTRACT_BASE_FIELDS: ImportFieldDef[] = [
     width: 14,
     hint: '填写已启用人员的工号、姓名（工号）或姓名；同名人员须带工号'
   },
+  {
+    prop: 'archivistRef',
+    label: '归档人',
+    required: true,
+    type: 'text',
+    width: 14,
+    hint: '负责该合同档案归档的人员，填写已启用人员的工号、姓名（工号）或姓名；同名人员须带工号'
+  },
   { prop: 'amount', label: '合同总金额(元)', required: true, type: 'number', width: 16 },
   { prop: 'grossProfit', label: '合同预估毛利(元)', required: true, type: 'number', width: 16 },
   // 表单为「开始-结束日期」一个日期范围，导入拆两列，列名取列表列的生效日期/到期日期
@@ -155,7 +188,7 @@ const CONTRACT_BASE_FIELDS: ImportFieldDef[] = [
   ...[...SUPPORT_DELIVERY_FIELDS, ...TIGHT_DELIVERY_FIELDS].map((field) => ({
     ...field,
     required: false,
-    hint: '按交付类别填写对应字段；另一类别的字段留空。条件必填项按表单联动规则填写。'
+    hint: deliveryHint(field.prop)
   }))
 ]
 
@@ -175,7 +208,7 @@ export async function loadContractImportFields(): Promise<ImportFieldDef[]> {
   const optionsByCode = new Map(codes.map((code, i) => [code, enabledOptionsOf(entries[i])]))
   return CONTRACT_IMPORT_FIELDS.map((field) => {
     const code = DELIVERY_IMPORT_ENUM_CODES[field.prop]
-    return code ? { ...field, options: optionsByCode.get(code) || [] } : field
+    return code ? withEnumOptions(field, optionsByCode.get(code) || []) : field
   })
 }
 
@@ -197,8 +230,8 @@ let biddings: Array<{
 
 // 部门名称 → ID 列表（不同上级下可能同名）
 let deptNameToIds: Map<string, number[]> = new Map()
-// 市场人员候选（仅启用用户；按工号或姓名命中，同名多人时由逐行校验要求改填工号）
-let marketUsers: ImportPersonCandidate[] = []
+// 人员候选（市场人员、归档人共用；仅启用用户，按工号或姓名命中，同名多人时由逐行校验要求改填工号）
+let personCandidates: ImportPersonCandidate[] = []
 
 /** 拆分多选部门单元格：顿号/逗号分隔（批量反查与逐行校验共用，保证口径一致） */
 function splitDeptNames(text: string): string[] {
@@ -230,22 +263,28 @@ function resolveDepts(
   payload[idKey] = Array.from(new Set(ids))
 }
 
-/** 反查市场人员：按工号或姓名认定启用用户；只填姓名且同名时提示改填工号，不按姓名猜人 */
-function resolveMarketUser(payload: Record<string, unknown>, errors: string[]): void {
-  const ref = String(payload.marketUserRef ?? '').trim()
-  delete payload.marketUserRef
-  payload.marketUserId = null
+/**
+ * 反查单选人员（市场人员、归档人）：按工号或姓名认定启用用户；只填姓名且同名时提示改填工号，不按姓名猜人
+ * @param refKey 导入列 prop（反查后删除）
+ * @param idKey 写入的人员 ID 字段
+ * @param label 字段名称，用于错误提示
+ */
+function resolvePerson(
+  payload: Record<string, unknown>,
+  refKey: string,
+  idKey: string,
+  label: string,
+  errors: string[]
+): void {
+  const ref = String(payload[refKey] ?? '').trim()
+  delete payload[refKey]
+  payload[idKey] = null
   if (!ref) {
-    errors.push('请填写市场人员')
+    errors.push(`请填写${label}`)
     return
   }
   try {
-    payload.marketUserId = resolvePersonRef(
-      ref,
-      marketUsers,
-      '市场人员',
-      '不存在或未启用，请核对'
-    ).id
+    payload[idKey] = resolvePersonRef(ref, personCandidates, label, '不存在或未启用，请核对').id
   } catch (e) {
     errors.push((e as Error).message)
   }
@@ -265,13 +304,16 @@ function groupIds(list: Array<{ id: number; name: string }>): Map<string, number
 
 /**
  * 预加载：把文件里出现过的关联名称/编号一次性交给后端批量反查，建好逐行校验用的映射
- * 客户/主体/部门/市场人员/招投标项目均为必填反查依赖，上级合同为条件必填：
+ * 客户/主体/部门/市场人员/归档人/招投标项目均为必填反查依赖，上级合同为条件必填：
  * 反查失败一律中止本次解析，避免整批行被误报「不存在」
  */
 export async function preloadContractRefs(rows: ParsedRow[]): Promise<void> {
   let result: ContractImportRefResult
-  // 市场人员写法拆成姓名与工号分别反查，同名人员由工号区分
-  const marketRefs = collectPersonRefs(columnValues(rows, 'marketUserRef'))
+  // 市场人员、归档人写法拆成姓名与工号一并反查，同名人员由工号区分
+  const personRefs = collectPersonRefs([
+    ...columnValues(rows, 'marketUserRef'),
+    ...columnValues(rows, 'archivistRef')
+  ])
   try {
     const res = await resolveContractImportRefs({
       // 客户列可填编号或名称，后端按编号或名称命中均返回
@@ -281,8 +323,8 @@ export async function preloadContractRefs(rows: ParsedRow[]): Promise<void> {
         ...columnValues(rows, 'handlerDeptRef'),
         ...columnValues(rows, 'deliveryDeptRef')
       ].flatMap(splitDeptNames),
-      userNames: marketRefs.names,
-      userCodes: marketRefs.codes,
+      userNames: personRefs.names,
+      userCodes: personRefs.codes,
       parentCodes: columnValues(rows, 'parentCode'),
       // 「无」表示不关联项目，不参与反查
       biddingRefs: columnValues(rows, 'biddingRef').filter((v) => v !== NO_BIDDING_LABEL)
@@ -296,7 +338,7 @@ export async function preloadContractRefs(rows: ParsedRow[]): Promise<void> {
   customers = result.customers
   subjectNameToId = new Map(result.subjects.map((s) => [s.name, s.id]))
   deptNameToIds = groupIds(result.depts)
-  marketUsers = result.users
+  personCandidates = result.users
   parentCodeMap = new Map(
     result.parents.map((c) => [c.code, { id: c.id, contractType: c.contractType }])
   )
@@ -377,7 +419,7 @@ function resolveCustomer(payload: Record<string, unknown>, errors: string[]): vo
   }
 }
 
-/** 行富化：所属客户/签订主体/上级合同/招投标项目反查 ID */
+/** 行富化：所属客户/签订主体/部门/市场人员/归档人/上级合同/招投标项目反查 ID */
 export function enrichContractRow(payload: Record<string, unknown>, _raw: ParsedRow): string[] {
   const errors: string[] = []
   resolveCustomer(payload, errors)
@@ -388,7 +430,8 @@ export function enrichContractRow(payload: Record<string, unknown>, _raw: Parsed
   else payload.signSubjectId = subjectId
   resolveDepts(payload, 'handlerDeptRef', 'handlerDeptIds', '合同经办部门', errors)
   resolveDepts(payload, 'deliveryDeptRef', 'deliveryDeptIds', '交付部门', errors)
-  resolveMarketUser(payload, errors)
+  resolvePerson(payload, 'marketUserRef', 'marketUserId', '市场人员', errors)
+  resolvePerson(payload, 'archivistRef', 'archivistId', '归档人', errors)
   resolveParent(payload, errors)
   resolveBidding(payload, errors)
   resolveRenewMonths(payload, errors)

@@ -54,6 +54,18 @@ export function getCurrentPersonMock() {
   }
 }
 
+/**
+ * 提交申请单前的守卫：当前登录人须已关联人员档案（id 非空），否则抛错
+ * 申请单的提交人编号存档案编号，id 为空会生成无人能撤回、提交人自己也看不到的单
+ * @param action 被拒动作，如「提交重复商机审批」
+ * @returns currentUser()，id 必定非空
+ */
+export function assertCurrentPerson(action = '提交审批') {
+  const me = currentUser()
+  if (me.id == null) throw new Error(`当前登录人未关联人员档案，不能${action}`)
+  return me
+}
+
 /** 当前登录人是否超级管理员 */
 export function isSuperAdmin() {
   const u = currentUser()

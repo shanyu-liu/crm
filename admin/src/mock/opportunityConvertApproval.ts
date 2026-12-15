@@ -1,6 +1,6 @@
 // @ts-nocheck
 /** 商机转招投标审批：单节点审批，审批通过后才进入招投标立项分配列表。 */
-import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
+import { recordAudit } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
 import { isOpportunityConvertLocked } from '@/utils/convertApproval'
 import { getNodeApprover } from './approverConfig'
@@ -237,12 +237,9 @@ export function submitOpportunityConvertMock(id) {
   if (!canSubmit(opportunity))
     throw new Error(`仅商机负责人「${opportunity.ownerName || '-'}」或超级管理员可提交转招投标审批`)
   const before = { ...opportunity }
-  const request = createRequest(
-    opportunity,
-    getAuditOperator(),
-    nowDateTime(),
-    getAuditOperatorId()
-  )
+  // 提交人姓名与编号同取 currentUser()，编号为人员档案编号（撤回按它认人），不存登录账号编号
+  const me = currentUser()
+  const request = createRequest(opportunity, me.name, nowDateTime(), me.id)
   opportunity.convertApprovalStatus = '审批中'
   opportunity.updateTime = nowDateTime()
   recordAudit({

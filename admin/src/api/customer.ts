@@ -356,6 +356,12 @@ export interface RelatedContract {
   name: string
   amount: number
   status: string
+  /** 在审流程：作废审批中 | 终止审批中 | 变更审批中 | 顺延审批中；null 表示无在审流程 */
+  pendingAction?: string | null
+  /** 扫描件是否已归档：是 | 否 */
+  archiveScan?: string | null
+  /** 原件是否已归档：是 | 否 */
+  archiveOriginal?: string | null
 }
 
 /** 客户关联招投标项目精简信息（按项目所属客户匹配，可跳转招投标详情） */

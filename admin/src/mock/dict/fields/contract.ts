@@ -205,7 +205,7 @@ export const contractFields = [
     fieldType: 'select',
     placeholder: '由归档流程回写',
     status: 1,
-    remark: '是否原件归档（是/否），原件归档审批通过后回写，只读',
+    remark: '是否原件归档（是/否），原件归档提交后回写，只读',
     createTime: '2025-03-01 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
@@ -293,6 +293,15 @@ export const contractFields = [
     '随市场人员带出',
     '按所选市场人员的所属部门带出，只读'
   ),
+  // 2026-12 新增：归档人负责该合同的档案归档，可查看合同与附件但不能编辑
+  ctDef(
+    84602,
+    'archivistId',
+    '归档人',
+    'member',
+    '请选择归档人',
+    '从组织架构选人（单选），负责合同档案归档，可查看名下合同但不能编辑'
+  ),
   ctDef(
     1254,
     'partyAContractNo',
@@ -362,7 +371,7 @@ export const contractFields = [
     '是否扫描件归档',
     'select',
     '由归档流程回写',
-    '是/否，扫描件归档审批通过后回写，只读'
+    '是/否，扫描件归档提交后回写，只读'
   ),
   // ===== 合同终止抽屉（contract/contract_list/contract_terminate）=====
   {

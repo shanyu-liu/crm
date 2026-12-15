@@ -322,8 +322,8 @@ const API_PERMS: Record<string, string[]> = {
   'POST /admin/crm/contract/blank-draft-approval/apply': ['contract:blank-draft-approval:add'],
   // 档案归档：批量识别与批量确认同属「批量归档」
   'POST /admin/crm/contract/archive/apply': ['contract:archive:add'],
-  'POST /admin/crm/contract/archive/void/:id': ['contract:archive:void'],
-  'POST /admin/crm/contract/archive/restore/:id': ['contract:archive:restore'],
+  'POST /admin/crm/contract/archive/re-archive/:id': ['contract:archive:re-archive'],
+  'POST /admin/crm/contract/archive/delete/:id': ['contract:archive:delete'],
   'POST /admin/crm/contract/archive/batch-recognize': ['contract:archive:batch-archive'],
   'POST /admin/crm/contract/archive/batch-confirm': ['contract:archive:batch-archive'],
   // 阶段4 字段权限：配置字段权限与分配菜单权限同属授权，与 setMenus 同一口径

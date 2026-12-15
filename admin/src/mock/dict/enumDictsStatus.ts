@@ -53,7 +53,6 @@ export const statusEnumDicts = [
   e(261, 'contract_status', '合同状态', '合同', 'string', PRESET),
   e(262, 'contract_archive_original', '是否原件归档', '合同', 'string', PRESET),
   e(263, 'contract_archive_scan', '是否扫描件归档', '合同', 'string', PRESET),
-  e(264, 'contract_archive_approval_status', '归档审批状态', '合同', 'string', PRESET),
   e(265, 'blank_draft_approval_status', '报备审批状态', '合同', 'string', PRESET),
   e(266, 'blank_draft_tax_rate', '开票税率', '合同'),
   e(267, 'blank_draft_need_advance', '是否垫资', '合同'),

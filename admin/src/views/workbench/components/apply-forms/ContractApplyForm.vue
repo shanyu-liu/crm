@@ -7,26 +7,6 @@
 <template>
   <ContractBasicView v-if="kind === 'contract'" :detail="contract" apply-form />
 
-  <template v-else-if="kind === 'contractArchive'">
-    <DynamicDetail
-      presentation="summary"
-      menu="contract"
-      sub-page="contract_archive"
-      sub-module="archive_apply"
-      :entity="entity"
-      :column="1"
-      label-width="110px"
-    />
-    <div v-if="entity.archiveType === '扫描件'" class="archive-attachments">
-      <strong>扫描件附件</strong>
-      <AttachmentListView
-        :model-value="(entity.attachments || []).map((name: string) => ({ name }))"
-      />
-    </div>
-    <h4 class="apply-sub-title">合同信息</h4>
-    <ContractBasicView :detail="contract" />
-  </template>
-
   <!-- 顺延：发起弹窗（ExtendDialog）为固定两项手写表单，按同字段只读回显 -->
   <template v-else-if="kind === 'contractExtend'">
     <DetailDescriptions :column="1" label-width="120px">
@@ -64,13 +44,12 @@
   import type { Contract } from '@/api/contract'
   import DynamicDetail from '@/components/DynamicForm/DynamicDetail.vue'
   import ContractBasicView from '@/views/contract/list/components/ContractBasicView.vue'
-  import AttachmentListView from '@/components/AttachmentListView/index.vue'
   import { CONTRACT_VOID_REASON_OPTIONS } from '@/views/contract/list/constants'
 
   defineOptions({ name: 'ContractApplyForm' })
 
   const props = defineProps<{
-    kind: 'contract' | 'contractVoid' | 'contractTerminate' | 'contractExtend' | 'contractArchive'
+    kind: 'contract' | 'contractVoid' | 'contractTerminate' | 'contractExtend'
     entity: Record<string, any>
   }>()
 

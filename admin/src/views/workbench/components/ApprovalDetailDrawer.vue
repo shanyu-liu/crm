@@ -101,9 +101,6 @@
     </template>
     <template #footer>
       <div class="ad-footer">
-        <p v-if="task && pendingView && !task.handleable && !canReview" class="ad-hint">
-          该类审批需在业务页面处理
-        </p>
         <ElInput
           v-if="canHandle"
           v-model="comment"

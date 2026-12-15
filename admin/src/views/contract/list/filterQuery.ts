@@ -21,6 +21,7 @@ export interface ContractFilterForm {
   handlerDeptIds: number[]
   deliveryDeptIds: number[]
   marketUserId: number | undefined
+  archivistId: number | undefined
   projectManager: string
   customerContact: string
   biddingName: string
@@ -48,6 +49,7 @@ export function createContractFilterForm(): ContractFilterForm {
     handlerDeptIds: [],
     deliveryDeptIds: [],
     marketUserId: undefined,
+    archivistId: undefined,
     projectManager: '',
     customerContact: '',
     biddingName: '',
@@ -108,6 +110,7 @@ export function buildContractQuery(f: ContractFilterForm) {
     handlerDeptIds: f.handlerDeptIds?.length ? f.handlerDeptIds.join(',') : undefined,
     deliveryDeptIds: f.deliveryDeptIds?.length ? f.deliveryDeptIds.join(',') : undefined,
     marketUserId: optNum(f.marketUserId),
+    archivistId: optNum(f.archivistId),
     projectManager: f.projectManager || undefined,
     customerContact: f.customerContact || undefined,
     biddingName: f.biddingName || undefined,

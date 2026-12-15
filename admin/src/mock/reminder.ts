@@ -347,7 +347,6 @@ export function getReminderListMock(params = {}) {
   const userId = currentUser().id
   let list = mockReminders.filter(
     (r) =>
-      r.type !== '合同归档' &&
       getReminderSourceAccess(r) !== 'hidden' &&
       (isFeeRefundCc(r, userId) || canAccessReminderAssignee(r))
   )

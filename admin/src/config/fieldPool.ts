@@ -249,7 +249,9 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       // 多选部门：表单绑 id 数组，列表/导出展示名称数组
       deliveryDeptIds: 'deliveryDeptNames',
       // 市场人员：表单绑用户 id，列表/导出展示姓名
-      marketUserId: 'marketUserName'
+      marketUserId: 'marketUserName',
+      // 归档人：表单绑用户 id，列表/导出展示姓名
+      archivistId: 'archivistName'
     },
     // dateRange 为表单日期区间控件（数据层是 effectiveDate/expiryDate 两列，
     // 列表已分别成列）；biddingId 无 biddingName 列可替，补出来是裸外键
@@ -282,6 +284,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
       ownerId: '负责人主键，展示走 ownerName',
       parentId: '上级合同主键，展示走上级合同名称',
       archiveStatus: '归档流转内部状态，归档模块独立编排',
+      viewOnly:
+        '详情/列表接口派生：当前用户仅凭归档人身份可看时为 true，用于隐藏编辑、作废、终止等写操作入口',
       paymentAccount: '收款账户，暂未在任何页面展示',
       clueGenerated: '内部幂等标记：到期线索是否已生成',
       generatedClueId: '内部回指：已生成的到期线索主键',
@@ -407,9 +411,8 @@ export const FIELD_POOLS: FieldPoolMeta[] = [
     renderExempt: {
       id: '主键',
       contractId: '合同主键，展示走 contractName/contractCode',
-      voidApprovalStatus: '归档作废审批过程状态，仅用于列表操作按钮反馈',
-      restoreStatus: '恢复有效审批过程状态，仅用于恢复操作的按钮反馈，不作为列表字段',
-      voidedAt: '作废时间，只在归档记录详情的作废与恢复分区只读展示，不作为列表或表单字段'
+      archivistId: '归档人编号，展示走 archivistName',
+      applicant: '申请人，仅用于操作日志，不作为列表或表单字段'
     }
   },
   {

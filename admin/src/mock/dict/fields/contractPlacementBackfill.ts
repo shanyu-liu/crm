@@ -44,6 +44,7 @@ export const contractPlacementBackfillFields = [
   bf(84463, contractListListColumn, 'archiveScan', '是否扫描件归档', 'select'),
   bf(84464, contractListListColumn, 'deliveryDeptNames', '交付部门', 'text'),
   bf(84465, contractListListColumn, 'marketUserName', '市场人员', 'text'),
+  bf(84603, contractListListColumn, 'archivistName', '归档人', 'text'),
   bf(84466, contractListListColumn, 'contractHandlerName', '合同经办人', 'text', {
     dataKey: 'ownerName'
   }),
@@ -61,13 +62,11 @@ export const contractPlacementBackfillFields = [
     dataKey: 'customerName'
   }),
   bf(84474, contractArchiveListColumn, 'customerCode', '客户编号', 'text'),
-  bf(84475, contractArchiveListColumn, 'archivist', '档案管理员', 'text'),
-  bf(84476, contractArchiveListColumn, 'paperCount', '纸质份数', 'number'),
-  bf(84477, contractArchiveListColumn, 'archiveNo', '档案编号', 'text'),
-  bf(84478, contractArchiveListColumn, 'archiveApprovalStatus', '审批状态', 'select', {
-    dataKey: 'status'
-  }),
-  bf(84479, contractArchiveListColumn, 'voidStatus', '是否作废', 'text'),
+  bf(84475, contractArchiveListColumn, 'archivistName', '归档人', 'text'),
+  bf(84476, contractArchiveListColumn, 'paperCount', '原件数量', 'number'),
+  bf(84477, contractArchiveListColumn, 'archiveNo', '归档编号', 'text'),
+  // 归档不走审批：原 84478 审批状态 / 84479 是否作废已移除
+  bf(84613, contractArchiveListColumn, 'archiveTime', '归档时间', 'text'),
   bf(84480, contractBlankDraftApprovalListColumn, 'blankDraftCode', '申请编号', 'input', {
     dataKey: 'code'
   }),

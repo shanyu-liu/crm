@@ -293,13 +293,14 @@
             </ElTimeline>
             <ElEmpty v-else description="暂无跟进记录" :image-size="60" />
           </ElTabPane>
-          <!-- 审批流程：转商机审批，审批人后续接入公司 BPM；指定审批人可就地处理 -->
+          <!-- 审批流程：转商机审批，审批人后续接入公司 BPM -->
           <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+            <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
             <ApprovalFlow
               ref="approvalFlowRef"
               entity-type="clue"
               :entity-id="clue.id ?? null"
-              :hide-handle="props.workbenchReadonly"
+              hide-handle
               @count-change="approvalCount = $event"
               @handled="handleApprovalHandled"
             />

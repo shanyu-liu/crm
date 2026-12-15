@@ -138,7 +138,9 @@ export async function completeContractBase(
       'customerPhone',
       'marketUserId',
       'deliveryCategory',
-      'deliveryInfo'
+      'deliveryInfo',
+      // 新建合同须指定已启用的归档人（assertArchivist），基线一并带上
+      'archivistId'
     ]
     const base: Record<string, unknown> = Object.fromEntries(keys.map((k) => [k, d[k]]))
     // 种子合同所挂项目后来可能改了状态，新建只能关联「已中标」的，换一个已中标项目

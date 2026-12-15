@@ -294,7 +294,7 @@ export const PLACEMENT_CATALOG = [
         children: [
           { value: 'list_column', label: '列表列', nodeKind: 'list' },
           { value: 'archive_basic', label: '归档记录信息', nodeKind: 'list' },
-          { value: 'archive_apply', label: '归档申请' }
+          { value: 'archive_apply', label: '发起归档' }
         ]
       },
       {

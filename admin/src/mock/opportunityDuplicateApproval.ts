@@ -1,9 +1,9 @@
 // @ts-nocheck
 /** 重复商机创建审批：命中客户单位 + 联系人姓名后冻结申请，审批通过才生成商机。 */
 import { nowDateTime } from '@/utils/dataprocess/format'
-import { recordAudit, getAuditOperator, getAuditOperatorId } from './auditLog'
+import { recordAudit } from './auditLog'
 import { getNodeApprover } from './approverConfig'
-import { assertApprover, currentUser } from './currentUser'
+import { assertApprover, assertCurrentPerson, currentUser } from './currentUser'
 import {
   addOpportunityMock,
   findOpportunityDuplicatesMock,
@@ -260,12 +260,13 @@ function clone(value) {
 function createRequest(data, duplicateMatches) {
   const id = nextRequestId++
   const approver = getNodeApprover(FLOW_KEY, NODE_NAME)
-  const applicantId = getAuditOperatorId() ?? currentUser().id
+  // 提交人姓名与编号同取 currentUser()；编号存人员档案编号，不取登录账号编号：两套编号不同源，账号 3 会撞上档案 3
+  const me = currentUser()
   return {
     id,
     serialNo: `SJCF-${String(id).padStart(4, '0')}`,
-    submitter: getAuditOperator(),
-    submitterId: applicantId,
+    submitter: me.name,
+    submitterId: me.id,
     submitTime: nowDateTime(),
     status: '审批中',
     approverId: approver.id,
@@ -283,7 +284,9 @@ function createRequest(data, duplicateMatches) {
 export function submitOpportunityDuplicateApprovalMock(data = {}, duplicateMatches: any[] = []) {
   const matches = Array.isArray(duplicateMatches) ? duplicateMatches : []
   if (!matches.length) throw new Error('未检测到重复商机，无需提交重复审批')
-  const applicantId = getAuditOperatorId() ?? currentUser().id
+  // 与 createRequest 同口径：按人员档案编号判在途；未关联档案时 id 为空，
+  // 两边都为 null 的 === 会让不同人的在途单互相拦截，故提交前先拦下
+  const applicantId = assertCurrentPerson('提交重复商机审批').id
   // 在途限制按「同申请人 + 同所属客户 + 同联系人姓名」：不同客户联系人组合可同时在途
   const customerId = data.customerId ?? null
   const contactName = normalizeOpportunityDuplicateContact(data.contactName)

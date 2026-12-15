@@ -62,8 +62,8 @@ export const AUDIT_ENTITIES: Record<string, AuditEntityMeta> = {
 
   // ——— 合同 ———
   contract: { label: '合同', exposed: true, entryCount: 3 },
-  // 两处入口：归档列表行操作列 + 归档记录详情抽屉
-  contractArchive: { label: '合同归档记录', exposed: true, entryCount: 2 },
+  // 三处入口：归档列表行操作列 + 归档记录详情抽屉 + 合同详情「档案归档」Tab 行操作列
+  contractArchive: { label: '合同归档记录', exposed: true, entryCount: 3 },
   contractSubject: { label: '合同主体', exposed: true },
   biddingUnitSubject: { label: '投标单位主体', exposed: true },
   regionMarketManager: { label: '区域与市场人员映射关系', exposed: true },

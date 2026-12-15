@@ -239,11 +239,12 @@
 
           <!-- 审批流程：独立展示本商机的审批流，为后续接入审批流系统预留 -->
           <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+            <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
             <ApprovalFlow
               ref="approvalFlowRef"
               entity-type="opportunity"
               :entity-id="detail.id ?? null"
-              :hide-handle="props.readonly"
+              hide-handle
               @count-change="approvalCount = $event"
               @handled="handleApprovalHandled"
             />

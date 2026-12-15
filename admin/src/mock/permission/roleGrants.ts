@@ -115,7 +115,11 @@ const ROLE_GRANTS: Record<number, GrantRule[]> = {
     // 只补操作日志、不连带导出：保持该角色原有可见的「操作日志」按钮
     { paths: ['/system-config/region-market-manager'], actions: [...READ_ACTIONS, 'audit-log'] }
   ],
-  21: [{ paths: ['/contract'] }],
+  // 档案归档的「删除」按钮由原「作废」原地改名而来，默认不随整目录授出，需要的角色由管理员单独勾选
+  21: [
+    { paths: ['/contract/list', '/contract/blank-draft-approval', '/contract/panorama'] },
+    { paths: ['/contract/archive'], exclude: ['delete'] }
+  ],
   22: [{ paths: ['/bidding'] }],
   23: ANALYST
 }

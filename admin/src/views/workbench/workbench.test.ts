@@ -193,13 +193,6 @@ test('到期预警按来源细分小类，未登记来源归其他预警', () =>
     getTodoCategory({ type: '跟进提醒', sourceType, content: '' })
   assert.equal(follow('opportunityFollow'), '商机跟进')
   assert.equal(follow('clueFollow'), '线索跟进')
-  const countsWithoutArchive = buildTypeCounts([
-    { ...todos[0], id: 10, type: '合同归档', sourceType: 'contractArchive' }
-  ])
-  assert.equal(
-    countsWithoutArchive.some((item) => item.key === '合同归档'),
-    false
-  )
   const items = buildTypeNavItems([{ ...todos[0], id: 9, type: '到期预警' }])
   const expiry = items.find((item) => item.key === 'group:expiry')
   assert.equal(expiry?.children?.find((c) => c.key === '其他预警')?.count, 1)

@@ -1,15 +1,15 @@
-<!-- 档案归档页面：归档审批记录查询、作废与恢复有效审批 -->
+<!-- 档案归档页面：归档记录查询、发起/批量归档、重新归档与删除（提交即归档，不走审批） -->
 <template>
   <div class="contract-archive">
-    <ElTabs v-model="activeTab" class="valid-tabs" @tab-change="handleTabChange">
-      <ElTabPane label="有效归档" name="active" />
-      <ElTabPane label="已作废" name="void" />
-    </ElTabs>
     <!-- 筛选卡片 -->
     <ElCard shadow="never" class="filter-card">
       <FilterBar :model="filterForm" @search="handleSearch" @reset="handleReset">
-        <ElFormItem label="档案编号">
-          <ElInput v-model="filterForm.archiveNo" placeholder="输入档案编号" clearable />
+        <ElFormItem label="归档编号">
+          <ElInput
+            v-model="filterForm.archiveNo"
+            placeholder="输入归档编号，支持模糊搜索"
+            clearable
+          />
         </ElFormItem>
         <ElFormItem label="合同编号">
           <ElInput v-model="filterForm.contractCode" placeholder="输入合同编号" clearable />
@@ -24,9 +24,9 @@
         <ElFormItem label="所属客户">
           <CustomerNameSelect v-model="filterForm.customerName" />
         </ElFormItem>
-        <ElFormItem label="档案管理员">
-          <!-- 显示「姓名（工号）」，选中值为人员档案编号（D1） -->
-          <RemotePersonSelect v-model="filterForm.archivistId" placeholder="请选择档案管理员" />
+        <ElFormItem label="归档人">
+          <!-- 可搜索下拉，显示「姓名（工号）」，选中值为人员档案编号（D1） -->
+          <RemotePersonSelect v-model="filterForm.archivistId" placeholder="请选择归档人" />
         </ElFormItem>
         <ElFormItem label="归档类型">
           <ElSelect v-model="filterForm.archiveType" placeholder="全部" clearable>
@@ -34,21 +34,7 @@
             <ElOption label="扫描件" value="扫描件" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="审批状态">
-          <ElSelect
-            fit-input-width
-            filterable
-            v-model="filterForm.status"
-            placeholder="全部"
-            clearable
-          >
-            <ElOption label="审批中" value="审批中" />
-            <ElOption label="已通过" value="已通过" />
-            <ElOption label="已驳回" value="已驳回" />
-            <ElOption label="已撤回" value="已撤回" />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem label="申请时间">
+        <ElFormItem label="归档时间">
           <ElDatePicker
             v-model="filterForm.dateRange"
             type="daterange"
@@ -78,11 +64,11 @@
         >
         <ColumnSettings v-if="can('field-config')" v-model="checkList" @reset="resetColumns" />
         <ElButton v-if="can('add')" type="primary" :icon="Plus" @click="openApply"
-          >发起归档申请</ElButton
+          >发起归档</ElButton
         >
       </div>
       <div class="table-container">
-        <!-- 配置驱动列表：列由「合同归档/列表列」编排决定；status 条件色标签走插槽 -->
+        <!-- 配置驱动列表：列由「合同归档/列表列」编排决定 -->
         <DynamicTable
           menu="contract"
           sub-page="contract_archive"
@@ -91,21 +77,10 @@
           :data-loading="loading"
           :hidden-codes="hiddenCodes"
           empty-text="暂无归档记录"
-          :action-width="260"
+          :action-width="320"
           @columns-loaded="onColumnsLoaded"
         >
-          <!-- 归档状态即审批状态 -->
-          <template #col:status="{ row }">
-            <ElTag :type="archiveStatusTagType(row.status)" size="small" disable-transitions>
-              {{ row.status }}
-            </ElTag>
-          </template>
-          <template #col:voidStatus="{ row }">
-            <ElTag :type="row.voidStatus === '已作废' ? 'danger' : 'success'" size="small">
-              {{ row.voidStatus === '已作废' ? '已作废' : '有效' }}
-            </ElTag>
-          </template>
-          <!-- 操作列：全部无权限时整列隐藏 -->
+          <!-- 操作列：全部无权限时整列隐藏；记录均为已归档（提交即归档），重新归档与删除逐行可用 -->
           <template v-if="hasAnyRowAction" #actions="{ row }">
             <ElButton
               v-if="can('detail')"
@@ -122,23 +97,19 @@
               >查看附件</ElButton
             >
             <ElButton
-              v-if="can('void') && activeTab === 'active' && row.status === '已通过'"
+              v-if="can('re-archive')"
+              link
+              type="primary"
+              @click="openReArchive(row as ArchiveRecord)"
+              >重新归档</ElButton
+            >
+            <ElButton
+              v-if="can('delete')"
               link
               type="danger"
-              :disabled="row.voidApprovalStatus === '审批中'"
-              @click="handleVoid(row as ArchiveRecord)"
+              @click="handleDelete(row as ArchiveRecord)"
+              >删除</ElButton
             >
-              {{ row.voidApprovalStatus === '审批中' ? '作废审批中' : '作废' }}
-            </ElButton>
-            <ElButton
-              v-if="can('restore') && activeTab === 'void'"
-              link
-              type="success"
-              :disabled="row.restoreStatus === '审批中'"
-              @click="handleRestore(row as ArchiveRecord)"
-            >
-              {{ row.restoreStatus === '审批中' ? '恢复审批中' : '恢复有效' }}
-            </ElButton>
             <!-- 「操作日志」作为整组行内操作的标注锚点（class 透传到组件根按钮） -->
             <AuditLogButton
               v-if="can('audit-log')"
@@ -161,7 +132,12 @@
       </div>
     </ElCard>
 
-    <ArchiveApplyDialog v-model:open="applyVisible" @success="fetchList" />
+    <!-- 发起归档与重新归档共用：传入 record 即重新归档（关联合同、归档类型不可改） -->
+    <ArchiveApplyDialog
+      v-model:open="applyVisible"
+      :record="reArchiveRecord"
+      @success="fetchList"
+    />
     <!-- 批量归档：与批量起拟同一交互（上传 → 匹配预览与确认 → 完成） -->
     <BatchArchiveDialog v-model:open="batchVisible" @success="fetchList" />
     <ElDrawer
@@ -199,13 +175,8 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted, computed } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { Plus, Download, Upload } from '@element-plus/icons-vue'
-  import {
-    getArchiveList,
-    voidArchive,
-    restoreArchive,
-    type ArchiveRecord
-  } from '@/api/contractFlow'
+  import { Plus, Download, Upload, Document } from '@element-plus/icons-vue'
+  import { getArchiveList, deleteArchive, type ArchiveRecord } from '@/api/contractFlow'
   import { useArchiveExport } from './exportConfig'
   import DynamicTable from '@/components/DynamicForm/DynamicTable.vue'
   import FilterBar from '@/components/FilterBar/index.vue'
@@ -216,14 +187,12 @@
   import ArchiveApplyDialog from './components/ArchiveApplyDialog.vue'
   import BatchArchiveDialog from './components/BatchArchiveDialog.vue'
   import ArchiveDetailDrawer from './components/ArchiveDetailDrawer.vue'
-  import { archiveStatusTagType } from './constants'
   import AuditLogButton from '@/components/business/AuditLogButton/index.vue'
   import ColumnSettings from '@/components/ColumnSettings/index.vue'
   import { useDynamicColumnSettings } from '@/composables/useColumnSettings'
   import { useAuth } from '@/composables/useAuth'
   import type { PlacementFieldItem } from '@/api/dictionary'
   import { fetchAllPages } from '@/utils/http/pagination'
-  import { Document } from '@element-plus/icons-vue'
   import { getFileExt, getFileKind } from '@/utils/fileAsset'
 
   defineOptions({ name: 'ContractArchive' })
@@ -232,7 +201,7 @@
   const { hasAuth } = useAuth()
   const can = (action: string) => hasAuth(`contract:archive:${action}`)
   const hasAnyRowAction = computed(() =>
-    ['detail', 'void', 'restore', 'audit-log'].some((a) => can(a))
+    ['detail', 're-archive', 'delete', 'audit-log'].some((a) => can(a))
   )
 
   // 列显示配置：勾选清单由 DynamicTable 编排列动态构建（可勾选字段=该位置全部配置列，最全且以编排为准）
@@ -255,7 +224,6 @@
   const hiddenCodes = computed(() => checkList.value.filter((c) => !c.checked).map((c) => c.prop))
 
   const loading = ref(false)
-  const activeTab = ref<'active' | 'void'>('active')
   const tableData = ref<ArchiveRecord[]>([])
   const attachmentVisible = ref(false)
   const selectedAttachments = ref<string[]>([])
@@ -270,11 +238,10 @@
     contractCode: '',
     contractName: '',
     customerName: '',
-    // 档案管理员人员档案编号（D1 精确匹配）
+    // 归档人人员档案编号（D1 精确匹配）
     archivistId: null as number | null,
     archiveType: '',
-    status: '',
-    // 申请时间范围 [起, 止]，daterange 组件绑定
+    // 归档时间范围 [起, 止]，daterange 组件绑定
     dateRange: undefined as [string, string] | undefined
   })
 
@@ -287,8 +254,6 @@
       customerName: filterForm.customerName || undefined,
       archivistId: filterForm.archivistId ?? undefined,
       archiveType: filterForm.archiveType || undefined,
-      status: filterForm.status || undefined,
-      voidStatus: (activeTab.value === 'void' ? '已作废' : '正常') as '已作废' | '正常',
       startTime: filterForm.dateRange?.[0],
       endTime: filterForm.dateRange?.[1]
     }
@@ -323,28 +288,28 @@
       customerName: '',
       archivistId: null,
       archiveType: '',
-      status: '',
       dateRange: undefined
     })
     handleSearch()
   }
 
-  // 导出：主表列跟随列表列（见 exportConfig.ts），审批历史子表随附
+  // 导出：主表列跟随列表列（见 exportConfig.ts）
   const { exporting, progressText, handleExport } = useArchiveExport(
     () => fetchAllPages((p) => getArchiveList({ ...buildQuery(), ...p })),
     listColumns,
     hiddenCodes
   )
 
-  // 归档申请
+  // 发起归档 / 重新归档：同一弹窗，reArchiveRecord 为空即发起
   const applyVisible = ref(false)
+  const reArchiveRecord = ref<ArchiveRecord | null>(null)
   function openApply() {
+    reArchiveRecord.value = null
     applyVisible.value = true
   }
-
-  function handleTabChange() {
-    pagination.page = 1
-    fetchList()
+  function openReArchive(row: ArchiveRecord) {
+    reArchiveRecord.value = row
+    applyVisible.value = true
   }
 
   // 归档记录详情：按 id 打开只读抽屉，抽屉内取最新数据
@@ -355,38 +320,18 @@
     detailVisible.value = true
   }
 
-  async function handleVoid(row: ArchiveRecord) {
+  /** 删除归档记录：二次确认后删除，服务端按剩余记录同步所属合同的归档标记 */
+  async function handleDelete(row: ArchiveRecord) {
     try {
       await ElMessageBox.confirm(
-        '提交后将进入归档作废审批，审批通过后移入“已作废”。',
-        '发起作废审批',
-        {
-          type: 'warning',
-          confirmButtonText: '提交审批',
-          cancelButtonText: '取消'
-        }
+        `确定删除归档记录「${row.contractName}（${row.archiveType}归档）」吗？删除后不可恢复。`,
+        '删除归档记录',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
       )
-      await voidArchive(row.id)
-      ElMessage.success('归档作废申请已提交审批')
-      fetchList()
-    } catch (error: any) {
-      if (error !== 'cancel' && error?.message) ElMessage.error(error.message)
-    }
-  }
-
-  async function handleRestore(row: ArchiveRecord) {
-    try {
-      await ElMessageBox.confirm(
-        '提交后将进入恢复有效审批，审批通过后该归档记录恢复有效。',
-        '发起恢复有效审批',
-        {
-          type: 'warning',
-          confirmButtonText: '提交审批',
-          cancelButtonText: '取消'
-        }
-      )
-      await restoreArchive(row.id)
-      ElMessage.success('恢复有效申请已提交审批')
+      await deleteArchive(row.id)
+      ElMessage.success('归档记录已删除')
+      // 删掉当前页最后一条时回退一页，避免停在空页
+      if (tableData.value.length === 1 && pagination.page > 1) pagination.page -= 1
       fetchList()
     } catch (error: any) {
       if (error !== 'cancel' && error?.message) ElMessage.error(error.message)
@@ -453,11 +398,6 @@
       :deep(.el-button + .el-button) {
         margin-left: 0;
       }
-    }
-
-    .valid-tabs {
-      flex-shrink: 0;
-      margin-bottom: -16px;
     }
   }
 </style>

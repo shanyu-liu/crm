@@ -166,6 +166,26 @@
         </ElSelect>
       </template>
 
+      <!-- 归档人：从组织架构启用人员中下拉搜索单选，负责合同档案归档（候选与市场人员共用） -->
+      <template #field:archivistId="{ value, set }">
+        <ElSelect
+          fit-input-width
+          filterable
+          clearable
+          :model-value="asId(value)"
+          placeholder="请选择归档人"
+          style="width: 100%"
+          @update:model-value="set($event ?? null)"
+        >
+          <ElOption
+            v-for="u in opts.marketUsers.value"
+            :key="u.id"
+            :label="personOptionLabel(u)"
+            :value="u.id"
+          />
+        </ElSelect>
+      </template>
+
       <!-- 只读派生项：由所选客户/招投标/市场人员带出 -->
       <template #field:customerParentName>
         <ElInput :model-value="derived.customerParentName || '-'" readonly />

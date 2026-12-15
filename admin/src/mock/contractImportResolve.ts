@@ -57,7 +57,7 @@ export function resolveContractImportRefsMock(data = {}) {
   const subjectNames = new Set(uniq(data.subjectNames))
   const deptNames = new Set(uniq(data.deptNames))
   const userNames = new Set(uniq(data.userNames))
-  // 市场人员工号：统一大写，手填小写也能命中
+  // 人员工号（市场人员/归档人共用）：统一大写，手填小写也能命中
   const userCodes = new Set(uniq(data.userCodes).map((s) => s.toUpperCase()))
   const parentCodes = new Set(uniq(data.parentCodes))
   const biddingRefs = new Set(uniq(data.biddingRefs))
@@ -73,7 +73,7 @@ export function resolveContractImportRefsMock(data = {}) {
         .map((s) => ({ id: s.id, name: s.subjectName }))
     : []
   const depts = deptNames.size ? collectTree(getDepartmentTreeMock(), deptNames, []) : []
-  // 市场人员：只认启用用户；按姓名或工号命中，回传工号供同名人员区分
+  // 人员（市场人员/归档人）：只认启用用户；按姓名或工号命中，回传工号供同名人员区分
   const users =
     userNames.size || userCodes.size
       ? getUserListMock({ status: 1, ...ALL })
@@ -88,11 +88,11 @@ export function resolveContractImportRefsMock(data = {}) {
         .list.filter((c) => parentCodes.has(c.code) && !DEAD_STATUSES.includes(c.status))
         .map((c) => ({ id: c.id, code: c.code, contractType: c.contractType }))
     : []
-  // 招投标项目：编号或名称命中均返回，作废标记与投标结果原样带回，由前端给出「非已中标」的明确错误
-  // （列表默认排除已作废项目，与改动前口径一致）
+  // 招投标项目：编号或名称命中均返回，作废标记与投标结果原样带回，由前端给出「已作废」「非已中标」的明确错误
+  // 列表缺省只查未作废分区，须并上已作废分区，否则已作废项目只会被报成「不存在」（SRS 3.5.6.1 项目已作废提示）
   const biddings = biddingRefs.size
-    ? getBiddingListMock(ALL)
-        .list.filter((b) => biddingRefs.has(b.code) || biddingRefs.has(b.name))
+    ? [...getBiddingListMock(ALL).list, ...getBiddingListMock({ ...ALL, voided: true }).list]
+        .filter((b) => biddingRefs.has(b.code) || biddingRefs.has(b.name))
         .map((b) => ({
           id: b.id,
           code: b.code,

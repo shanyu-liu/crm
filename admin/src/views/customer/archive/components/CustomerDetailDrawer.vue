@@ -234,6 +234,41 @@
               <!-- 无合同详情权限时降级为纯文本 -->
               <span v-else>{{ row.name }}</span>
             </template>
+            <!-- 合同状态列：与合同列表同口径（扫描件已归档显示为审批通过，配色一致，后附在审标记） -->
+            <template #col:status="{ row }">
+              <div class="contract-status-tags">
+                <ElTag
+                  :type="contractStatusTagMap[getContractStatusDisplay(row.status)]"
+                  :style="contractStatusTagStyle(row.status)"
+                  size="small"
+                  disable-transitions
+                  >{{ getContractStatusDisplay(row.status) }}</ElTag
+                >
+                <ApprovalStatusBadge v-if="row.pendingAction" :status="row.pendingAction" />
+              </div>
+            </template>
+            <!-- 归档状态列：与合同列表同口径，扫描件/原件归档各一个标签，都没有时显示「未归档」 -->
+            <template #col:archiveStatus="{ row }">
+              <div class="contract-status-tags">
+                <ElTag
+                  v-for="label in getContractArchiveLabels(row)"
+                  :key="label"
+                  type="success"
+                  size="small"
+                  disable-transitions
+                >
+                  {{ label }}
+                </ElTag>
+                <ElTag
+                  v-if="!getContractArchiveLabels(row).length"
+                  type="info"
+                  size="small"
+                  disable-transitions
+                >
+                  未归档
+                </ElTag>
+              </div>
+            </template>
           </DynamicTable>
         </ElTabPane>
 
@@ -333,13 +368,14 @@
           />
         </ElTabPane>
 
-        <!-- 审批流程：本客户及名下关键人/经营单元的新增、变更审批，审批人可就地通过/驳回 -->
+        <!-- 审批流程：本客户及名下关键人/经营单元的新增、变更审批 -->
         <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
           <ApprovalFlow
             ref="flowRef"
             entity-type="customer"
             :entity-id="customer?.id ?? null"
-            :hide-handle="props.workbenchReadonly"
+            hide-handle
             @count-change="approvalCount = $event"
             @handled="handleApprovalHandled"
           />
@@ -403,6 +439,13 @@
     VOIDED_STATUS_LABEL
   } from '@/views/bidding/list/constants'
   import ApprovalStatusBadge from '@/components/business/ApprovalStatusBadge/index.vue'
+  // 合同状态配色另起别名：本组件的 statusTagMap 是客户状态映射
+  import {
+    CONTRACT_STATUS_TAG as contractStatusTagMap,
+    contractStatusTagStyle,
+    getContractStatusDisplay,
+    getContractArchiveLabels
+  } from '@/config/contractRules'
   import {
     CUSTOMER_ENUM,
     CUSTOMER_LABEL_WIDTH,
@@ -621,5 +664,13 @@
     flex: 1;
     min-height: 0;
     max-height: none;
+  }
+
+  // 合同状态标签与在审标记上下排列，与合同列表同样式
+  .contract-status-tags {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
   }
 </style>

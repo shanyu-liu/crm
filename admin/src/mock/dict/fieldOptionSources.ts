@@ -45,7 +45,6 @@ export const ENUM_CODE_BY_DEFINITION_ID = {
   84517: 'contract_status',
   1164: 'contract_archive_original',
   1263: 'contract_archive_scan',
-  84478: 'contract_archive_approval_status',
   84483: 'blank_draft_approval_status',
   1023: 'blank_draft_tax_rate',
   1026: 'blank_draft_need_advance',

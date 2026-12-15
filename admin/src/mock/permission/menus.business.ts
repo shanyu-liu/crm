@@ -209,16 +209,16 @@ const CONTRACT_BLANK_DRAFT_BUTTONS: readonly ButtonSpec[] = [
   ['操作日志', 'audit-log']
 ]
 
-// 档案归档：detail 覆盖详情与查看附件，batch-archive 覆盖批量识别与确认归档，
-// void / restore 为归档作废、恢复有效审批。只能在末尾追加
+// 档案归档：detail 覆盖详情与查看附件，batch-archive 覆盖批量识别与确认归档。
+// 归档不走审批：原 void / restore 两个位置原地改为「重新归档」「删除」，保持按钮 id 不漂移。只能在末尾追加
 const CONTRACT_ARCHIVE_BUTTONS: readonly ButtonSpec[] = [
   ['导出 Excel', 'export'],
   ['批量归档', 'batch-archive'],
   ['字段配置', 'field-config'],
-  ['发起归档申请', 'add'],
+  ['发起归档', 'add'],
   ['详情', 'detail'],
-  ['作废', 'void'],
-  ['恢复有效', 'restore'],
+  ['重新归档', 're-archive'],
+  ['删除', 'delete'],
   ['操作日志', 'audit-log']
 ]
 

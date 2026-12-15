@@ -72,9 +72,11 @@
       </section>
       <ElTabs v-model="activeTab" class="detail-split__tabs">
         <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
           <ApprovalFlow
             entity-type="blankDraftApproval"
             :entity-id="detail.id"
+            hide-handle
             @count-change="approvalCount = $event"
           />
         </ElTabPane>

@@ -235,12 +235,13 @@
 
         <!-- 审批流程：与其他详情同用通用审批流组件 -->
         <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
           <ApprovalFlow
             :key="flowKey"
             entity-type="biddingFee"
             :entity-id="fee.id"
             :provided-flows="reportFlows"
-            :hide-handle="!!reportPeriod"
+            hide-handle
             @count-change="approvalCount = $event"
             @handled="onHandled"
           />

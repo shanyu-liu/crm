@@ -1,4 +1,4 @@
-<!-- 合同详情抽屉：基本信息 + 续签顺延 + 审批流程（分标签页展示） -->
+<!-- 合同详情抽屉：基本信息 + 续签顺延 + 档案归档 + 审批流程（分标签页展示） -->
 <template>
   <ElDrawer class="crm-detail-drawer" v-model="visible" title="合同详情" size="1600px">
     <div
@@ -48,7 +48,7 @@
               <ElButton v-if="editKind && canEdit" link type="primary" @click="editMode = true"
                 >编辑</ElButton
               >
-              <!-- 审批在途（含归档审批）锁定：编辑入口置灰并提示，审批完成后恢复 -->
+              <!-- 审批在途锁定：编辑入口置灰并提示，审批完成后恢复 -->
               <ElTooltip
                 v-else-if="editBlockedByPending && canEdit"
                 :content="pendingHint"
@@ -71,7 +71,7 @@
           </template>
           <!-- 提交审批入口：未提交、已驳回合同（只读态显示） -->
           <ContractApprovalPanel
-            v-if="detail && !editMode && !props.workbenchReadonly"
+            v-if="detail && !editMode && !readonly"
             :contract-id="detail.id"
             :status="detail.status"
             @changed="onApprovalChanged"
@@ -100,16 +100,22 @@
         <!-- 续签/顺延：本合同的延期记录与发起入口 -->
         <ElTabPane :label="`续签/顺延 (${renewals.length})`" name="renewal">
           <div class="tab-header">
-            <ElButton
-              v-if="canRenew && !props.workbenchReadonly && hasAuth('contract:list:renew')"
-              link
-              type="primary"
-              @click="renewVisible = true"
-              >发起续签</ElButton
+            <!-- 审批在途时置灰并提示，与「发起顺延」同口径 -->
+            <ElTooltip
+              v-if="isEffective && !readonly && hasAuth('contract:list:renew')"
+              :disabled="canRenew"
+              :content="pendingHint"
+              placement="top"
             >
+              <span>
+                <ElButton link type="primary" :disabled="!canRenew" @click="renewVisible = true"
+                  >发起续签</ElButton
+                >
+              </span>
+            </ElTooltip>
             <!-- 审批在途时置灰并提示；包一层 span 让禁用态按钮的提示仍能触发 -->
             <ElTooltip
-              v-if="isEffective && !props.workbenchReadonly && hasAuth('contract:list:extend')"
+              v-if="isEffective && !readonly && hasAuth('contract:list:extend')"
               :disabled="canExtend"
               :content="pendingHint"
               placement="top"
@@ -154,13 +160,24 @@
           </DynamicTable>
         </ElTabPane>
 
+        <!-- 档案归档：本合同的归档记录（提交即归档）；归档人对名下合同可发起归档，写操作只在工作台只读入口屏蔽 -->
+        <ElTabPane :label="`档案归档 (${archives.length})`" name="archive">
+          <ContractArchiveTab
+            :records="archives"
+            :contract="detail"
+            :writable="!props.workbenchReadonly"
+            @changed="onArchiveChanged"
+          />
+        </ElTabPane>
+
         <!-- 审批流程：独立展示本合同的审批流，为后续接入审批流系统预留 -->
         <ElTabPane :label="`审批流程 (${approvalCount})`" name="approval">
+          <!-- 审批只在工作台审批中心处理，详情仅查看审批流程 -->
           <ApprovalFlow
             ref="approvalFlowRef"
             entity-type="contract"
             :entity-id="detail?.id ?? null"
-            :hide-handle="props.workbenchReadonly"
+            hide-handle
             @count-change="approvalCount = $event"
             @handled="onApprovalChanged"
           />
@@ -170,13 +187,13 @@
 
     <!-- 续签/顺延弹窗（预置当前合同信息） -->
     <RenewDialog
-      v-if="detail && !props.workbenchReadonly"
+      v-if="detail && !readonly"
       v-model:open="renewVisible"
       :source="detail"
       @success="onRenewalSuccess"
     />
     <ExtendDialog
-      v-if="detail && !props.workbenchReadonly"
+      v-if="detail && !readonly"
       v-model:open="extendVisible"
       :contract-id="detail.id"
       :contract-code="detail.code"
@@ -197,7 +214,12 @@
   import { computed, defineAsyncComponent, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { getContractDetail, type Contract } from '@/api/contract'
-  import { getRenewalList, type RenewalRecord } from '@/api/contractFlow'
+  import {
+    getRenewalList,
+    getArchiveList,
+    type ArchiveRecord,
+    type RenewalRecord
+  } from '@/api/contractFlow'
   import { fetchAllPages } from '@/utils/http/pagination'
   import RenewDialog from './RenewDialog.vue'
   import ExtendDialog from './ExtendDialog.vue'
@@ -211,12 +233,12 @@
 
   import ContractApprovalPanel from './ContractApprovalPanel.vue'
   import ContractBasicView from './ContractBasicView.vue'
+  import ContractArchiveTab from './ContractArchiveTab.vue'
   import {
     contractEditMode,
     getContractStatusDisplay,
     pendingActionHint,
-    EFFECTIVE_STATUSES,
-    DEAD_STATUSES
+    EFFECTIVE_STATUSES
   } from '@/config/contractRules'
 
   // 招投标详情内部又引用了合同详情（中标合同），异步加载以断开循环导入
@@ -239,12 +261,14 @@
 
   // 按钮权限：各入口打开的合同详情统一按 contract:list:* 判定；工作台只读打开时不给编辑
   const { hasAuth } = useAuth()
-  const canEdit = computed(() => hasAuth('contract:list:edit') && !props.workbenchReadonly)
+  // 只读打开：工作台只读入口，或当前用户仅凭归档人身份可见（viewOnly），均不给任何写操作入口
+  const readonly = computed(() => props.workbenchReadonly || !!detail.value?.viewOnly)
+  const canEdit = computed(() => hasAuth('contract:list:edit') && !readonly.value)
 
   const visible = ref(false)
   const loading = ref(false)
   const basicInfoExpanded = ref(false)
-  // 基本信息已抽为顶部独立块，Tab 池为续签/审批，默认选中第一项
+  // 基本信息已抽为顶部独立块，Tab 池为续签/归档/审批，默认选中第一项
   const activeTab = ref('renewal')
   const detail = ref<Contract | null>(null)
   const editMode = ref(false)
@@ -253,7 +277,7 @@
   const editKind = computed(() => (detail.value ? contractEditMode(detail.value) : null))
   // 基本信息状态标签的显示名：与列表同口径（扫描件已归档显示为「审批通过」）
   const displayStatus = computed(() => getContractStatusDisplay(detail.value?.status))
-  // 在审标记（作废/终止/变更/顺延/归档审批在途）的不可操作提示，空串表示未锁定
+  // 在审标记（作废/终止/变更/顺延审批在途）的不可操作提示，空串表示未锁定
   const pendingHint = computed(() => pendingActionHint(detail.value?.pendingAction))
   // 仅因审批在途不可编辑：已生效合同去掉在审标记即可走变更，此时编辑按钮置灰并提示
   const editBlockedByPending = computed(
@@ -262,6 +286,8 @@
       contractEditMode({ ...detail.value, pendingAction: null }) !== null
   )
   const renewals = ref<RenewalRecord[]>([])
+  // 本合同的归档记录（「档案归档」Tab）
+  const archives = ref<ArchiveRecord[]>([])
   // 审批流条数（ApprovalFlow 上报），用于「审批流程」Tab 标题括号数字
   const approvalCount = ref(0)
   const approvalFlowRef = ref<InstanceType<typeof ApprovalFlow>>()
@@ -283,13 +309,9 @@
   const isEffective = computed(
     () => !!detail.value && EFFECTIVE_STATUSES.includes(detail.value.status || '')
   )
-  // 续签：同一原合同同时只能有一份未失效（流程作废/合同作废/合同终止之外）的续签合同
-  const canRenew = computed(
-    () =>
-      isEffective.value &&
-      !renewals.value.some((r) => r.renewType === '续签' && !DEAD_STATUSES.includes(r.status))
-  )
-  // 顺延：生效合同的在途审批（作废/终止/变更/顺延/归档）都挂 pendingAction，无标记即可发起，
+  // 续签：原合同生效且无在途审批即可发起，同一原合同可多次续签，不限未失效续签合同份数
+  const canRenew = computed(() => isEffective.value && !detail.value?.pendingAction)
+  // 顺延：生效合同的在途审批（作废/终止/变更/顺延）都挂 pendingAction，无标记即可发起，
   // 审批结束后可再次顺延；在审期间入口置灰并提示
   const canExtend = computed(() => isEffective.value && !detail.value?.pendingAction)
   /** 续签行状态取续签合同的合同状态（9 值），顺延行取审批结果（3 值） */
@@ -316,6 +338,8 @@
         activeTab.value = props.initialTab
         editMode.value = false
         basicInfoExpanded.value = false
+        // 换合同打开时先清空归档记录，避免新数据回来前闪现上一份合同的记录
+        archives.value = []
         loadDetail()
       }
     }
@@ -342,6 +366,12 @@
     emit('refresh')
   }
 
+  /** 归档记录增删改后：合同归档标记随之回写，重载详情（含归档记录）并通知列表 */
+  function onArchiveChanged() {
+    loadDetail()
+    emit('refresh')
+  }
+
   async function loadDetail() {
     if (!props.contractId) return
     loading.value = true
@@ -354,10 +384,22 @@
       ])
       detail.value = detailRes.data
       renewals.value = renewalList
+      loadArchives(contractId)
     } catch (error: any) {
       ElMessage.error(error.message || '获取合同详情失败')
     } finally {
       loading.value = false
+    }
+  }
+
+  /** 归档记录单独取：无档案归档权限或取数失败时 Tab 显示为空，不影响合同详情本身 */
+  async function loadArchives(contractId: number) {
+    try {
+      const list = await fetchAllPages((p) => getArchiveList({ contractId, ...p }))
+      // 取数期间已切到其他合同时丢弃旧响应，避免 Tab 串显上一份合同的归档记录
+      if (props.contractId === contractId) archives.value = list
+    } catch {
+      if (props.contractId === contractId) archives.value = []
     }
   }
 </script>

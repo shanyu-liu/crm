@@ -29,35 +29,47 @@ export interface ArchiveRecord {
    * 由 contractId 到合同表取客户主键后再反查客户档案 code。合同或客户已删时为空串
    */
   customerCode: string
-  archivist: string
-  /** 申请人姓名（发起归档申请的人） */
+  /** 归档人人员档案编号：取所属合同的归档人，提交时由服务端带出 */
+  archivistId: number | null
+  /** 归档人姓名（读取时按 archivistId 反查） */
+  archivistName: string
+  /** 归档操作人姓名：本次归档的人（提交归档或最近一次重新归档的人），此前的操作人见操作日志 */
   applicant?: string
-  /** 归档类型：原件 | 扫描件。审批通过时回写合同归档标记 */
-  archiveType: string
-  /** 归档说明 */
-  applyNote: string
-  /** 纸质份数 */
-  paperCount: number
-  /** 附件名称列表，扫描件归档使用 */
-  attachments?: string[]
-  /** 实际接收份数 */
-  receivedCount: number | null
-  /** 档案编号 */
+  /** 归档类型：提交即归档，同时回写合同归档标记 */
+  archiveType: ArchiveType
+  /** 归档编号：仅原件有，为手工填写的文本，可为空、不判重；扫描件没有归档编号（为空），系统不生成 */
   archiveNo: string
-  /** 存放位置 */
+  /** 存放位置（原件） */
   location: string
-  archiveNote: string
-  /** 归档审批状态 */
-  status: string
-  /** 记录有效性：正常/已作废 */
-  voidStatus: '正常' | '已作废'
-  /** 归档作废审批状态 */
-  voidApprovalStatus?: '无' | '审批中' | '已通过' | '已驳回' | '已撤回'
-  /** 恢复有效审批状态：无/审批中/已通过/已驳回 */
-  restoreStatus: '无' | '审批中' | '已通过' | '已驳回' | '已撤回'
-  voidedAt?: string | null
-  applyTime: string
-  archiveTime: string | null
+  /** 原件数量（原件） */
+  paperCount: number | null
+  /** 是否复印件（原件） */
+  copyFlag: CopyFlag | ''
+  /** 未复印原因（原件且「是否复印件」为否时必填） */
+  copyReason: string
+  /** 备注（原件） */
+  remark: string
+  /** 扫描件附件名称列表（扫描件，可多个） */
+  attachments?: string[]
+  /** 归档时间：提交即归档；重新归档后更新为最近一次的时间 */
+  archiveTime: string
+}
+
+/** 归档类型 */
+export type ArchiveType = '原件' | '扫描件'
+/** 是否复印件 */
+export type CopyFlag = '是' | '否'
+
+/** 归档填写内容：发起归档、重新归档、批量归档共用（原件字段与扫描件附件按归档类型取用） */
+export interface ArchiveFormPayload {
+  archiveNo?: string
+  location?: string
+  paperCount?: number | null
+  copyFlag?: CopyFlag | ''
+  copyReason?: string
+  remark?: string
+  /** 扫描件附件名称，至少一个，限 PDF/JPG/JPEG/PNG */
+  attachments?: string[]
 }
 
 /**
@@ -118,21 +130,21 @@ export function getApprovalHistory(contractId: number) {
  * GET /admin/crm/contract/archive/list
  */
 export function getArchiveList(params?: {
-  /** 档案编号（模糊匹配，大小写不敏感） */
+  /** 归档编号（模糊匹配，大小写不敏感） */
   archiveNo?: string
   contractCode?: string
   /** 合同名称（模糊匹配） */
   contractName?: string
   customerName?: string
-  /** 档案管理员人员档案编号（精确匹配；缺编号的历史记录不命中） */
+  /** 归档人人员档案编号（精确匹配；缺编号的历史记录不命中） */
   archivistId?: number | string
+  /** 所属合同 ID（合同详情「档案归档」Tab 使用） */
+  contractId?: number
   /** 归档类型：原件 | 扫描件 */
   archiveType?: string
-  status?: string
-  voidStatus?: '正常' | '已作废'
-  /** 申请时间范围起（YYYY-MM-DD，含当日） */
+  /** 归档时间范围起（YYYY-MM-DD，含当日） */
   startTime?: string
-  /** 申请时间范围止（YYYY-MM-DD，含当日全天） */
+  /** 归档时间范围止（YYYY-MM-DD，含当日全天） */
   endTime?: string
   page?: number
   pageSize?: number
@@ -150,36 +162,42 @@ export function getArchiveDetail(id: number) {
 }
 
 /**
- * 发起归档申请
+ * 发起归档：提交即归档完成（不走审批），记录归档时间并回写合同归档标记；
+ * 归档人取所属合同的归档人，由服务端带出
  * POST /admin/crm/contract/archive/apply
  */
-export function applyArchive(data: {
-  contractId: number
-  /** 归档类型：原件 | 扫描件 */
-  archiveType: string
-  archivist: string
-  /** 档案管理员人员编号：作为归档申请信息展示在审批单中 */
-  archivistId?: number
-  applyNote?: string
-  paperCount: number
-  /** 扫描件归档附件名称 */
-  attachments?: string[]
-  /** 以下为冗余展示字段，便于列表直接呈现 */
-  contractCode?: string
-  contractName?: string
-  customerName?: string
-}) {
-  return request.post({ url: '/admin/crm/contract/archive/apply', data })
+export function applyArchive(
+  data: ArchiveFormPayload & {
+    contractId: number
+    /** 归档类型：原件 | 扫描件 */
+    archiveType: ArchiveType
+  }
+) {
+  return request.post<ArchiveRecord>({ url: '/admin/crm/contract/archive/apply', data })
 }
 
-/** 作废归档记录 */
-export function voidArchive(id: number) {
-  return request.post({ url: `/admin/crm/contract/archive/void/${id}` })
+/**
+ * 重新归档：按新填写内容覆盖已归档记录并刷新归档时间，只记操作日志
+ * POST /admin/crm/contract/archive/re-archive/:id
+ * @param id 归档记录 ID
+ */
+export function reArchive(
+  id: number,
+  data: ArchiveFormPayload & {
+    /** 归档类型：原件 | 扫描件 */
+    archiveType: ArchiveType
+  }
+) {
+  return request.post<ArchiveRecord>({ url: `/admin/crm/contract/archive/re-archive/${id}`, data })
 }
 
-/** 恢复归档记录有效性，提交审批 */
-export function restoreArchive(id: number) {
-  return request.post({ url: `/admin/crm/contract/archive/restore/${id}` })
+/**
+ * 删除归档记录，并按剩余记录同步所属合同的归档标记
+ * POST /admin/crm/contract/archive/delete/:id
+ * @param id 归档记录 ID
+ */
+export function deleteArchive(id: number) {
+  return request.post({ url: `/admin/crm/contract/archive/delete/${id}` })
 }
 
 /**
@@ -203,28 +221,24 @@ export interface BatchRecognizeResult {
     contractId: number
     contractCode: string
     contractName: string
-    paperCount?: number
-    applyNote?: string
   }[]
   failures: { fileName: string; reason: string }[]
 }
 
 /**
- * 批量归档申请：对用户确认的匹配结果逐条生成扫描件归档申请，并给档案管理员派确认待办；
- * 档案管理员确认归档后才回写合同
+ * 批量归档：对用户确认的明细逐条提交即归档（不走审批），归档人取各合同自身的归档人；
+ * 合同未设置归档人的明细计入失败
  * POST /admin/crm/contract/archive/batch-confirm
  * 前端逐份调用以支持部分失败，失败原因由批量归档弹窗的失败明细展示，故关闭请求层的默认错误弹窗
- * @param data 档案管理员编号，及确认归档的合同与对应扫描件文件名
+ * @param data 归档类型，及确认归档的合同明细（扫描件带文件名，原件带原件登记字段）
  */
 export function batchArchive(data: {
-  archivistId: number
-  archiveType?: '原件' | '扫描件'
-  items: {
+  archiveType: ArchiveType
+  items: (ArchiveFormPayload & {
     contractId: number
+    /** 扫描件文件名（扫描件） */
     fileName?: string
-    paperCount?: number
-    applyNote?: string
-  }[]
+  })[]
 }) {
   return request.post<number[]>({
     url: '/admin/crm/contract/archive/batch-confirm',

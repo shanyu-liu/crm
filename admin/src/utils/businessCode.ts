@@ -21,7 +21,6 @@ export const BIZ_CODE_PREFIX = {
   fee: 'FY',
   material: 'CL',
   credit: 'XY',
-  archive: 'DA',
   subject: 'ZT',
   blankDraft: 'WQ',
   role: 'JS',

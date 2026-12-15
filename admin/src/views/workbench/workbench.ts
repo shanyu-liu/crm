@@ -216,7 +216,6 @@ export const TODO_TYPE_ORDER = [
 export function buildTypeCounts(todos: WorkbenchTodo[]) {
   const counts = new Map<string, number>(TODO_TYPE_ORDER.map((type) => [type, 0]))
   for (const todo of todos) {
-    if (todo.type === '合同归档' || todo.sourceType === 'contractArchive') continue
     const category = getTodoCategory(todo)
     counts.set(category, (counts.get(category) ?? 0) + 1)
   }

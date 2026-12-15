@@ -111,7 +111,6 @@ export const statusItems = [
   ]),
   ...group('contract_archive_original', YES_NO),
   ...group('contract_archive_scan', YES_NO),
-  ...group('contract_archive_approval_status', ['审批中', '已通过', '已驳回', '已撤回']),
   ...group('blank_draft_approval_status', ['审批中', '审批通过', '已驳回']),
   ...group('blank_draft_tax_rate', ['13%', '9%', '6%', '3%', '1%', '0%'], false),
   ...group('blank_draft_need_advance', YES_NO, false),

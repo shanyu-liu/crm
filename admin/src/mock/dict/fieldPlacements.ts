@@ -182,7 +182,7 @@ function voidField(loc, id, dictCode, orderNum, required, title) {
   }
 }
 
-// 归档申请弹窗位置绑定：写表单，contractId/archivist 走页面 #field 逃生舱（合同数据源/管理员选项）
+// 发起归档弹窗位置绑定：写表单，contractId 走页面 #field 逃生舱（合同数据源），归档人由所选合同带出只读
 const ARCHIVE_APPLY = loc('contract', 'contract_archive', 'archive_apply')
 function aaField(id, dictCode, orderNum, required, title, colSpan) {
   return {
@@ -969,7 +969,7 @@ const CLUE_AUDIT_LIST = {
   subModule: 'list_column',
   subModuleName: '列表列'
 }
-// 合同归档页归档记录表列表列位置（status条件表达式tag走插槽，archiveNo空值走引擎'-'）
+// 合同归档页归档记录表列表列位置（归档不走审批、无状态列；archiveNo空值走引擎'-'）
 const CONTRACT_ARCHIVE_LIST = loc('contract', 'contract_archive', 'list_column')
 // 无合同报备审批页列表列位置（images/attachments计数派生列走插槽，status条件tag走插槽）
 const CONTRACT_BLANK_LIST = {
@@ -1444,6 +1444,8 @@ export const mockFieldPlacements = [
   ctField(1911, 'customerPhone', 20, 1, 8),
   ctField(1912, 'marketUserId', 21, 1, 8),
   ctField(1913, 'marketDeptName', 22, 0, 8),
+  // 归档人紧跟市场人员：必填单选，负责合同档案归档（2026-12）
+  ctField(1926, 'archivistId', 22.5, 1, 8),
   ctGroup(151, '金额与周期', 23),
   ctField(141, 'contractAmount', 24, 1, 8),
   ctField(142, 'grossProfit', 25, 1, 8),
@@ -1605,9 +1607,12 @@ export const mockFieldPlacements = [
   roCol(415, 'assignStatus', 6, '状态', 90, 'center', 'tag', CUSTOMER_REL_CLUE),
   // —— 客户详情/关联合同列表：与真实 Tab 列一致 ——
   roCol(395, 'contractCode', 1, '合同编号', 170, 'center', 'text', CUSTOMER_REL_CONTRACT),
-  roCol(396, 'contractName', 3, '合同名称', 200, 'center', 'text', CUSTOMER_REL_CONTRACT),
+  // 合同名称配 min-width 作为自适应列吃掉剩余宽度；否则 DynamicTable 会兜底拉伸最后一个文本列（归档状态）
+  roCol(396, 'contractName', 3, '合同名称', null, 'center', 'text', CUSTOMER_REL_CONTRACT, 260),
   roCol(397, 'contractAmount', 4, '合同总金额(元)', 150, 'center', 'amount', CUSTOMER_REL_CONTRACT),
   roCol(399, 'contractStatus', 6, '状态', 90, 'center', 'text', CUSTOMER_REL_CONTRACT),
+  // 归档状态：紧跟合同状态，与合同列表同口径（扫描件/原件归档标签，均未归档显示「未归档」）
+  roCol(82009, 'archiveStatus', 7, '归档状态', 120, 'center', 'text', CUSTOMER_REL_CONTRACT),
   // —— 客户详情/关联招投标列表：项目名称后展示独立项目状态列 ——
   roCol(2257, 'biddingCode', 1, '项目编号', 180, 'center', 'text', CUSTOMER_REL_BIDDING),
   roCol(2258, 'biddingProjectName', 2, '项目名称', 220, 'center', 'text', CUSTOMER_REL_BIDDING),
@@ -1726,16 +1731,17 @@ export const mockFieldPlacements = [
   roCol(990, 'contractCode', 1, '合同编号', 140, 'center', 'text', CONTRACT_ARCHIVE),
   roCol(991, 'contractName', 2, '合同名称', 180, 'center', 'text', CONTRACT_ARCHIVE),
   roCol(992, 'archiveCustomerName', 3, '所属客户', 160, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(1923, 'archiveType', 14, '归档类型', 100, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(993, 'archivist', 4, '档案管理员', 120, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(994, 'applyNote', 5, '归档说明', 200, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(995, 'paperCount', 6, '纸质份数', 90, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(996, 'receivedCount', 7, '实际接收份数', 130, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(997, 'archiveNo', 8, '档案编号', 140, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(998, 'location', 9, '存放位置', 140, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(999, 'archiveNote', 10, '归档备注', 200, 'center', 'text', CONTRACT_ARCHIVE),
-  roCol(1000, 'archiveApprovalStatus', 11, '审批状态', 100, 'center', 'tag', CONTRACT_ARCHIVE),
-  roCol(1001, 'applyTime', 12, '申请时间', 160, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(1923, 'archiveType', 4, '归档类型', 100, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(993, 'archivistName', 5, '归档人', 120, 'center', 'text', CONTRACT_ARCHIVE),
+  // 原件：归档编号 / 存放位置 / 原件数量 / 是否复印件 / 未复印原因 / 备注
+  roCol(997, 'archiveNo', 6, '归档编号', 140, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(998, 'location', 7, '存放位置', 140, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(995, 'paperCount', 8, '原件数量', 90, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(1928, 'copyFlag', 9, '是否复印件', 100, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(1929, 'copyReason', 10, '未复印原因', 200, 'center', 'text', CONTRACT_ARCHIVE),
+  roCol(999, 'remark', 11, '备注', 200, 'center', 'text', CONTRACT_ARCHIVE),
+  // 扫描件：扫描件附件（详情走 #detail 插槽渲染附件列表）
+  roCol(1930, 'attachments', 12, '扫描件附件', 200, 'center', 'text', CONTRACT_ARCHIVE),
   roCol(1002, 'archiveTime', 13, '归档时间', 160, 'center', 'text', CONTRACT_ARCHIVE),
   // —— 客户详情/关键人列表：可编排主体列（无 id 前置，时间为尾部固定列）——
   // —— 客户详情/关键人信息Tab列表(rel_keyperson,KeyPersonTab真实16列,默认尺寸有stripe)：attitude/status可空条件色走插槽,交付项目派生列走插槽,操作走#actions ——
@@ -1896,6 +1902,8 @@ export const mockFieldPlacements = [
   roCol(1919, 'archiveScan', 22, '是否扫描件归档', 130, 'center', 'text', CONTRACT_LIST),
   roCol(1920, 'deliveryDeptNames', 24, '交付部门', null, 'center', 'text', CONTRACT_LIST, 160),
   roCol(1921, 'marketUserName', 25, '市场人员', 110, 'center', 'text', CONTRACT_LIST),
+  // 归档人紧跟市场人员：mock 读取时按 archivistId 反查人员档案姓名派生
+  roCol(1927, 'archivistName', 25.5, '归档人', 110, 'center', 'text', CONTRACT_LIST),
   roCol(1224, 'contractHandlerName', 26, '合同经办人', 110, 'center', 'text', CONTRACT_LIST),
   // 经办人工号：与上一列成对，mock 读取时按 ownerId 反查用户档案 code 派生
   roCol(1788, 'ownerCode', 27, '经办人工号', 170, 'center', 'text', CONTRACT_LIST),
@@ -2135,7 +2143,7 @@ export const mockFieldPlacements = [
   roCol(2335, 'contactName', 9, '联系人姓名', 130, 'center', 'text', CLUE_AUDIT_LIST),
   roCol(2336, 'contactPhone', 10, '联系人电话', 150, 'center', 'text', CLUE_AUDIT_LIST),
   roCol(2337, 'contactAddress', 11, '联系人地址', 220, 'center', 'text', CLUE_AUDIT_LIST),
-  // —— 合同归档记录 10 列：审批状态与是否作废由页面标签插槽展示 ——
+  // —— 合同归档记录 9 列：归档不走审批，提交即归档，无审批状态/作废列 ——
   roCol(1338, 'archiveContractCode', 1, '合同编号', 180, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   roCol(1924, 'archiveType', 2, '归档类型', 100, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   roCol(
@@ -2162,11 +2170,10 @@ export const mockFieldPlacements = [
   ),
   // 客户编号：与上一列成对。归档记录不存 customerId，mock 经 contractId 到合同表二次关联派生
   roCol(1777, 'customerCode', 5, '客户编号', 170, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1341, 'archivist', 6, '档案管理员', 120, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1342, 'paperCount', 7, '纸质份数', 90, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1343, 'archiveNo', 8, '档案编号', 180, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1344, 'archiveApprovalStatus', 9, '审批状态', 100, 'center', 'text', CONTRACT_ARCHIVE_LIST),
-  roCol(1925, 'voidStatus', 10, '是否作废', 100, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1341, 'archivistName', 6, '归档人', 120, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1342, 'paperCount', 7, '原件数量', 90, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1343, 'archiveNo', 8, '归档编号', 180, 'center', 'text', CONTRACT_ARCHIVE_LIST),
+  roCol(1931, 'archiveTime', 9, '归档时间', 170, 'center', 'text', CONTRACT_ARCHIVE_LIST),
   // —— 无合同报备审批 21 列：images/attachments计数派生列走插槽，status条件tag走插槽；报备单 10 字段列在预计签约后展示 ——
   roCol(1345, 'blankDraftCode', 1, '申请编号', 180, 'center', 'text', CONTRACT_BLANK_LIST),
   roCol(1346, 'applyContent', 2, '申请内容', null, 'center', 'text', CONTRACT_BLANK_LIST, 240),
@@ -2817,12 +2824,19 @@ export const mockFieldPlacements = [
   // 关联商机：已转商机的线索展示「商机名称（SJ-编号）」可点击跳转，未转化显 '-'；走 #detail:convertedOpportunity 插槽
   cldtField(1764, 'convertedOpportunity', 17, '关联商机', 8),
 
-  // 归档申请弹窗（顺序对齐 ArchiveApplyDialog：关联合同/档案管理员/纸质份数/归档说明）
+  // 发起归档弹窗（顺序对齐 ArchiveApplyDialog）：通用 关联合同/归档类型/归档人(只读)；
+  // 扫描件 扫描件附件；原件 归档编号/存放位置/原件数量/是否复印件/未复印原因/备注。
+  // 按类型条件必填的字段这里标 0，由页面按 hiddenCodes + 动态规则校验
   aaField(1611, 'contractId', 1, 1, '关联合同', 24),
   aaField(1922, 'archiveType', 2, 1, '归档类型', 24),
-  aaField(1612, 'archivist', 3, 1, '档案管理员', 24),
-  aaField(1613, 'paperCount', 4, 1, '纸质份数', 24),
-  aaField(1614, 'applyNote', 5, 0, '归档说明', 24),
+  aaField(1612, 'archivistName', 3, 0, '归档人', 24),
+  aaField(1932, 'attachments', 4, 0, '扫描件附件', 24),
+  aaField(1933, 'archiveNo', 5, 0, '归档编号', 24),
+  aaField(1934, 'location', 6, 0, '存放位置', 24),
+  aaField(1613, 'paperCount', 7, 0, '原件数量', 24),
+  aaField(1935, 'copyFlag', 8, 0, '是否复印件', 24),
+  aaField(1936, 'copyReason', 9, 0, '未复印原因', 24),
+  aaField(1614, 'remark', 10, 0, '备注', 24),
 
   // 费用延期申请弹窗（顺序对齐 ExtensionDialog：延期后到期日/延期原因）
   extField(1602, 'newDueDate', 1, 1, 24),
@@ -3165,6 +3179,8 @@ export const mockFieldPlacements = [
   roCol(1876, 'contractCode', 1, '合同编号', 170, 'center', 'text', UNIT_CONTRACT_LIST),
   roCol(1877, 'contractName', 2, '合同名称', null, 'center', 'text', UNIT_CONTRACT_LIST, 180),
   roCol(1882, 'contractStatus', 7, '合同状态', 100, 'center', 'text', UNIT_CONTRACT_LIST),
+  // 归档状态：紧跟合同状态，与合同列表同口径（扫描件/原件归档标签，均未归档显示「未归档」）
+  roCol(82010, 'archiveStatus', 8, '归档状态', 120, 'center', 'text', UNIT_CONTRACT_LIST),
 
   // —— 单元详情/交付项目列：项目名称列自适应撑满，状态列走 tag 插槽 ——
   roCol(

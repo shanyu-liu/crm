@@ -139,7 +139,8 @@ function probeList() {
   // 2026-11 起审批来源扩到 23 类（含成本测算、开标结果提交、商机创建/转投标、合同归档等）
   // 往来款三类（领款审核 / 领款撤回 / 往来付款）随模块下线移除
   // 2026-12 投标费用拆出「费用延期」「超期反馈」两类，20 → 22
-  eq(res.typeCounts.length, 22, '类型导航 22 项（含 0）')
+  // 2026-12-15 档案归档改为提交即归档，移除合同归档 / 归档作废 / 恢复归档有效三类，22 → 19
+  eq(res.typeCounts.length, 19, '类型导航 19 项（含 0）')
   ok(
     recs.every((t) => /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(t.submitTime)),
     '提交时间统一 YYYY-MM-DD HH:mm'
@@ -341,7 +342,8 @@ function probeGuards() {
         handle({ sourceType: 'bidDocReview', sourceId: anyDoc?.sourceId ?? 1, action: 'approve' })
       ),
     '标书审核就地处理被拒',
-    '前往业务页面'
+    // 兜底文案已统一为「该类审批不支持在工作台处理」（不再引导前往业务页面）
+    '不支持在工作台处理'
   )
   throws(() => handle({ sourceType: 'xxx', sourceId: 1, action: 'approve' }), '未知来源被拒')
   throws(
@@ -446,7 +448,6 @@ function probeDetail() {
     'material',
     'materialBorrow',
     'clueConvert',
-    'contractArchive',
     'biddingCost',
     'biddingResultSubmit',
     'opportunityCreate',

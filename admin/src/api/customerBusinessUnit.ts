@@ -92,18 +92,20 @@ export interface UnitDeliveryProject {
   progress: number
 }
 
-/** 单元关联合同精简信息（含该合同自身的收款/开票金额） */
+/** 单元关联合同精简信息 */
 export interface UnitContract {
   id: number
   code: string
   name: string
   /** 签约金额（元） */
   amount: number
-  /** 该合同已收款金额（元） */
-  receivedAmount: number
-  /** 该合同已开票金额（元） */
-  invoicedAmount: number
   status: string
+  /** 在审流程：作废审批中 | 终止审批中 | 变更审批中 | 顺延审批中；null 表示无在审流程 */
+  pendingAction?: string | null
+  /** 扫描件是否已归档：是 | 否 */
+  archiveScan?: string | null
+  /** 原件是否已归档：是 | 否 */
+  archiveOriginal?: string | null
 }
 
 /** 单元业务量统计（元/份/人，口径随 includeChildren 变化） */

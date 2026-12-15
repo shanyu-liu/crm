@@ -43,7 +43,6 @@
     keyPerson: 'customer',
     businessUnit: 'customer',
     contract: 'contract',
-    contractArchive: 'contract',
     contractVoid: 'contract',
     contractTerminate: 'contract',
     contractExtend: 'contract',

@@ -806,8 +806,8 @@ import {
   getArchiveListMock,
   getArchiveDetailMock,
   applyArchiveMock,
-  voidArchiveMock,
-  restoreArchiveMock,
+  reArchiveMock,
+  deleteArchiveMock,
   batchRecognizeMock,
   batchArchiveMock,
   getRenewalListMock,
@@ -853,19 +853,21 @@ mockRoute('GET', '/admin/crm/contract/archive/list', ({ params }) => getArchiveL
 mockRoute('GET', '/admin/crm/contract/archive/detail/:id', ({ url }) =>
   getArchiveDetailMock(extractId(url))
 )
+// 发起归档：提交即归档（不走审批）
 mockRoute('POST', '/admin/crm/contract/archive/apply', ({ data }) => applyArchiveMock(data))
-mockRoute('POST', '/admin/crm/contract/archive/void/:id', ({ url }) => {
-  voidArchiveMock(extractId(url))
-  return {}
-})
-mockRoute('POST', '/admin/crm/contract/archive/restore/:id', ({ url }) => {
-  restoreArchiveMock(extractId(url))
+// 重新归档：仅已归档记录可用，只改登记信息并记操作日志
+mockRoute('POST', '/admin/crm/contract/archive/re-archive/:id', ({ url, data }) =>
+  reArchiveMock(extractId(url), data)
+)
+// 删除归档记录：删除后按剩余记录同步合同归档标记
+mockRoute('POST', '/admin/crm/contract/archive/delete/:id', ({ url }) => {
+  deleteArchiveMock(extractId(url))
   return {}
 })
 mockRoute('POST', '/admin/crm/contract/archive/batch-recognize', ({ data }) =>
   batchRecognizeMock(data)
 )
-// 批量归档申请：匹配结果经用户确认后逐条生成归档审批单
+// 批量归档：匹配结果经用户确认后逐条提交即归档
 mockRoute('POST', '/admin/crm/contract/archive/batch-confirm', ({ data }) => batchArchiveMock(data))
 // 续签/顺延（续签走新增合同 add + renewSourceId，无独立端点）
 mockRoute('GET', '/admin/crm/contract/renewal/list', ({ params }) => getRenewalListMock(params))

@@ -219,14 +219,7 @@
     {
       key: 'group:contract',
       label: '合同',
-      types: [
-        'contract',
-        'contractChange',
-        'contractArchive',
-        'contractArchiveVoid',
-        'contractArchiveRestore',
-        'blankDraft'
-      ]
+      types: ['contract', 'contractChange', 'blankDraft']
     },
     {
       key: 'group:bidding',

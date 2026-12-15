@@ -123,9 +123,10 @@ export const customerBusinessUnitFields = [
     remark: '可点击跳合同详情'
   }),
   field(1232, 'contractSignAmount', '签约金额(元)', 'amount', CONTRACT_LOC, { dataKey: 'amount' }),
-  field(1233, 'receivedAmount', '已收款(元)', 'amount', CONTRACT_LOC),
-  field(1234, 'invoicedAmount', '已开票(元)', 'amount', CONTRACT_LOC),
   field(1236, 'contractStatus', '合同状态', 'select', CONTRACT_LOC, { dataKey: 'status' }),
+  field(84996, 'archiveStatus', '归档状态', 'text', CONTRACT_LOC, {
+    remark: '由扫描件/原件归档标记派生，与合同列表同口径'
+  }),
 
   // ===== 单元详情-交付项目列 =====
   field(1237, 'deliveryProjectName', '项目名称', 'text', DELIVERY_LOC, { dataKey: 'name' }),

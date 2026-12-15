@@ -63,6 +63,12 @@ export interface Contract {
   marketDeptId?: number | null
   /** 市场人员部门名称 */
   marketDeptName?: string
+  /** 归档人 ID（组织架构人员，必填单选）：负责该合同的档案归档，可查看合同但不能编辑 */
+  archivistId?: number | null
+  /** 归档人姓名：读取时按 archivistId 从人员档案实时反查 */
+  archivistName?: string
+  /** 当前用户仅凭归档人身份可见该合同（不在经办人数据范围内）：只读，隐藏一切写操作入口，读取时派生 */
+  viewOnly?: boolean
   /** 甲方合同编号（选填） */
   partyAContractNo?: string
   /** 上一级公司：按 customerId 从客户档案实时派生，只读 */
@@ -209,6 +215,8 @@ export interface ContractListExtraParams {
   deliveryDeptIds?: string
   /** 市场人员 ID */
   marketUserId?: number
+  /** 归档人 ID（精确匹配） */
+  archivistId?: number
   /** 项目经理/负责人（模糊匹配） */
   projectManager?: string
   /** 客户经办人（模糊匹配） */

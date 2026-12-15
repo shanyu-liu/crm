@@ -328,7 +328,7 @@ async function assertFixes(registry: any) {
     if (s.status === 1) ok(!!s.financeCode, `合同主体#${s.id} 启用但无财务编码`)
   })
   pickRows(get('/admin/crm/contract/archive/list')).forEach((a: any) => {
-    if (a.status === '已归档') ok(!!a.archiveNo, `归档#${a.id} 已归档却无档案编号`)
+    if (a.status === '已归档') ok(!!a.archiveNo, `归档#${a.id} 已归档却无归档编号`)
   })
 
   // 6) 跟进/竞对补全种子：id 唯一，操作人为线索/商机负责人

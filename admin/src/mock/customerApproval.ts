@@ -11,13 +11,13 @@
  * 依赖方向：三个实体模块 → 本文件（registerApprovalTarget 注册适配器），本文件不 import 实体模块，
  * 否则 customer.ts 与本文件会成环，顶层注册调用撞 TDZ（见 crm-mock-reverse-import-tdz）。
  */
-import { recordAudit, diffFields, getAuditOperator, getAuditOperatorId } from './auditLog'
+import { recordAudit, diffFields } from './auditLog'
 import { nowDateTime } from '@/utils/dataprocess/format'
 // approverConfig 只在函数体内调用，不参与模块顶层求值
 import { getNodeApprover } from './approverConfig'
 // organization 不 import 任何业务模块，种子函数取提交人姓名用
 import { getUserNameByIdMock, isUserSubordinateMock } from './organization'
-import { assertApprover, currentUser, SUPER_ADMIN_ID } from './currentUser'
+import { assertApprover, assertCurrentPerson, currentUser, SUPER_ADMIN_ID } from './currentUser'
 import {
   currentUserCanAccessData,
   assertCurrentUserCanAccessData,
@@ -133,6 +133,9 @@ export function withApprovalMeta(type, record) {
  * @returns [审批人, 去掉审批人键后的业务数据]
  */
 export function takeApprover(data) {
+  // 新增/变更入口都先走这里再入库：登录人未关联人员档案时在此拦下，
+  // 否则生成的申请单提交人编号为空，无人能撤回；放在入库前，避免留下没有审批单的孤儿记录
+  assertCurrentPerson('提交客户审批')
   const { approverId, approverName, ...rest } = data || {}
   const node = getNodeApprover('customer', '审批')
   return [{ approverId: node.id, approverName: node.name }, rest]
@@ -182,8 +185,9 @@ function createRequest(type, action, record, approver, changes = [], payload = n
     payload,
     changes,
     snapshot: contentSnapshotOf(adapter, record, action, payload),
-    submitter: getAuditOperator(),
-    submitterId: getAuditOperatorId(),
+    // 提交人姓名与编号同取 currentUser()，编号为人员档案编号（撤回按它认人），不存登录账号编号
+    submitter: currentUser().name,
+    submitterId: currentUser().id,
     submitTime: nowText(),
     approverId: approver.approverId,
     approverName: approver.approverName,
@@ -379,8 +383,8 @@ function handlePendingRequest(req, { result, comment }) {
   req.status = result === '通过' ? '审批通过' : '已驳回'
   req.comment = opinion
   req.handleTime = nowText()
-  req.handler = getAuditOperator()
-  // 处理人人员档案编号：「我已审批」只按它认人（超管代审即超管本人编号）
+  // 处理人姓名与编号同取 currentUser()；编号为人员档案编号，「我已审批」只按它认人（超管代审即超管本人编号）
+  req.handler = currentUser().name
   req.handlerId = currentUser().id
   // 变更申请通过时字段差异已由 apply 内的 recordUpdate 记一条，此处只记审批状态前后值
   const what = `${TARGET_LABELS[req.targetType]}${ACTION_LABELS[req.action]}`
@@ -662,7 +666,7 @@ export function withdrawCustomerApprovalRequestMock(requestId, _operatorId) {
   req.status = '已撤回'
   req.comment = '申请人主动撤回审批申请'
   req.handleTime = nowText()
-  req.handler = getAuditOperator()
+  req.handler = me.name
   req.handlerId = me.id
   if (req.action === 'create') {
     record.approvalStatus = req.previousApprovalStatus || '已驳回'

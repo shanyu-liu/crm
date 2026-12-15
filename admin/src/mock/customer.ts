@@ -2236,12 +2236,17 @@ export function getCustomerRelationsMock(id) {
     regionPath: c.regionPath,
     sourceType: c.sourceType
   }))
+  // 合同状态、归档状态列与合同列表同口径：状态标签 + 在审流程标记、扫描件/原件归档标签，
+  // 故一并带出 pendingAction 与 archiveScan/archiveOriginal
   const contracts = getContractsByCustomerMock(id).map((c) => ({
     id: c.id,
     code: c.code,
     name: c.name,
     amount: c.amount,
-    status: c.status
+    status: c.status,
+    pendingAction: c.pendingAction ?? null,
+    archiveScan: c.archiveScan ?? null,
+    archiveOriginal: c.archiveOriginal ?? null
   }))
   // 关联招投标：按项目所属客户匹配，列展示 编号/名称/项目状态/投标负责人/投标截止时间/投标结果/创建时间
   // 投标结果取招投标侧派生值（withBiddingOwnerCode 已算好），列编排有该列，漏传则整列恒显示「—」

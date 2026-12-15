@@ -87,16 +87,16 @@ function runApproval(id: number, result: '通过' | '驳回' = '通过') {
   }
 }
 const POST = (url: string, data: unknown = {}) => call('POST', url, { data })
-const archive = (id: number, archiveType: '原件' | '扫描件') => {
+/** 档案归档：提交即归档，不走审批；归档人取合同上的归档人，提交方无需传 */
+const archive = (id: number, archiveType: '原件' | '扫描件') =>
   POST('/admin/crm/contract/archive/apply', {
     contractId: id,
     archiveType,
-    paperCount: 2,
-    archivistId: 1
+    // 原件填原件数量与是否复印件；扫描件须带附件
+    ...(archiveType === '原件'
+      ? { paperCount: 2, copyFlag: '是' }
+      : { attachments: ['探针扫描件.pdf'] })
   })
-  // 归档已改为走合同审批单（合同归档：部门经理>法务>总经理），审批通过才回写合同；原确认端点已移除
-  runApproval(id)
-}
 
 // ==================== 1. 种子合法性 ====================
 function checkSeeds() {
@@ -206,8 +206,12 @@ function checkVoidTerminateArchive() {
   archive(c, '原件')
   eq(detail(c).status, '审批通过', '原件归档不改状态')
   eq(detail(c).archiveOriginal, '是', '原件归档回写标记')
-  throws(() => POST(`/admin/crm/contract/apply-void/${c}`, { voidReason: 1 }), '已归档不可作废')
-  throws(() => archive(c, '原件'), '原件不可重复归档', '已归档')
+  throws(
+    () => POST(`/admin/crm/contract/apply-void/${c}`, { voidReason: 1 }),
+    '已归档不可作废',
+    '请走合同终止流程'
+  )
+  throws(() => archive(c, '原件'), '原件不可重复归档', '该合同原件已归档')
   archive(c, '扫描件')
   eq(detail(c).status, '扫描件已归档', '扫描件归档改状态')
   eq(detail(c).archiveScan, '是', '扫描件归档回写标记')
@@ -232,28 +236,24 @@ function checkVoidTerminateArchive() {
     '审批通过'
   )
 
-  // 作废与归档互斥：任一在途都拦住另一方，否则作废通过后会出现「已归档 + 合同作废」
+  // 作废与归档互斥：已归档不可作废、作废在途不可归档，否则作废通过后会出现「已归档 + 合同作废」
   const e = create()
   POST(`/admin/crm/contract/submit-approval/${e}`)
   runApproval(e)
-  POST('/admin/crm/contract/archive/apply', {
-    contractId: e,
-    archiveType: '原件',
-    paperCount: 2,
-    archivistId: 1
-  })
-  // 归档申请本身就是在途审批单，作废入口先被「已有在途审批」拦下
+  archive(e, '扫描件')
+  // 档案归档提交即归档，不产生在途审批单；作废入口被「已归档」拦下
+  eq(current(e), null, '扫描件归档后无在途审批')
   throws(
     () => POST(`/admin/crm/contract/apply-void/${e}`, { voidReason: 1 }),
-    '待归档时不可作废',
-    '在途审批'
+    '扫描件已归档不可作废',
+    '请走合同终止流程'
   )
   const f = create()
   POST(`/admin/crm/contract/submit-approval/${f}`)
   runApproval(f)
   POST(`/admin/crm/contract/apply-void/${f}`, { voidReason: 1 })
-  // 作废审批单在途：归档入口先被「已有在途审批」拦下
-  throws(() => archive(f, '扫描件'), '作废在途不可归档', '在途审批')
+  // 作废审批单在途：归档入口按在途标记拦下
+  throws(() => archive(f, '扫描件'), '作废在途不可归档', '作废审批中，不能发起归档')
   // 末节点复核：绕过入口直接写归档标记，模拟脏数据，作废通过必须被拦且不留半改状态
   contractMock.findContractMock(f).archiveScan = '是'
   throws(() => runApproval(f), '已归档作废末节点被拦', '请走合同终止')
@@ -316,14 +316,14 @@ function checkParentAndDerived() {
   eq(rules.calcGrossProfitRate(0, 1), '', '金额为0毛利率为空')
 }
 
-// ==================== 5. 疑点修复：审批人配置 / 归档待办 / 批量归档 / 报备审批人 ====================
+// ==================== 5. 疑点修复：审批人配置 / 归档 / 批量归档 / 报备审批人 ====================
 let auditMock: any
 let approverMock: any
 const asUser = (name: string, id: number) => auditMock.setAuditOperator(name, id)
-/** 按 id 取归档记录（归档列表端点，含已作废以免漏取） */
+/** 按 id 取归档记录（归档列表端点；提交即归档，记录无审批状态） */
 const archiveRecord = (archiveId: number) =>
   call('GET', '/admin/crm/contract/archive/list', {
-    params: { page: 1, pageSize: 9999, voidStatus: '' }
+    params: { page: 1, pageSize: 9999 }
   }).list.find((a: any) => a.id === archiveId)
 // 审批人后续接入公司 BPM，原型无「审批人设置」页与修改接口：探针直接改固定默认值来验证「只认节点审批人」
 const setApprover = (nodeName: string, approverId: number) => {
@@ -364,37 +364,45 @@ function checkApproverConfig() {
   setApprover('法务', 1)
 }
 function checkArchiveFixes() {
-  const id = create({ name: '探针归档待办' })
+  const id = create({ name: '探针归档' })
   POST(`/admin/crm/contract/submit-approval/${id}`)
   runApproval(id)
-  throws(
-    () =>
-      POST('/admin/crm/contract/archive/apply', {
-        contractId: id,
-        archiveType: '原件',
-        paperCount: 1
-      }),
-    '未选档案管理员被拒',
-    '档案管理员'
-  )
-  const rec = POST('/admin/crm/contract/archive/apply', {
+  // 归档人取合同上的归档人（档案 3 = 李四），提交方传入的 archivistId 不起作用
+  contractMock.findContractMock(id).archivistId = 3
+  const originalPayload = {
     contractId: id,
     archiveType: '原件',
     paperCount: 1,
-    archivistId: 3
-  })
-  eq(rec.archivist, '李四', '档案管理员姓名取档案')
-  eq(rec.applicant, '超级管理员', '申请人取登录人')
-  // 归档已改为走合同审批单（合同归档：部门经理>法务>总经理），不再给档案管理员派待办、也无确认端点
-  const archiveTask = current(id)
-  eq(archiveTask?.flowType, '合同归档', '归档申请生成合同归档审批单')
-  eq(archiveTask?.archiveId, rec.id, '审批单关联本条归档记录')
-  eq(detail(id).archiveOriginal === '是', false, '审批通过前不回写原件标记')
-  runApproval(id)
-  eq(current(id), null, '归档审批通过后无在途审批')
-  eq(archiveRecord(rec.id)?.status, '已通过', '归档记录审批通过')
-  eq(detail(id).archiveOriginal, '是', '审批通过后回写原件标记')
-  // 批量归档：识别不落库；提交后逐条生成扫描件归档审批，审批通过后才回写合同
+    copyFlag: '是',
+    archivistId: 1
+  }
+  const rec = POST('/admin/crm/contract/archive/apply', originalPayload)
+  eq(rec.archivistName, '李四', '归档人取合同上的归档人、不认提交方')
+  eq(rec.applicant, '超级管理员', '操作人取登录人')
+  // 提交即归档：不产生审批单、不挂在途标记，立即回写合同
+  eq(current(id), null, '原件归档提交后无在途审批')
+  eq(detail(id).pendingAction ?? null, null, '原件归档不挂在途标记')
+  eq(detail(id).archiveOriginal, '是', '提交后立即回写原件标记')
+  eq(detail(id).archiveStatus, '已归档', '提交后归档状态为已归档')
+  throws(
+    () => POST('/admin/crm/contract/archive/apply', originalPayload),
+    '同类已归档重复提交被拒',
+    '原件已归档'
+  )
+  // 合同改了归档人，已有归档记录上的归档人仍是提交时的人
+  contractMock.findContractMock(id).archivistId = 1
+  eq(archiveRecord(rec.id)?.archivistName, '李四', '归档记录上的归档人固定为提交时的人')
+  // 重新归档：不能改类型；按新内容覆盖登记信息
+  const reUrl = `/admin/crm/contract/archive/re-archive/${rec.id}`
+  throws(
+    () => POST(reUrl, { archiveType: '扫描件', attachments: ['探针扫描件.pdf'] }),
+    '重新归档改类型被拒',
+    '不能修改归档类型'
+  )
+  POST(reUrl, { archiveType: '原件', paperCount: 3, copyFlag: '是' })
+  eq(archiveRecord(rec.id)?.paperCount, 3, '重新归档覆盖原件数量')
+  eq(current(id), null, '重新归档不产生在途审批')
+  // 批量归档：识别不落库；提交即归档，立即回写扫描件标记并推进状态
   const code = detail(id).code
   const r = POST('/admin/crm/contract/archive/batch-recognize', {
     fileNames: [`${code}扫描件.pdf`, '无编号.pdf']
@@ -402,43 +410,25 @@ function checkArchiveFixes() {
   eq(r.matched, 1, '按编号匹配到 1 份')
   eq(r.failures?.[0]?.reason, '未识别到合同编号', '失败附原因')
   eq(detail(id).archiveScan === '是', false, '识别不落库')
-  throws(
-    () => POST('/admin/crm/contract/archive/batch-confirm', { items: r.items }),
-    '批量归档未选档案管理员被拒',
-    '档案管理员'
-  )
-  const [batchRecId] = POST('/admin/crm/contract/archive/batch-confirm', {
-    items: r.items,
-    archivistId: 3
-  })
-  eq(detail(id).archiveScan === '是', false, '批量提交后审批通过前不回写合同')
-  const batchTask = current(id)
-  eq(batchTask?.archiveId, batchRecId, '批量归档生成关联本条记录的审批单')
-  eq(batchTask?.flowType, '合同归档', '批量归档审批单类型为合同归档')
-  eq(archiveRecord(batchRecId)?.status, '审批中', '批量归档记录审批中')
-  throws(
-    () => POST('/admin/crm/contract/archive/batch-confirm', { items: r.items, archivistId: 3 }),
-    '在途时重复批量归档被拒'
-  )
-  // 只有当前节点审批人（部门经理换成李四 id=3）或超管能处理；合同挂王五名下，王五可见但不是审批人
-  setApprover('部门经理', 3)
-  contractMock.findContractMock(id).ownerId = 4
-  asUser('王五', 4)
-  throws(
-    () => POST(`/admin/crm/contract/approval/handle/${batchTask.id}`, { result: '通过' }),
-    '非审批人处理归档审批被拒',
-    '仅指定审批人'
-  )
-  asUser('李四', 3)
-  POST(`/admin/crm/contract/approval/handle/${batchTask.id}`, { result: '通过' })
-  asUser('超级管理员', 1)
-  setApprover('部门经理', 1)
-  eq(current(id)?.currentNode, '法务', '指定审批人通过后推进到法务')
-  runApproval(id)
+  const batchBody = { archiveType: '扫描件', items: r.items }
+  const [batchRecId] = POST('/admin/crm/contract/archive/batch-confirm', batchBody)
+  ok(!!archiveRecord(batchRecId), '批量归档记录已落库')
+  eq(current(id), null, '批量归档不产生在途审批')
   const after = detail(id)
-  eq(after.archiveScan, '是', '审批通过后回写扫描件标记')
-  eq(after.status, '扫描件已归档', '审批通过后推进状态')
-  eq(archiveRecord(batchRecId)?.status, '已通过', '批量归档记录审批通过')
+  eq(after.archiveScan, '是', '批量提交后立即回写扫描件标记')
+  eq(after.status, '扫描件已归档', '批量提交后推进状态')
+  throws(
+    () => POST('/admin/crm/contract/archive/batch-confirm', batchBody),
+    '扫描件已归档后重复批量归档被拒',
+    '该合同扫描件已归档'
+  )
+  // 删除归档记录：按剩余记录回写合同标记，扫描件删光后状态退回审批通过
+  POST(`/admin/crm/contract/archive/delete/${batchRecId}`)
+  eq(detail(id).archiveScan, '否', '删除扫描件记录后回写扫描件标记')
+  eq(detail(id).status, '审批通过', '删除扫描件记录后状态退回审批通过')
+  POST(`/admin/crm/contract/archive/delete/${rec.id}`)
+  eq(detail(id).archiveOriginal, '否', '删除原件记录后回写原件标记')
+  eq(detail(id).archiveStatus, '待归档', '记录删光后归档状态为待归档')
 }
 function checkBlankDraft() {
   const base = {
@@ -548,112 +538,116 @@ async function checkBiddingNone() {
   )
 }
 
-// ==================== 7. 归档审批在途锁定合同 ====================
+// ==================== 7. 归档不锁合同，在途审批拦归档 ====================
 const ALL_PAGE = { page: 1, pageSize: 9999 }
-const EXT_DATE = '2099-12-31'
 const listAll = () => call('GET', '/admin/crm/contract/list', { params: ALL_PAGE }).list
 function checkArchivePendingLock() {
-  const { canApplyVoid, canApplyTerminate, contractEditMode, pendingActionHint } = rules
+  const { canApplyVoid, canApplyTerminate } = rules
   const effective = () => {
     const id = create()
     POST(`/admin/crm/contract/submit-approval/${id}`)
     runApproval(id)
     return id
   }
-  const assertLocked = (id: number, tag: string) => {
-    const d = detail(id)
-    eq(d.pendingAction, '归档审批中', `[归档锁] ${tag} 详情挂在审标记`)
-    const row = listAll().find((c: any) => c.id === id)
-    eq(row?.pendingAction, '归档审批中', `[归档锁] ${tag} 列表行带在审标记`)
-    // 界面判据（与列表/详情按钮同源）：作废、终止、编辑不可用，提示文案带「归档审批中」
-    ok(!canApplyVoid(d) && !canApplyTerminate(d), `[归档锁] ${tag} 作废/终止入口不可用`)
-    eq(contractEditMode(d), null, `[归档锁] ${tag} 编辑入口不可用`)
-    eq(
-      pendingActionHint(d.pendingAction),
-      '合同归档审批中，审批完成前不可操作',
-      `[归档锁] ${tag} 提示文案`
-    )
-    // 服务端原有拦截保留
-    throws(
-      () => POST(`/admin/crm/contract/apply-void/${id}`, { voidReason: 1 }),
-      `[归档锁] ${tag} 作废被拒`
-    )
-    throws(
-      () => POST(`/admin/crm/contract/apply-terminate/${id}`, { terminateReason: 'x' }),
-      `[归档锁] ${tag} 终止被拒`
-    )
-    throws(
-      () => POST('/admin/crm/contract/renewal/extend', { contractId: id, newExpiryDate: EXT_DATE }),
-      `[归档锁] ${tag} 顺延被拒`,
-      '审批中'
-    )
-    throws(
-      () => POST(`/admin/crm/contract/apply-change/${id}`, { ...detail(id), name: '探针改名' }),
-      `[归档锁] ${tag} 编辑（变更）被拒`
-    )
-  }
-  const archiveApply = (id: number, archiveType: '原件' | '扫描件') =>
-    POST('/admin/crm/contract/archive/apply', {
-      contractId: id,
-      archiveType,
-      paperCount: 1,
-      archivistId: 1
-    })
-  // 原件归档在途 → 锁定；驳回后解锁
+  // 归档提交即归档：不产生审批单、不挂在途标记；已归档后作废入口关闭、终止入口仍可用
   const a = effective()
-  archiveApply(a, '原件')
-  assertLocked(a, '原件归档')
-  runApproval(a, '驳回')
-  eq(detail(a).pendingAction ?? null, null, '[归档锁] 原件归档驳回后解锁')
-  // 扫描件归档在途 → 锁定；通过后解锁
+  archive(a, '原件')
+  const d = detail(a)
+  eq(current(a), null, '[归档] 原件归档后无在途审批')
+  eq(d.pendingAction ?? null, null, '[归档] 原件归档后详情不挂在途标记')
+  const row = listAll().find((c: any) => c.id === a)
+  eq(row?.pendingAction ?? null, null, '[归档] 原件归档后列表行不挂在途标记')
+  ok(!canApplyVoid(d), '[归档] 已归档后作废入口不可用')
+  ok(canApplyTerminate(d), '[归档] 已归档后终止入口可用')
+  // 变更/顺延/作废/终止任一在途：单条归档与批量归档都被拦，提示带在途类型
   const b = effective()
-  archiveApply(b, '扫描件')
-  assertLocked(b, '扫描件归档')
-  runApproval(b)
-  eq(detail(b).pendingAction ?? null, null, '[归档锁] 扫描件归档通过后解锁')
-  // 归档作废在途 → 锁定；撤回后解锁
-  const archives = call('GET', '/admin/crm/contract/archive/list', { params: ALL_PAGE })
-  const rec = (archives?.list || []).find((r: any) => r.contractId === b && r.status === '已通过')
-  ok(!!rec, '[归档锁] 扫描件归档记录已通过')
-  POST(`/admin/crm/contract/archive/void/${rec.id}`)
-  assertLocked(b, '归档作废')
-  const task = current(b)
-  flowMock.withdrawContractApprovalMock(task.id)
-  eq(detail(b).pendingAction ?? null, null, '[归档锁] 归档作废撤回后解锁')
-  // 已终止合同可发起原件归档（ARCHIVABLE_STATUSES 含合同终止），在途期间同样挂归档锁
+  const bContract = contractMock.findContractMock(b)
+  const bCode = detail(b).code
+  // try/finally 保证循环中途异常时也复位在途标记，不污染后续断言
+  try {
+    for (const pending of ['作废审批中', '终止审批中', '变更审批中', '顺延审批中']) {
+      bContract.pendingAction = pending
+      throws(
+        () => archive(b, '原件'),
+        `[归档] ${pending}时单条归档被拒`,
+        `合同${pending}，不能发起归档`
+      )
+      throws(
+        () =>
+          POST('/admin/crm/contract/archive/batch-confirm', {
+            archiveType: '扫描件',
+            items: [{ contractId: b, fileName: `${bCode}扫描件.pdf` }]
+          }),
+        `[归档] ${pending}时批量归档被拒`,
+        `${bCode}：合同${pending}`
+      )
+    }
+  } finally {
+    bContract.pendingAction = null
+  }
+  eq(detail(b).archiveOriginal === '是', false, '[归档] 在途被拒时不回写原件标记')
+  eq(detail(b).archiveScan === '是', false, '[归档] 在途被拒时不回写扫描件标记')
+  // 任一审批在途：已有归档记录的重新归档与删除同样被拦，记录与合同归档标记、状态均不变
+  const r = effective()
+  const rRec = archive(r, '扫描件')
+  const rContract = contractMock.findContractMock(r)
+  const reArchiveBody = { archiveType: '扫描件', attachments: ['探针扫描件-重新归档.pdf'] }
+  // try/finally 保证循环中途异常时也复位在途标记，不污染后续断言
+  try {
+    for (const pending of ['作废审批中', '终止审批中', '变更审批中', '顺延审批中']) {
+      rContract.pendingAction = pending
+      throws(
+        () => POST(`/admin/crm/contract/archive/re-archive/${rRec.id}`, reArchiveBody),
+        `[归档] ${pending}时重新归档被拒`,
+        `合同${pending}，不能重新归档`
+      )
+      throws(
+        () => POST(`/admin/crm/contract/archive/delete/${rRec.id}`),
+        `[归档] ${pending}时删除归档记录被拒`,
+        `合同${pending}，不能删除归档记录`
+      )
+    }
+  } finally {
+    rContract.pendingAction = null
+  }
+  ok(!!archiveRecord(rRec.id), '[归档] 在途被拒后归档记录仍在')
+  eq(detail(r).archiveScan, '是', '[归档] 在途被拒后扫描件标记不变')
+  eq(detail(r).status, '扫描件已归档', '[归档] 在途被拒后合同状态不变')
+  // 在途解除后两项操作恢复可用
+  POST(`/admin/crm/contract/archive/re-archive/${rRec.id}`, reArchiveBody)
+  eq(detail(r).status, '扫描件已归档', '[归档] 在途解除后重新归档成功且状态不变')
+  POST(`/admin/crm/contract/archive/delete/${rRec.id}`)
+  ok(!archiveRecord(rRec.id), '[归档] 在途解除后删除归档记录成功')
+  eq(detail(r).status, '审批通过', '[归档] 在途解除后删除扫描件记录状态退回审批通过')
+  // 已终止合同可发起原件归档（ARCHIVABLE_STATUSES 含合同终止），提交即回写、状态不变
   const t = effective()
   POST(`/admin/crm/contract/apply-terminate/${t}`, { terminateReason: '探针终止后归档' })
   runApproval(t)
-  eq(detail(t).status, '合同终止', '[归档锁] 样本合同已终止')
-  archiveApply(t, '原件')
-  eq(current(t)?.flowType, '合同归档', '[归档锁] 已终止合同可发起原件归档')
-  eq(detail(t).pendingAction, '归档审批中', '[归档锁] 已终止合同原件归档在途挂标记')
-  runApproval(t)
-  eq(detail(t).archiveOriginal, '是', '[归档锁] 已终止合同原件归档通过回写')
-  eq(detail(t).pendingAction ?? null, null, '[归档锁] 已终止合同原件归档通过后解锁')
-  // 种子：有归档类在途单的合同必须带在审标记（处于锁定）。
-  // 部分种子同时挂着变更/顺延/作废/终止在途单，标记保留那一项，不被「归档审批中」覆盖
-  const seeds = listAll()
+  eq(detail(t).status, '合同终止', '[归档] 样本合同已终止')
+  archive(t, '原件')
+  eq(current(t), null, '[归档] 已终止合同原件归档无在途审批')
+  eq(detail(t).archiveOriginal, '是', '[归档] 已终止合同原件归档立即回写')
+  eq(detail(t).status, '合同终止', '[归档] 已终止合同归档后状态不变')
+  archive(t, '扫描件')
+  eq(detail(t).archiveScan, '是', '[归档] 已终止合同扫描件归档立即回写')
+  eq(detail(t).status, '合同终止', '[归档] 已终止合同扫描件归档后状态仍为合同终止')
+  // 全部合同（种子 + 本段新建）：不再有归档类在途审批单，也不再出现「归档审批中」标记
+  const allContracts = listAll()
+  ok(allContracts.length > 0, '[归档] 合同列表非空（防止下方否定断言空跑）')
   const archiveFlows = ['合同归档', '归档作废', '恢复归档有效']
-  let archiveSeeds = 0
-  for (const c of seeds) {
-    const t = current(c.id)
-    if (t && archiveFlows.includes(t.flowType)) {
-      archiveSeeds++
-      ok(!!c.pendingAction, `[归档锁] 种子#${c.id} 归档类在途单挂在审标记`)
-    }
-  }
-  ok(archiveSeeds > 0, '[归档锁] 种子含归档类在途单样本')
   ok(
-    seeds.some((c: any) => c.pendingAction === '归档审批中'),
-    '[归档锁] 种子含「归档审批中」标记样本'
+    !allContracts.some((c: any) => archiveFlows.includes(current(c.id)?.flowType)),
+    '[归档] 全部合同无归档类在途审批单'
+  )
+  ok(
+    !allContracts.some((c: any) => c.pendingAction === '归档审批中'),
+    '[归档] 全部合同无「归档审批中」标记'
   )
 }
 
 const stats = { seeds: 0, seedTypes: 0, seedStatuses: 0 }
 let rules: any
 let contractMock: any
-let flowMock: any
 
 async function main() {
   reg = await boot()
@@ -663,17 +657,16 @@ async function main() {
   contractMock = await import('@/mock/contract')
   auditMock = await import('@/mock/auditLog')
   approverMock = await import('@/mock/approverConfig')
-  flowMock = await import('@/mock/contractFlow')
   for (const [name, fn] of [
     ['种子', checkSeeds],
     ['审批主流程', checkApprovalFlow],
     ['作废终止归档', checkVoidTerminateArchive],
     ['挂靠与派生', checkParentAndDerived],
     ['审批人配置', checkApproverConfig],
-    ['归档待办与批量归档', checkArchiveFixes],
+    ['归档与批量归档', checkArchiveFixes],
     ['报备审批人', checkBlankDraft],
     ['关联招投标项目无', checkBiddingNone],
-    ['归档审批在途锁定', checkArchivePendingLock]
+    ['归档与在途互斥', checkArchivePendingLock]
   ] as const) {
     try {
       await fn()

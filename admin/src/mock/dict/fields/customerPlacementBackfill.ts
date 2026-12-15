@@ -53,6 +53,7 @@ export const customerPlacementBackfillFields = [
   bf(84243, customerDetailRelContract, 'contractStatus', '合同状态', 'select', {
     dataKey: 'status'
   }),
+  bf(84995, customerDetailRelContract, 'archiveStatus', '归档状态', 'text'),
   bf(84244, customerDetailRelBidding, 'biddingCode', '项目编号', 'input', { dataKey: 'code' }),
   bf(84245, customerDetailRelBidding, 'biddingProjectName', '项目名称', 'text', {
     dataKey: 'name'

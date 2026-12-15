@@ -98,9 +98,6 @@ export function listContractTasks(op) {
   return listContractApprovalTasksMock().map((t) => {
     const pending = t.status === '审批中'
     const isChange = t.flowType === '合同变更'
-    const isArchive = t.flowType === '合同归档'
-    const isArchiveVoid = t.flowType === '归档作废'
-    const isArchiveRestore = t.flowType === '恢复归档有效'
     // 节点审批人从审批人配置取：本人或超管（可代审）算待我审批。只按编号认人：
     // op.name 缺登录态时是 mock 默认操作人「超级管理员」，按姓名会把超管节点认给任意账号
     const ap = t.currentApprover
@@ -108,15 +105,7 @@ export function listContractTasks(op) {
     const handlerIds = t.handlerIds || []
     return {
       ...makeTask({
-        sourceType: isArchive
-          ? 'contractArchive'
-          : isArchiveVoid
-            ? 'contractArchiveVoid'
-            : isArchiveRestore
-              ? 'contractArchiveRestore'
-              : isChange
-                ? 'contractChange'
-                : 'contract',
+        sourceType: isChange ? 'contractChange' : 'contract',
         sourceId: t.id,
         typeName: t.flowType,
         title: t.contractName,
@@ -295,21 +284,9 @@ function contractDetailOf(t) {
         })
       )
   }
-  const archiveFlow =
-    t.flowType === '合同归档' || t.flowType === '归档作废' || t.flowType === '恢复归档有效'
-  const archive = archiveFlow ? t.archiveSnapshot || {} : null
   return {
     form: contract
-      ? {
-          kind: archiveFlow ? 'contractArchive' : CONTRACT_FORM_KIND[t.flowType],
-          entity: archiveFlow
-            ? {
-                ...archive,
-                contractId: `${archive.contractCode || contract.code} ${archive.contractName || contract.name}`,
-                contractSnapshot: contractEntity(t, contract)
-              }
-            : contractEntity(t, contract)
-        }
+      ? { kind: CONTRACT_FORM_KIND[t.flowType], entity: contractEntity(t, contract) }
       : null,
     changes: (t.changes || []).map(({ label, before, after }) => ({ label, before, after })),
     // 所属客户 + 关联招投标项目（中标签约的合同）

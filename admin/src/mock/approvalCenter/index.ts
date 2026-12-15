@@ -100,9 +100,6 @@ const SOURCE_TYPES = [
   ['opportunityConvert', '商机转招投标'],
   ['contract', '合同审批'],
   ['contractChange', '合同变更'],
-  ['contractArchive', '合同归档'],
-  ['contractArchiveVoid', '归档作废'],
-  ['contractArchiveRestore', '恢复归档有效'],
   ['biddingInit', '立项审批'],
   ['biddingCost', '成本测算审批'],
   ['bidDocReview', '标书审核'],
@@ -136,7 +133,7 @@ const LISTERS = [
   listMaterialBorrowTasks
 ]
 
-/** 处理分发表：标书审核不在此列（需录入校验结论，只能去标书审核页处理） */
+/** 处理分发表：标书审核不在此列（需录入校验结论，在工作台「审核」窗口单独处理） */
 const HANDLERS = {
   customer: handleCustomerTask,
   keyPerson: handleCustomerTask,
@@ -146,9 +143,6 @@ const HANDLERS = {
   opportunityConvert: handleOpportunityConvertTask,
   contract: handleContractTask,
   contractChange: handleContractTask,
-  contractArchive: handleContractTask,
-  contractArchiveVoid: handleContractTask,
-  contractArchiveRestore: handleContractTask,
   biddingInit: handleBiddingInitTask,
   biddingCost: handleBiddingCostTask,
   blankDraft: handleBlankDraftTask,
@@ -171,9 +165,6 @@ const DETAILS = {
   opportunityConvert: [listOpportunityConvertTasks, opportunityConvertDetail],
   contract: [listContractTasks, contractDetail],
   contractChange: [listContractTasks, contractDetail],
-  contractArchive: [listContractTasks, contractDetail],
-  contractArchiveVoid: [listContractTasks, contractDetail],
-  contractArchiveRestore: [listContractTasks, contractDetail],
   biddingInit: [listBiddingInitTasks, biddingInitDetail],
   biddingCost: [listBiddingCostTasks, biddingCostDetail],
   bidDocReview: [listBidDocReviewTasks, bidDocReviewDetail],
@@ -204,10 +195,7 @@ const MULTI_NODE_SOURCES = new Set([
   'biddingCost',
   'bidDocReview',
   'contract',
-  'contractChange',
-  'contractArchive',
-  'contractArchiveVoid',
-  'contractArchiveRestore'
+  'contractChange'
 ])
 
 /**
@@ -236,8 +224,8 @@ function withdrawalRecordOf(task) {
 }
 
 function isApplicant(task, op) {
-  // 只认各适配器按来源的人员档案编号算出的 _initiated（isMyApplication）。不再拿 task.applicantId 直接比：
-  // 无合同报备的 applicantId 是登录账号编号，账号 3（市场专员）会撞上档案 3（李四）
+  // 只认各适配器按来源的人员档案编号算出的 _initiated（isMyApplication）。
+  // 各来源的申请人/提交人编号现已统一存人员档案编号，仍走 _initiated 是为了让各来源自己决定认人口径
   return op.id != null && !!task._initiated
 }
 
@@ -250,9 +238,6 @@ const WITHDRAWERS = {
   opportunityConvert: withdrawOpportunityConvertTask,
   contract: withdrawContractTask,
   contractChange: withdrawContractTask,
-  contractArchive: withdrawContractTask,
-  contractArchiveVoid: withdrawContractTask,
-  contractArchiveRestore: withdrawContractTask,
   biddingInit: withdrawBiddingInitTask,
   biddingCost: withdrawBiddingCostTask,
   bidDocReview: withdrawBidDocReviewTask,
@@ -433,7 +418,8 @@ export function handleApprovalCenterMock(data = {}) {
   const withdrawn = getApprovalWithdrawalMock(approvalWithdrawalKey(data.sourceType, data.sourceId))
   if (withdrawn) throw new Error('该审批已撤回')
   const handler = HANDLERS[data.sourceType]
-  if (!handler) throw new Error('该类审批请前往业务页面处理')
+  // 兜底：业务详情页已不提供审批处理，提示不再指向业务页面
+  if (!handler) throw new Error('该类审批不支持在工作台处理')
   const comment = String(data.comment ?? '').trim()
   assertAction(data.action, comment)
   assertNotVoided(data, op)

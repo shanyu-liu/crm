@@ -3,7 +3,7 @@
 // mock 全 @ts-nocheck，种子字段写错 tsc 零感知，只能实跑：
 //   1) 待处理待办总量、超管「我负责」条数达到演示下限
 //   2) 超管名下覆盖已逾期 / 今天 / 之后三种截止状态，超管默认视图（全部）下导航的每个小类都有数据
-//   3') 合同归档不再出现在待办列表，改由审批中心承载，且有超管可处理的待审批申请
+//   3') 合同归档不再出现在待办列表（档案归档提交即归档，不经审批，也不派待办）
 //   3) 派发人为「系统提醒」(编号空) 或与编号同一档案人员；处理人编号与姓名同一人
 //   4) id 唯一、截止时间格式统一
 
@@ -80,30 +80,12 @@ async function main() {
     '处理人编号与姓名不是同一人'
   )
 
-  // 合同归档已改走工作台审批页签（审批中心 contractArchive），待办列表不再出现归档类待办
+  // 档案归档提交即归档，不经审批、不派待办，待办列表不再出现归档类待办
   // （mock/reminder.ts getReminderListMock 过滤「合同归档」，workbench.test.ts 同口径断言）
   ok(
     !all.some((r) => r.type === '合同归档' || r.sourceType === 'contractArchive'),
     '待办列表不应再出现合同归档待办'
   )
-  const archiveTasks = (
-    call('GET', '/admin/crm/approval-center/list', {
-      params: {
-        view: 'pending',
-        current: '1',
-        size: '1000',
-        operatorId: '1',
-        sourceType: 'contractArchive'
-      }
-    }) as any
-  )?.records as any[] | undefined
-  // 防空跑：审批中心没有归档申请时，下面的逐条断言一次都不会执行
-  ok((archiveTasks?.length || 0) > 0, '审批中心里没有待审批的合同归档申请，归档断言未执行')
-  ;(archiveTasks || []).forEach((t) => {
-    ok(t.status === '待审批', `归档审批#${t.sourceId} 不是待审批`)
-    ok(!!t.handleable, `归档审批#${t.sourceId} 超管不能处理`)
-    ok(t.typeName === '合同归档', `归档审批#${t.sourceId} 类型名不是「合同归档」`)
-  })
 
   out(`断言 ${passed}/${asserted} 通过`)
   failures.forEach((f) => out(`  ✗ ${f}`))

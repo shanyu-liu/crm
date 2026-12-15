@@ -66,6 +66,20 @@
       <ElOption v-for="u in users" :key="u.id" :label="u.name" :value="u.id" />
     </ElSelect>
   </ElFormItem>
+  <ElFormItem label="归档人">
+    <ElSelect
+      v-model="form.archivistId"
+      fit-input-width
+      filterable
+      placeholder="请选择归档人"
+      no-match-text="暂无匹配数据"
+      no-data-text="暂无匹配数据"
+      clearable
+    >
+      <!-- 选项显示「姓名（工号）」，无工号只显示姓名；按显示名搜索，姓名、工号都能搜到 -->
+      <ElOption v-for="u in users" :key="u.id" :label="personOptionLabel(u)" :value="u.id" />
+    </ElSelect>
+  </ElFormItem>
   <ElFormItem label="项目经理">
     <ElInput v-model="form.projectManager" placeholder="输入项目经理/负责人" clearable />
   </ElFormItem>
@@ -123,6 +137,7 @@
   import { getContractSubjectList, type ContractSubject } from '@/api/contractSubject'
   import { getDepartmentTree, getUserList } from '@/api/organization'
   import { fetchAllPages } from '@/utils/http/pagination'
+  import { personOptionLabel } from '@/utils/importPerson'
   import RemoteNameSelect from '@/components/business/RemoteNameSelect/index.vue'
   import { searchBiddingNames } from '@/components/business/RemoteNameSelect/sources'
   import { PENDING_ACTIONS } from '@/config/contractRules'
@@ -150,7 +165,7 @@
 
   const subjects = ref<ContractSubject[]>([])
   const deptTree = ref<DeptNode[]>([])
-  const users = ref<{ id: number; name: string }[]>([])
+  const users = ref<{ id: number; name: string; code?: string }[]>([])
 
   // 候选数据：任一失败只影响对应下拉，不阻断其他筛选
   onMounted(async () => {
@@ -163,7 +178,7 @@
     if (subject.status === 'fulfilled') subjects.value = subject.value
     if (dept.status === 'fulfilled') deptTree.value = (dept.value.data as DeptNode[]) || []
     if (user.status === 'fulfilled') {
-      users.value = user.value.map((u: any) => ({ id: u.id, name: u.name }))
+      users.value = user.value.map((u: any) => ({ id: u.id, name: u.name, code: u.code || '' }))
     }
   })
 </script>

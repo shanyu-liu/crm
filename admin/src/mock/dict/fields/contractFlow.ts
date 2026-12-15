@@ -4,7 +4,8 @@ import { loc } from '../placementCatalog'
 /**
  * 合同流程模块字段定义：归档记录等实体的 dictCode→dictName→fieldType 映射。
  * 供「字段编排页」画布展示字段名，及导出配置驱动按 dictCode 取列表头文案。
- * id 段：归档记录 990-1002（980-987 原合同审批待审批信息，页面移除后释放）。
+ * id 段：归档记录 990-1002/1265 + 84604-84606，发起归档 1003-1005/1266 + 84607-84612
+ * （980-987 原合同审批待审批信息、994/996/1000/1001/1006/1267 归档审批相关字段，均已释放）。
  */
 export const contractFlowFields = [
   // ===== 合同管理 / 合同归档 / 归档记录信息 =====
@@ -41,48 +42,29 @@ export const contractFlowFields = [
   },
   {
     id: 993,
-    dictCode: 'archivist',
-    dictName: '档案管理员',
+    // 归档人：取所属合同的归档人，读取时按 archivistId 反查姓名
+    dictCode: 'archivistName',
+    dictName: '归档人',
     ...loc('contract', 'contract_archive', 'archive_basic'),
     fieldType: 'text',
     status: 1,
     createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 994,
-    dictCode: 'applyNote',
-    dictName: '归档说明',
-    ...loc('contract', 'contract_archive', 'archive_basic'),
-    fieldType: 'textarea',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    updateTime: '2026-12-14 09:00:00'
   },
   {
     id: 995,
     dictCode: 'paperCount',
-    dictName: '纸质份数',
+    dictName: '原件数量',
     ...loc('contract', 'contract_archive', 'archive_basic'),
     fieldType: 'number',
     status: 1,
     createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 996,
-    dictCode: 'receivedCount',
-    dictName: '实际接收份数',
-    ...loc('contract', 'contract_archive', 'archive_basic'),
-    fieldType: 'number',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    updateTime: '2026-12-14 09:00:00'
   },
   {
     id: 997,
     dictCode: 'archiveNo',
-    dictName: '档案编号',
+    dictName: '归档编号',
     ...loc('contract', 'contract_archive', 'archive_basic'),
     fieldType: 'text',
     status: 1,
@@ -101,34 +83,14 @@ export const contractFlowFields = [
   },
   {
     id: 999,
-    dictCode: 'archiveNote',
-    dictName: '归档备注',
+    // 备注：原件归档时填写
+    dictCode: 'remark',
+    dictName: '备注',
     ...loc('contract', 'contract_archive', 'archive_basic'),
     fieldType: 'textarea',
     status: 1,
     createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 1000,
-    dictCode: 'archiveApprovalStatus',
-    dataKey: 'status',
-    dictName: '审批状态',
-    ...loc('contract', 'contract_archive', 'archive_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
-  },
-  {
-    id: 1001,
-    dictCode: 'applyTime',
-    dictName: '申请时间',
-    ...loc('contract', 'contract_archive', 'archive_basic'),
-    fieldType: 'text',
-    status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    updateTime: '2026-12-14 09:00:00'
   },
   {
     id: 1002,
@@ -151,18 +113,40 @@ export const contractFlowFields = [
     createTime: '2026-09-21 09:00:00',
     updateTime: '2026-09-21 09:00:00'
   },
+  // 是否复印件 / 未复印原因：仅原件归档有值
   {
-    id: 1267,
-    dictCode: 'voidStatus',
-    dictName: '是否作废',
+    id: 84604,
+    dictCode: 'copyFlag',
+    dictName: '是否复印件',
     ...loc('contract', 'contract_archive', 'archive_basic'),
     fieldType: 'text',
     status: 1,
-    createTime: '2026-11-20 09:00:00',
-    updateTime: '2026-11-20 09:00:00'
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
   },
-  // ===== 合同管理 / 合同归档 / 归档申请（表单弹窗，id 1003-1006）=====
-  // contractId 为关联合同选择（合同列表数据源走页面 #field 插槽）；archivist 选项走 extraOptions 注入
+  {
+    id: 84605,
+    dictCode: 'copyReason',
+    dictName: '未复印原因',
+    ...loc('contract', 'contract_archive', 'archive_basic'),
+    fieldType: 'textarea',
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  // 扫描件附件：仅扫描件归档有值，详情走 #detail 插槽渲染附件列表（可查看/下载）
+  {
+    id: 84606,
+    dictCode: 'attachments',
+    dictName: '扫描件附件',
+    ...loc('contract', 'contract_archive', 'archive_basic'),
+    fieldType: 'file',
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  // ===== 合同管理 / 合同归档 / 发起归档（表单弹窗，id 1003/1004/1005/1266 + 84607-84612）=====
+  // contractId 为关联合同选择（合同列表数据源走页面 #field 插槽）；归档人由所选合同带出
   {
     id: 1003,
     dictCode: 'contractId',
@@ -175,16 +159,17 @@ export const contractFlowFields = [
     createTime: '2024-01-05 09:00:00',
     updateTime: '2025-03-01 09:00:00'
   },
+  // 归档人：从所选合同带出，只读展示
   {
     id: 1004,
-    dictCode: 'archivist',
-    dictName: '档案管理员',
+    dictCode: 'archivistName',
+    dictName: '归档人',
     ...loc('contract', 'contract_archive', 'archive_apply'),
-    fieldType: 'select',
-    placeholder: '请选择档案管理员',
+    fieldType: 'text',
+    placeholder: '选择合同后自动带出',
     status: 1,
     createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    updateTime: '2026-12-14 09:00:00'
   },
   // 归档类型选项（原件/扫描件）走页面 extraOptions 注入
   {
@@ -198,29 +183,89 @@ export const contractFlowFields = [
     createTime: '2026-09-21 09:00:00',
     updateTime: '2026-09-21 09:00:00'
   },
+  // 扫描件：扫描件附件（多个，PDF/JPG/JPEG/PNG），上传控件走页面 #field 插槽
+  {
+    id: 84607,
+    dictCode: 'attachments',
+    dictName: '扫描件附件',
+    ...loc('contract', 'contract_archive', 'archive_apply'),
+    fieldType: 'file',
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  // 原件：归档编号 / 存放位置 / 原件数量 / 备注 / 是否复印件 / 未复印原因
+  {
+    id: 84608,
+    dictCode: 'archiveNo',
+    dictName: '归档编号',
+    ...loc('contract', 'contract_archive', 'archive_apply'),
+    fieldType: 'text',
+    placeholder: '请输入归档编号',
+    validation: { maxLength: 50 },
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  {
+    id: 84609,
+    dictCode: 'location',
+    dictName: '存放位置',
+    ...loc('contract', 'contract_archive', 'archive_apply'),
+    fieldType: 'text',
+    placeholder: '请输入存放位置',
+    validation: { maxLength: 100 },
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
   {
     id: 1005,
     dictCode: 'paperCount',
-    dictName: '纸质份数',
+    dictName: '原件数量',
     ...loc('contract', 'contract_archive', 'archive_apply'),
     fieldType: 'number',
     defaultValue: 1,
     validation: { min: 1, max: 99 },
     status: 1,
     createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    updateTime: '2026-12-14 09:00:00'
   },
   {
-    id: 1006,
-    dictCode: 'applyNote',
-    dictName: '归档说明',
+    id: 84610,
+    dictCode: 'remark',
+    dictName: '备注',
     ...loc('contract', 'contract_archive', 'archive_apply'),
     fieldType: 'textarea',
-    placeholder: '选填归档说明',
+    placeholder: '选填备注',
     validation: { maxLength: 500 },
     status: 1,
-    createTime: '2024-01-05 09:00:00',
-    updateTime: '2025-03-01 09:00:00'
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  // 是否复印件选项（是/否）走页面 extraOptions 注入；选「否」时未复印原因必填（页面动态校验）
+  {
+    id: 84611,
+    dictCode: 'copyFlag',
+    dictName: '是否复印件',
+    ...loc('contract', 'contract_archive', 'archive_apply'),
+    fieldType: 'select',
+    placeholder: '请选择是否复印件',
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
+  },
+  {
+    id: 84612,
+    dictCode: 'copyReason',
+    dictName: '未复印原因',
+    ...loc('contract', 'contract_archive', 'archive_apply'),
+    fieldType: 'textarea',
+    placeholder: '请输入未复印原因',
+    validation: { maxLength: 500 },
+    status: 1,
+    createTime: '2026-12-14 09:00:00',
+    updateTime: '2026-12-14 09:00:00'
   },
   // ===== 合同管理 / 无合同报备审批 / 发起申请（表单弹窗，id 1011-1017）=====
   // images/attachments 走页面 #field 逃生舱（上传控件）；applyItem 默认「无合同报备」；1017 审批人已移除（审批人固定默认值）

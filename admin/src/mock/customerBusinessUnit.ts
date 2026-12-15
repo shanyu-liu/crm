@@ -244,15 +244,16 @@ export function getBusinessUnitDetailMock(id, includeChildren = true) {
 
   const unitIds = collectUnitIds(unitId, includeChildren)
   const contracts = contractsOfUnits(unitIds).map((c) => {
-    const amounts = aggregateAmounts([c.id])
     return {
       id: c.id,
       code: c.code,
       name: c.name,
       amount: c.amount,
-      receivedAmount: amounts.receivedAmount,
-      invoicedAmount: amounts.invoicedAmount,
-      status: c.status
+      status: c.status,
+      // 合同状态、归档状态列与合同列表同口径，需带出在审流程与扫描件/原件归档标记
+      pendingAction: c.pendingAction ?? null,
+      archiveScan: c.archiveScan ?? null,
+      archiveOriginal: c.archiveOriginal ?? null
     }
   })
   // 合同编号/名称读取时反查，合同改名后单元侧不会显示过期名称
